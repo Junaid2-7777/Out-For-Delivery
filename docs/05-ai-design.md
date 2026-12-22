@@ -4,210 +4,134 @@
 
 **The AI writes the shift. It never rides in it.**
 
-Adaption's hosted models are open-weight models. They are good enough at short
-structured text, slow enough that nobody should wait on them, and too weak at
-reading images to judge a scene. So:
+- It returns **short text as JSON**, plus choices from **fixed lists** that the
+  code defines. Every number is clamped by the code.
+- Every call has a **timeout**, a **validator on both sides** and a **local
+  fallback**. The game is complete with the AI unplugged.
+- **Nothing waits.** The game reads AI text synchronously, from work done while
+  the player was still riding.
 
-- The AI is called **between** moments of play, never during one.
-- It returns **short text and numbers as JSON**.
-- Every value that affects play is picked from a **fixed list** the code
-  defines, and every number is **clamped** by the code.
-- Every call has a **timeout**, a **validator** and a **local fallback**.
-- The game is complete with the AI unplugged.
+## The speculative pipeline
 
-## What the AI does
+A review has to be on screen the moment the bag changes hands. So it is
+written before anyone knows how the delivery went.
 
-| Job | When it is called | What the player sees | If it is late or fails |
-|---|---|---|---|
-| **Order writer** | At run start, in the background, for a batch of eight | Order cards with a customer, a dish, a note and traits | Orders come from a local table. The first order is always local |
-| **Debrief** | When a run ends | Three customer reviews and one grudge per chaser on the shift summary | Template reviews and a rule-based grudge after six seconds, labelled as offline |
-| **Grudge tactics** | Part of the debrief | Next run, each nemesis uses one new tactic and announces it | The previous tactic is kept |
-| **Daily conditions** | Once per calendar day | "Today: wedding season. Processions block the market lane" | A date-seeded local pick |
+| Moment | What is asked for | What it buys |
+|---|---|---|
+| Page load, and when fewer than three live orders are left | Four orders | At least six orders are always queued. Local ones fill every gap |
+| **Pickup** | One review for each of the six outcomes of this exact order | Any ending already has a review |
+| **About 90 m out**, roughly five seconds | The three likeliest outcomes again, now knowing the bites, crashes, horn, drifting, lateness and who is chasing | The review mentions what really happened |
+| **Delivery** | Nothing. The matching text is picked in the same step | No wait |
+| A new kind of chaser, each delivery, last scooter segment, bust ring above 0.35 | A debrief for the shift so far, without an ending | A warm debrief is ready before the crash |
+| **The run ends**, 1.7 s before the summary | The debrief with the true ending | Usually lands before the summary is drawn |
+| Summary | Nothing | The best debrief so far is shown at once. One update is accepted within 2.5 s |
+| First load of the day | A headline for today's city | Local headline until it lands, then cached for the day |
 
-That is two calls per run, plus one per day. Nothing else calls the network.
+If a quiet order gets a horn at the door, that is its own outcome (`honked`),
+because the rider can still do it after the last refresh.
+
+### Keeping results honest
+
+- Every run has a generation number and every order has its own slot and
+  `AbortController`. A reply for an old run or an old order is dropped.
+- **Stars always come from the code.** The model is never asked for them.
+- **Tips always come from the code.** In testing the model invented rules
+  ("stalls are tighter on Sundays"), and bad coaching is worse than none.
+- Live text carries `source: 'live'`, local text `source: 'offline'`. The
+  summary labels them.
 
 ### Why this is not a prompt wrapper
 
-- The AI's output changes **rules and behaviour**, not just words. A trait it
-  picks changes handling. A tactic it picks moves a roadblock.
-- Its input is **the player's own behaviour**: where they ride, which way they
-  turn, where they shake chasers off, how each order went.
-- Its effect is **visible and announced**: the cop is waiting at your usual
-  escape, with a line that says he remembers.
-- It carries **memory** across runs and days.
+- Output changes **behaviour**. A trait changes handling. A tactic moves a
+  roadblock in the next run.
+- Input is **the player's own riding**: turn bias, drift share, where chasers
+  get shaken off, how each order went.
+- It has **memory**. A nemesis keeps its name, its count of meetings, how the
+  last one ended, and its tactic, and is told not to repeat that tactic.
 
-## Latency plan
+## Fair rules around the model
 
-Assume a reply takes 5 to 20 seconds. Design so that never matters.
+- **Orders:** the model picks traits, the code limits them. The first two
+  orders after the opener have at most one trait and never cash or VIP. Later
+  orders have up to two, with at least three orders between cash or VIP ones.
+  An order with too many traits is dropped, not trimmed, because its note
+  explains all of them. Tip multiplier is clamped to 0.6 to 2.
+- **Daily shift:** the date alone picks the city condition and the order
+  sequence, so it is the same for everyone. The AI writes only the headline
+  and the reviews.
+- **Grudges:** exactly one per chaser met. The JSON schema limits the tactic to
+  that chaser's list and the validator checks it again. Lines are 90
+  characters at most.
+- **Text:** markup, links, emoji, real brands, public figures and crude words
+  are rejected by a word list. A list cannot catch everything; the prompt asks
+  for the same thing.
 
-| Call | Where the wait hides |
-|---|---|
-| Order batch | Behind the first hand-written order, which takes 30 to 40 seconds to deliver |
-| Debrief | Behind the earnings screen, which the player reads first. Reviews fade in when they arrive. Restart is never blocked |
-| Tactics | They apply to the **next** run. If the player restarts before they arrive, they apply to the run after |
-| Daily | Fetched on first load of the day, used whenever it lands |
+## Limits we measured
 
-Measure first: before building any of this, time ten real calls per candidate
-model and write the numbers into `09-research-notes.md`.
+The provider allows about **25 requests a minute per key**, over all models
+and all players. One busy player uses roughly ten to fifteen. So:
 
-## Contracts
+- The proxy keeps its own count, 22 a minute. Text the player is about to read
+  (approach reviews, final debrief) may use all of it. Everything else stops
+  at 14.
+- After a 429 from the provider the proxy stops calling until the time it was
+  told to wait has passed. It does not try the backup: the limit is shared.
+- The count is per server instance. The provider's 429 covers the rest.
+- Browsers driven by a script (`navigator.webdriver`) do not call the AI unless
+  the address has `?ai=1`, so test runs do not eat the allowance.
 
-The shapes below are the contract between the game and the proxy. The code's
-lists are the source of truth; the model only chooses from them.
-
-### Order batch
-
-Request (built by the game):
-
-```json
-{
-  "kind": "orders",
-  "count": 8,
-  "traits": ["fragile", "hot", "cold", "spill", "heavy", "smelly", "quiet", "vip", "cash"],
-  "drop_ids": ["d01", "d02", "d03"],
-  "rider": { "rating": 4.6, "deliveries": 31, "recent_fails": ["late", "ruined"] },
-  "conditions": ["evening_rush"]
-}
-```
-
-Response:
-
-```json
-{
-  "orders": [
-    {
-      "customer": "Anjali, 3rd floor",
-      "dish": "Chocolate truffle cake",
-      "note": "It's a surprise. Please don't ring the bell.",
-      "traits": ["fragile", "quiet"],
-      "tip_mult": 1.4
-    }
-  ]
-}
-```
-
-Validation: at most two traits, each from the list; `tip_mult` clamped to 0.5
-to 3; strings trimmed and length-limited; anything invalid is dropped and
-replaced from the local table. The game, not the model, assigns the drop
-point, the time limit and the base fare.
-
-### Debrief
-
-Request:
-
-```json
-{
-  "kind": "debrief",
-  "end": { "cause": "busted", "by": "cop", "at_zone": "underpass" },
-  "orders": [
-    { "dish": "Chocolate truffle cake", "late_by_s": 0, "condition": 35, "traits": ["fragile", "quiet"], "honked_at_drop": true }
-  ],
-  "style": { "turn_bias": "left", "top_tiles": ["underpass", "market"], "lost_chasers_at": ["underpass"], "drift_share": 0.31 },
-  "events": { "near_misses": 14, "wrecks": 3, "chaser_on_chaser": 1, "red_lights": 2 },
-  "nemeses": [ { "id": "cop", "name": "SI Verghese", "meetings": 4, "last_tactic": "wait_at_favourite" } ],
-  "tactics": {
-    "cop": ["roadblock_favourite", "wait_at_favourite", "early_backup", "cut_through_market"],
-    "dogs": ["split_flank", "ambush_lane", "long_leash", "bigger_pack"],
-    "uncle": ["spawn_on_sight", "take_shortcut", "brake_check"],
-    "rival": ["faster_steal", "block_drop", "shadow_you"]
-  }
-}
-```
-
-Response:
-
-```json
-{
-  "reviews": [
-    { "order": 0, "stars": 2, "text": "Cake arrived as a smoothie. And he honked." }
-  ],
-  "grudges": [
-    { "id": "cop", "tactic": "roadblock_favourite", "line": "The underpass again? I'll be there first." }
-  ],
-  "dispatch": "Sijjy Support: your rating is under review."
-}
-```
-
-Validation: one grudge per known chaser at most; the tactic must be in that
-chaser's list; lines limited to 90 characters; stars are **recomputed by the
-code** from the order result, and the model's number is ignored if it
-disagrees by more than one.
-
-A nemesis changes **one** tactic per run and always announces it. This comes
-from the design rule that persistent rivals must stay readable.
-
-## What we send
-
-Only an anonymous summary of one run: zones, counts, order results and the
-names of invented chasers. No account, no identifier, no free text typed by
-the player, no location and no screenshots.
-
-## The API
-
-- Provider: Adaption Labs, hosted inference.
-- Base URL: `https://api.prod.adaptionlabs.ai/api/v1`
-- Endpoints: `POST /chat/completions` (documented with `response_format` of
-  type `json_schema`, and a `reasoning_effort` setting) and `POST /responses`.
-- Auth: `Authorization: Bearer <key>`.
-- Candidate models, fastest and cheapest first: `qwen4-35b-a3b`,
-  `glm-5.3-flash`, `gemma-4-26b-a4b-it`, then `qwen3.5-397b` if quality needs
-  it.
-- Settings to try first: strict JSON schema output, reasoning off or minimal,
-  temperature around 0.9 for orders and 0.7 for the debrief, a hard cap on
-  output tokens.
-
-Confirm the exact request shape with one manual call before writing the
-client; the reference is at <https://docs.adaptionlabs.ai/api/>.
+With several people playing at once, some text will be local. That is by
+design.
 
 ## The proxy
 
-The browser never holds the key.
+`api/ai.ts` is one web-standard handler, `Request` in and `Response` out. Vite
+runs it at `/api/ai` in dev and preview; Vercel can run it as a function.
 
-```
-browser  --POST /api/ai-->  serverless function  --HTTPS-->  Adaption
-                              - reads ADAPTION_API_KEY from the environment
-                              - accepts only kind = orders | debrief | daily
-                              - builds the prompt itself from the request
-                              - caps body size and output tokens
-                              - 12 s abort timeout
-                              - per-IP rate limit
-                              - returns validated JSON, or { "fallback": true }
-```
+- `GET` returns `{ live }` and nothing else: whether a key is configured, not
+  whether the provider is up.
+- `POST` accepts `orders`, `reviews`, `debrief` and `daily`. The body limit is
+  6,000 characters.
+- The client sends data, never instructions. Prompts live on the server.
+  Strings are flattened to letters, digits and plain punctuation, because
+  customer names came from a model in the first place.
+- **Hedge:** `qwen4-35b-a3b` answers first. If it fails, or takes over 1.5 s,
+  `deepseek-v4.1-flash-1017` joins the race. The first valid answer wins and
+  the other is cancelled. Everything stops at 6 s.
+- A token bucket limits each address to 40 calls, refilling at 0.7 a second.
+  Requests from other sites are refused.
+- Success is `{ ok, source, model, ms, data }`. Anything else is
+  `{ fallback: true }`. Upstream errors are never passed on.
 
-- In development the same handler runs as a Vite dev-server middleware, and
-  reads the key from `.env.local`.
-- The prompt text lives on the server. The client sends data, never
-  instructions.
-- The function validates before returning, and the client validates again.
+After three failures in a row the client stops asking for 20 seconds.
 
-## Honest labels
+## What we send
 
-- If a review or grudge came from the local fallback, the summary shows a
-  small "offline" tag. Scripted text is never passed off as live AI.
-- The demo video shows one live AI result arriving on camera.
+An anonymous summary of one run: zones, counts, order results and the names of
+invented characters. No account, no identifier, nothing typed by the player,
+no location, no screenshots.
 
-## Prompts, in outline
-
-**Order writer.** "You write order tickets for a fictional Indian
-quick-delivery app. Return exactly N orders as JSON matching the schema. Use
-only the listed traits. Notes are one sentence, funny because they are
-ordinary. No real brands, no real people, nothing crude."
-
-**Debrief.** "You write the end-of-shift screen. For each order write one
-review that reacts to the facts given. For each chaser choose exactly one
-tactic from that chaser's list that counters the rider's habits, and write one
-short line in that chaser's voice that names the habit."
-
-Voices, each in one sentence:
+## Voices
 
 - **Customers:** specific, a little passive-aggressive, never cruel.
 - **The cop:** weary, by the book, quietly impressed.
-- **The dogs:** a pack with opinions, written as a group.
+- **The dogs:** a pack with opinions, always "we".
 - **Uncle:** outraged about his paint.
 - **The rival:** friendly, and absolutely going to rob you.
+- **Sijjy Support:** cheerful indifference.
 
-## Cost and limits
+The joke is one ordinary detail, stated calmly. No stereotypes, no real
+brands, nothing crude.
 
-Each call is a few hundred tokens in and out, on models priced well under one
-credit per million tokens. A full evening of judging is a negligible spend.
-The rate limit protects the key from abuse, not from cost.
+## Files
+
+| File | Job |
+|---|---|
+| `api/ai.ts` | Key, prompts, hedging, limits |
+| `src/ai/schema.ts` | Request and reply shapes, validators for both sides |
+| `src/ai/client.ts` | Fetch, timeout, back-off, stats |
+| `src/ai/writer.ts` | The pipeline above |
+| `src/ai/fallback.ts` | 65 local orders, reviews, grudges, tips, headlines |
+| `src/save/store.ts` | Versioned save and nemesis memory |
+| `src/ai/ai.test.ts` | Hostile output, stale replies, empty network, limits |
+| `tools/bench-ai.mjs` | Times each job through the proxy |

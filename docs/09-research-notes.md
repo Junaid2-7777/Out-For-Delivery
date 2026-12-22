@@ -79,18 +79,40 @@ No number in these notes has been tested in our own build yet.
 | Finding | Status | Source |
 |---|---|---|
 | Endpoints, authentication, the model list and prices, structured output and reasoning settings | Read | [Adaption API docs](https://docs.adaptionlabs.ai/api/) |
-| Latency, rate limits and whether browsers may call the API directly | **Not found.** Must be measured with a real key |  |
+| Latency and rate limits | Measured, see below | |
+| Whether browsers may call the API directly | Not checked. The game never does | |
 | Open-weight vision models are weak at spatial reasoning | Snippet, from earlier research | |
 
-### To measure before building the AI milestone
+### Measured on 22 December 2026
 
-- [ ] Time to full response for an order batch on each candidate model, ten
-      calls each
-- [ ] Whether strict JSON schema output is honoured
-- [ ] Whether turning reasoning off shortens replies
-- [ ] The rate limit, by reading response headers
+One key, one home connection in India, ten calls per job through our own proxy
+(`node tools/bench-ai.mjs`), 4.7 s apart. Times are the full round trip and
+include the hedge to the backup model.
 
-Record the results here.
+| Job | p50 ms | p95 ms | Fallbacks | Answered by |
+|---|---|---|---|---|
+| Orders, batch of four | 1559 | 2679 | 2 of 10 | qwen4-35b-a3b 8 |
+| Reviews at pickup, six outcomes | 1487 | 3767 | 1 of 10 | qwen4-35b-a3b 9 |
+| Reviews on approach, three outcomes | 1339 | 3550 | 0 of 10 | qwen4-35b-a3b 10 |
+| Debrief, one to four grudges | 1525 | 2592 | 2 of 10 | qwen4-35b-a3b 7, deepseek-v4.1-flash-1017 1 |
+| Daily headline | 1223 | 1749 | 1 of 10 | qwen4-35b-a3b 9 |
+
+With ten samples, p95 is simply the slowest call. Fallback counts mix slow
+answers, rejected output and our own rate budget; the proxy hides which.
+
+What we learned:
+
+- **Speed varies a lot.** Early the same afternoon, short 60-token replies took
+  0.56 to 0.60 s on `qwen4-35b-a3b`, and the first five order batches had a
+  median of 0.85 s. Later the same jobs took about 1.5 s. Our target was one
+  second and we do not hold it, which is why everything is prefetched. The
+  slowest approach review still fits the five seconds before a drop.
+- **The rate limit is the real constraint.** Response headers say 25 requests
+  a minute with a 60 second wait, and all three models we tried were refused
+  together. See `05-ai-design.md` for how we share it out.
+- Replies to strict JSON schema requests have parsed in every sample we read.
+- `reasoning_effort: "none"` is accepted by both models in use.
+- Asked for riding tips, the model made up rules, so tips are local.
 
 ## The hackathon
 
@@ -112,5 +134,4 @@ day. Judge preferences are inference from public profiles.
    play.
 2. Does auto-accelerate feel right, or do players want a throttle? Decide in
    the first hour of play.
-3. Which model gives the best review writing within about ten seconds?
-4. Is a 10 m tile wide enough for a satisfying drift through a junction?
+3. Is a 10 m tile wide enough for a satisfying drift through a junction?
