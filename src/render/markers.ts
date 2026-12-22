@@ -4,7 +4,7 @@ import type { FlowField } from '../world/flow';
 import { CFG, COLOURS } from '../game/config';
 import { clamp, damp, lerp } from '../game/math';
 import { FACE, FLAT, Marks } from './fx-marks';
-import { M, MARKER_SHAPES } from './markers-shapes';
+import { M, MARKER_HOLE, MARKER_SHAPES } from './markers-shapes';
 
 const PINK = new THREE.Color(COLOURS.pink), BLUE = new THREE.Color(COLOURS.beacon), RED = new THREE.Color(COLOURS.danger), PAPER = new THREE.Color(COLOURS.cream);
 const N = 64, GAP = 4.6, FROM = 8, TO = 46;
@@ -22,13 +22,13 @@ class Path {
 /** Things painted on the ground for the player: target ring, route chevrons, bust ring, chaser warnings. */
 export class Markers {
   readonly group = new THREE.Group();
-  private ground = new Marks({ shapes: MARKER_SHAPES, capacity: 64, look: 'blend', lift: 0.13 });
+  private ground = new Marks({ shapes: MARKER_SHAPES, hole: MARKER_HOLE, capacity: 64, look: 'blend', lift: 0.13 });
   private pin = new Marks({ shapes: MARKER_SHAPES, capacity: 2, look: 'hard', over: true });
   private stamp: THREE.Mesh; private stampTex: THREE.CanvasTexture; private stampMat: THREE.MeshBasicMaterial; private stampT = 9; private stampX = 0; private stampZ = 0;
   private a = new Path(); private b = new Path(); private mix = 1; private tick = 0; private flow = 0;
   private raw = { x: new Float32Array(N), z: new Float32Array(N) };
   private p = { x: 0, z: 0 }; private q = { x: 0, z: 0 };
-  private t = 0; private born = 0; private key = ''; private bust = 0; private lane = 0; private lx = 0; private lz = 0;
+  private t = 0; private born = 0; private key: unknown = null; private leg = ''; private bust = 0; private lane = 0; private lx = 0; private lz = 0;
 
   constructor(private ctx: GameCtx) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 512;
@@ -53,7 +53,7 @@ export class Markers {
   private thump(i: number, x: number, z: number): void { this.stampT = 0; this.stampX = x; this.stampZ = z; this.word(i); this.stamp.rotation.y = 0.12; }
   private word(i: number): void { this.stampTex.offset.y = 0.75 - i * 0.25; }
 
-  reset(): void { this.stampT = 9; this.key = ''; this.mix = 1; this.tick = 0; this.a.len = this.b.len = 0; this.bust = this.lane = 0; this.lx = this.ctx.player.x; this.lz = this.ctx.player.z; }
+  reset(): void { this.stampT = 9; this.key = null; this.mix = 1; this.tick = 0; this.a.len = this.b.len = 0; this.bust = this.lane = 0; this.lx = this.ctx.player.x; this.lz = this.ctx.player.z; }
 
   /** `route` is a flow field aimed at the current target. */
   update(ctx: GameCtx, route: FlowField, px: number, pz: number, dt: number): void {
@@ -61,7 +61,7 @@ export class Markers {
     const o = ctx.run.order, show = ctx.run.phase !== 'title' && ctx.run.phase !== 'summary';
     let cash = false;
     if (o && show && o.stolenBy === null) cash = this.target(ctx, route, px, pz, dt);
-    else { this.key = ''; this.a.len = this.b.len = 0; }
+    else { this.key = null; this.a.len = this.b.len = 0; }
     this.stampT += dt;
     if (this.stampT < 1.5) {
       const q = Math.min(1, this.stampT / 0.11), f = this.stampT > 1.2 ? (1.5 - this.stampT) / 0.3 : 1;
@@ -77,8 +77,8 @@ export class Markers {
   }
 
   private target(ctx: GameCtx, route: FlowField, px: number, pz: number, dt: number): boolean {
-    const o = ctx.run.order!, drop = o.phase === 'toDrop', at = drop ? o.drop : o.pickup, key = o.phase + at.id + o.spec.id;
-    if (key !== this.key) { this.key = key; this.born = 0; this.tick = 0; this.a.len = this.b.len = 0; this.mix = 1; }
+    const o = ctx.run.order!, drop = o.phase === 'toDrop', at = drop ? o.drop : o.pickup;
+    if (o !== this.key || o.phase !== this.leg) { this.key = o; this.leg = o.phase; this.born = 0; this.tick = 0; this.a.len = this.b.len = 0; this.mix = 1; }
     this.born += dt;
     const e = clamp(this.born / 0.45, 0, 1), pop = 1 + 2.2 * Math.pow(e - 1, 3) + 1.2 * Math.pow(e - 1, 2); // overshoots, settles
     const R = drop ? (ctx.run.upgrades.includes('longarm') ? CFG.order.longArmRadius : CFG.order.dropRadius) : CFG.order.pickupRadius + 1;

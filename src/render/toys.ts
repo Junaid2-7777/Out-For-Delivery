@@ -58,7 +58,7 @@ export class Toys {
     if (toy === 'rangoli') this.stamp(ctx, x - fx * 0.7, z - fz * 0.7, h); else this.prints.length = 0;
     for (const [mesh, n] of [[this.plate, this.np], [this.block, this.nb]] as const) {
       mesh.count = n; mesh.visible = n > 0; if (!n) continue;
-      mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor!.needsUpdate = true;
+      const m = mesh.instanceMatrix, c = mesh.instanceColor!; m.clearUpdateRanges(); m.addUpdateRange(0, n * 16); m.needsUpdate = true; c.clearUpdateRanges(); c.addUpdateRange(0, n * 3); c.needsUpdate = true;
     }
   }
 

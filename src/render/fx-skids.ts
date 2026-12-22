@@ -74,10 +74,16 @@ export class Skids {
     if (this.head >= MAX) { this.head = 0; this.wrapped = true; }
   }
 
+  /** Only the new quads go up, in two pieces when the ring has just come round. three clears the ranges once they are sent. */
+  private send(a: THREE.BufferAttribute, k: number): void {
+    const n = Math.min(this.count, MAX - this.from), rest = Math.min(this.count - n, MAX);
+    a.addUpdateRange(this.from * k, n * k); if (rest) a.addUpdateRange(0, rest * k); a.needsUpdate = true;
+  }
+
   flush(): void {
+    this.mesh.visible = this.wrapped || this.head > 0;
     if (!this.count) return;
-    const whole = this.from + this.count > MAX, s = whole ? 0 : this.from, n = whole ? MAX : this.count;
-    for (const [a, k] of [[this.aPos, 12], [this.aInf, 16]] as const) { a.clearUpdateRanges(); a.addUpdateRange(s * k, n * k); a.needsUpdate = true; }
+    this.send(this.aPos, 12); this.send(this.aInf, 16);
     this.geo.setDrawRange(0, (this.wrapped ? MAX : this.head) * 6);
     this.from = -1; this.count = 0;
   }

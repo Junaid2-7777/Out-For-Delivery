@@ -1,6 +1,12 @@
 /** The effects' shape sheet. Ids are shared by fx.ts. p runs -1..1 across the mark, vT is its age 0..1. */
 export const S = { puff: 0, star: 1, dash: 2, ring: 3, splat: 4, jaws: 5, slip: 6, shard: 7, flame: 8, oil: 9, paw: 10, rays: 11, plate: 12, aloft: 13 } as const;
 
+/** Where each round mark has nothing to print; see MarkOpts.hole. */
+export const FX_HOLE = /* glsl */ `
+  if (id == 3) return max(0.0, 0.95 - 2.0 * (min(0.24, 0.55 / size) * (1.0 - t) + 0.012) - 0.04 - 0.1 / size);
+  if (id == 11) return 0.33 + 0.6 * min(t, 1.0);
+  return id == 4 || id == 9 || id == 12 ? 0.0 : -1.0;`;
+
 export const FX_SHAPES = /* glsl */ `
 void draw(int id, vec2 p, out vec3 col, out float a) {
   float r = length(p), an = atan(p.y, p.x), sd = vSeed * 40.0;

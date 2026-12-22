@@ -6,7 +6,7 @@ import { PRINT, printMaterial } from './print';
 import { impact } from './impact';
 import { propGeometry } from './models';
 import { FACE, FLAT, Marks, Particles, type Spec } from './fx-marks';
-import { FX_SHAPES, S } from './fx-shapes';
+import { FX_HOLE, FX_SHAPES, S } from './fx-shapes';
 import { RUBBER, RUT, Skids, SKID_AT } from './fx-skids';
 
 const C = (h: number) => new THREE.Color(h);
@@ -61,7 +61,7 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 /** Skid marks, smoke, dust, sparks, debris, ground items and wreck smoke. Listens to the bus. */
 export class Fx {
   readonly group = new THREE.Group();
-  private ground = new Marks({ shapes: FX_SHAPES, capacity: 560, look: 'blend', lift: 0.14 });
+  private ground = new Marks({ shapes: FX_SHAPES, hole: FX_HOLE, capacity: 560, look: 'blend', lift: 0.14 });
   private airMarks = new Marks({ shapes: FX_SHAPES, capacity: 520, look: 'hard', lift: 0.2 });
   private decals = new Particles(200, this.ground);
   private air = new Particles(520, this.airMarks);
@@ -83,7 +83,7 @@ export class Fx {
     this.debris = new THREE.InstancedMesh(chunk, printMaterial({ dots: 'none', vertexColors: false }), DEBRIS);
     this.debris.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.debris.frustumCulled = false;
     for (let i = 0; i < DEBRIS; i++) this.debris.setColorAt(i, PAPER);
-    this.debris.count = 0;
+    this.debris.count = 0; this.bare();
     this.tyre = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.15, 6, 14), printMaterial({ dots: 'none', vertexColors: false, color: 0x3d3166 }));
     this.tyre.visible = false; this.tyre.castShadow = true;
     const item = (kind: GroundItem['kind'], geo: THREE.BufferGeometry, n: number) => {
@@ -204,8 +204,11 @@ export class Fx {
     this.debris.instanceColor!.needsUpdate = true; this.debLive = 1;
   }
 
+  /** Every chunk down to nothing: moveDebris leaves the slots it does not need alone. */
+  private bare(): void { const m = this.debris.instanceMatrix; (m.array as Float32Array).fill(0); m.addUpdateRange(0, m.array.length); m.needsUpdate = true; }
+
   reset(): void {
-    this.skids.clear(); this.decals.clear(); this.lines.clear(); this.air.clear(); this.deb.fill(0); this.debLive = 1; this.tyre.visible = false;
+    this.skids.clear(); this.decals.clear(); this.lines.clear(); this.air.clear(); this.deb.fill(0); this.bare(); this.debLive = 1; this.tyre.visible = false;
     this.slots.fill(null); this.seen.clear(); this.wreckT = 0; this.lx = this.ctx.player.x; this.lz = this.ctx.player.z;
   }
 
@@ -312,8 +315,9 @@ export class Fx {
     const d = this.deb; let live = 0;
     for (let i = 0; i < DEBRIS; i++) {
       const o = i * 14; let k = 0;
+      if (d[o + 10] <= 0 && d[o + 11] === 0) continue; // already put away
       if (d[o + 10] > 0) {
-        live = 1; d[o + 10] -= dt; d[o + 4] -= 24 * dt;
+        live = i + 1; d[o + 10] -= dt; d[o + 4] -= 24 * dt;
         d[o] += d[o + 3] * dt; d[o + 1] += d[o + 4] * dt; d[o + 2] += d[o + 5] * dt; d[o + 6] += d[o + 8] * dt; d[o + 7] += d[o + 9] * dt;
         if (d[o + 1] < 0.1) { d[o + 1] = 0.1; const hard = d[o + 4] < -3; d[o + 4] = hard ? d[o + 4] * -0.38 : 0; d[o + 3] *= 0.6; d[o + 5] *= 0.6; d[o + 8] *= hard ? 0.6 : 0; d[o + 9] *= hard ? 0.6 : 0; if (!hard) d[o + 6] = Math.round(d[o + 6] / 1.5708) * 1.5708; }
         k = clamp(d[o + 10] * 4, 0, 1);
@@ -321,8 +325,10 @@ export class Fx {
       this.e.set(d[o + 6], d[o + 7], 0); this.q.setFromEuler(this.e);
       this.m.compose(this.v.set(d[o], d[o + 1], d[o + 2]), this.q, this.s.set(d[o + 11] * k, d[o + 12] * k, d[o + 13] * k));
       this.debris.setMatrixAt(i, this.m);
+      if (k === 0) d[o + 11] = d[o + 12] = d[o + 13] = 0;
     }
-    this.debris.count = live ? DEBRIS : 0; this.debris.visible = !!live; this.debris.instanceMatrix.needsUpdate = true; this.debLive = live;
+    this.debris.count = live; this.debris.visible = !!live; this.debLive = live;
+    const buf = this.debris.instanceMatrix; if (live) { buf.addUpdateRange(0, live * 16); buf.needsUpdate = true; }
   }
 
   private moveTyre(dt: number): void {
@@ -351,7 +357,7 @@ export class Fx {
       this.m.compose(this.v.set(it.x, it.y + hop, it.z), this.q, this.s.setScalar(Math.max(0.01, sz * big)));
       p.mesh.setMatrixAt(p.mesh.count++, this.m);
     }
-    for (const p of this.props) { p.mesh.visible = p.mesh.count > 0; if (p.mesh.count) p.mesh.instanceMatrix.needsUpdate = true; }
+    for (const p of this.props) { p.mesh.visible = p.mesh.count > 0; if (p.mesh.count) { const buf = p.mesh.instanceMatrix; buf.clearUpdateRanges(); buf.addUpdateRange(0, p.mesh.count * 16); buf.needsUpdate = true; } }
     if (this.seen.size > ctx.items.length + 40) {
       this.stale.length = 0; for (const id of this.seen.keys()) if (!ctx.items.some((i) => i.id === id)) this.stale.push(id);
       for (const id of this.stale) this.seen.delete(id);

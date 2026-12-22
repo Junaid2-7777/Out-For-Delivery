@@ -1,6 +1,13 @@
 /** Ground marks for the player. p runs -1..1, vSize is the half size in metres, vT and vRim carry parameters. */
 export const M = { target: 0, chevron: 1, bust: 2, lane: 3, wake: 4, pin: 5, hoop: 6, pickArrow: 7 } as const;
 
+/** Where each round mark has nothing to print; see MarkOpts.hole. */
+export const MARKER_HOLE = /* glsl */ `
+  if (id == 6) return max(0.0, 1.0 - 0.45 / size);
+  if (id == 4) return 0.92 - 0.5 / size;
+  if (id == 2) return 0.86 - 0.55 / size;
+  return id == 0 ? 0.0 : -1.0;`;
+
 export const MARKER_SHAPES = /* glsl */ `
 void draw(int id, vec2 p, out vec3 col, out float a) {
   float r = length(p), m = r * vSize.x, TAU = 6.2831853;

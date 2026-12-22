@@ -13,9 +13,14 @@ const VERT = /* glsl */ `
   attribute vec4 iPos, iSize, iInk, iRim;
   uniform float uLift;
   varying vec2 vP, vSize; varying vec3 vInk, vRim, vW; varying float vShape, vT, vSeed;
+  float hole(int id, float size, float t) { HOLE }
   void main() {
-    vP = position.xy; vSize = iSize.xy; vInk = iInk.rgb; vShape = iInk.w; vRim = iRim.rgb; vT = iRim.w; vSeed = iSize.w;
-    float s = sin(iPos.w), c = cos(iPos.w); vec2 q = position.xy * iSize.xy; vec4 mv; float lift = uLift;
+    // An eight-sided band: a round mark loses its empty corners and a ring its empty middle, a square one gets its corners back.
+    float h = hole(int(iInk.w + 0.5), iSize.x, iRim.w);
+    vec2 at = h < 0.0 ? sign(position.xy) : position.xy;
+    if (position.z > 0.5) at *= max(h, 0.0) * 0.89;
+    vP = at; vSize = iSize.xy; vInk = iInk.rgb; vShape = iInk.w; vRim = iRim.rgb; vT = iRim.w; vSeed = iSize.w;
+    float s = sin(iPos.w), c = cos(iPos.w); vec2 q = at * iSize.xy; vec4 mv; float lift = uLift;
     vW = iPos.xyz;
     if (iSize.z < 0.5) {
       vW += vec3(-c, 0.0, s) * q.x + vec3(s, 0.0, c) * q.y;
@@ -52,6 +57,8 @@ export interface MarkOpts {
   look: 'hard' | 'blend';
   /** seen through buildings */
   over?: boolean;
+  /** GLSL body of `float hole(int id, float size, float t)`: the empty radius in the middle of a round mark, 0 for a disc, -1 for a mark that needs its corners. Leave it out and every mark is a plain quad. */
+  hole?: string;
   lift?: number;
 }
 
@@ -64,13 +71,20 @@ export class Marks {
     this.cap = o.capacity;
     this.data = new Float32Array(o.capacity * STRIDE);
     this.buf = new THREE.InstancedInterleavedBuffer(this.data, STRIDE); this.buf.setUsage(THREE.DynamicDrawUsage);
-    this.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
-    this.geo.setIndex([0, 1, 2, 0, 2, 3]);
+    if (o.hole) {
+      const rim = [1, -0.5, 1, 0.5, 0.5, 1, -0.5, 1, -1, 0.5, -1, -0.5, -0.5, -1, 0.5, -1], at: number[] = [], idx: number[] = [];
+      for (let z = 0; z < 2; z++) for (let i = 0; i < 16; i += 2) at.push(rim[i], rim[i + 1], z);
+      for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; idx.push(i, j, j + 8, i, j + 8, i + 8); }
+      this.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(at), 3)); this.geo.setIndex(idx);
+    } else {
+      this.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+      this.geo.setIndex([0, 1, 2, 0, 2, 3]);
+    }
     ['iPos', 'iSize', 'iInk', 'iRim'].forEach((k, i) => this.geo.setAttribute(k, new THREE.InterleavedBufferAttribute(this.buf, 4, i * 4)));
     const hard = o.look === 'hard';
     const mat = new THREE.ShaderMaterial({
       uniforms: { uTime: PRINT.uTime, uLift: { value: o.lift ?? 0.12 } },
-      vertexShader: VERT,
+      vertexShader: VERT.replace('HOLE', o.hole ?? 'return -1.0;'),
       fragmentShader: HEAD.replace('INK_RGB', rgb(0x2a2050)).replace('PAPER_RGB', rgb(0xfff1d8)).replace('PINK_RGB', rgb(0xff2e74)) + o.shapes + /* glsl */ `
         void main() { vec3 col = vInk; float a = 0.0; draw(int(vShape + 0.5), vP, col, a);
           ${hard ? 'if (a < 0.5) discard; a = 1.0;' : 'if (a < 0.01) discard;'}
@@ -118,15 +132,16 @@ export interface Spec {
 
 /** A fixed ring of moving marks. Oldest are overwritten; nothing is allocated after construction. */
 export class Particles {
-  private f: Float32Array; private spec: (Spec | null)[]; private head = 0;
+  private f: Float32Array; private spec: (Spec | null)[]; private head = 0; private live = 0;
   private static F = 12;
   constructor(private cap: number, private marks: Marks) { this.f = new Float32Array(cap * Particles.F); this.spec = new Array(cap).fill(null); }
 
-  clear(): void { this.spec.fill(null); }
+  clear(): void { this.spec.fill(null); this.live = 0; }
 
   emit(s: Spec, x: number, y: number, z: number, vx: number, vy: number, vz: number, scale = 1, rot = Math.random() * 6.283, life = 1): void {
     const i = this.head; this.head = (this.head + 1) % this.cap;
     const f = this.f, o = i * Particles.F;
+    if (!this.spec[i]) this.live++;
     this.spec[i] = s;
     f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = vx; f[o + 4] = vy; f[o + 5] = vz;
     f[o + 6] = s.aim ? Math.atan2(vx, vz) : rot; f[o + 7] = 0; f[o + 8] = s.life * life * (s.curve === 'hold' ? 1 : 0.8 + Math.random() * 0.4);
@@ -135,11 +150,13 @@ export class Particles {
 
   update(dt: number): void {
     const f = this.f, m = this.marks;
-    for (let k = 0; k < this.cap; k++) {
-      const i = (this.head + k) % this.cap, s = this.spec[i];
-      if (!s) continue;
+    // Oldest first, and only until every live one has been met.
+    for (let k = 0, i = this.head, left = this.live; left > 0 && k < this.cap; k++, i++) {
+      if (i === this.cap) i = 0;
+      const s = this.spec[i]; if (!s) continue;
+      left--;
       const o = i * Particles.F, age = (f[o + 7] += dt), t = age / f[o + 8];
-      if (t >= 1) { this.spec[i] = null; continue; }
+      if (t >= 1) { this.spec[i] = null; this.live--; continue; }
       const dr = s.drag ? Math.exp(-s.drag * dt) : 1;
       f[o + 3] *= dr; f[o + 5] *= dr; f[o + 4] = (f[o + 4] - (s.gravity ?? 0) * dt) * (s.curve === 'fall' ? dr : 1);
       f[o] += f[o + 3] * dt; f[o + 1] += f[o + 4] * dt; f[o + 2] += f[o + 5] * dt;
