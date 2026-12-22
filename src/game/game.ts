@@ -38,7 +38,7 @@ export class Game {
   readonly traffic = new Traffic();
   readonly street = new StreetLife();
   readonly director = new Director();
-  private readonly parade = new Parade();
+  readonly parade = new Parade();
   readonly orders: Orders;
   readonly scoring: Scoring;
   readonly upgrades: Upgrades;

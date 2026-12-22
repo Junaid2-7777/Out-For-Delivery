@@ -6,24 +6,27 @@ export interface Livery {
   body: number; dark: number; helmet: number; stripe: number; lid: number; top: number;
 }
 export interface Paint { kind: 'paint'; id: string; name: string; at: number; livery: Livery }
-export interface Pocket { kind: 'pocket'; id: UpgradeId; name: string; at: number; line: string }
+/** Something everybody can see, worn for as long as its pocket item is the one being carried. Render reads this and nothing else. */
+export const TOYS = ['kite', 'rangoli', 'nodder', 'streamers'] as const;
+export type ToyId = (typeof TOYS)[number];
+export interface Pocket { kind: 'pocket'; id: UpgradeId; name: string; at: number; line: string; toy: ToyId }
 export type Unlock = Paint | Pocket;
 
 const PINK = 0xff2e74, WHITE = 0xfdf6ea;
 const paint = (id: string, name: string, at: number, body: number, dark: number, helmet = body, stripe = PINK, lid = body, top = WHITE): Paint => ({ kind: 'paint', id, name, at, livery: { body, dark, helmet, stripe, lid, top } });
 
-/** In the order they are won. The first one takes a single decent shift. */
+/** In the order they are won, paint and toys in turn. The first one takes a single decent shift. */
 export const UNLOCKS: readonly Unlock[] = [
   paint('pink', 'Sijjy pink', 0, PINK, 0xc9175a, PINK, WHITE),
   paint('mint', 'Mint chutney', 400, 0x3fbf86, 0x1f7a63),
-  { kind: 'pocket', id: 'biscuits', name: 'Pocket biscuits', at: 1500, line: 'Start with a packet to throw at dogs' },
+  { kind: 'pocket', id: 'biscuits', name: 'Paper kite and biscuits', at: 1500, line: 'A kite on a string behind you, and a packet to throw at dogs', toy: 'kite' },
   paint('coffee', 'Filter coffee', 3000, 0x7a4632, 0x4d2a26, 0x7a4632, 0xffe3c2, 0x7a4632, 0xf0d3a4),
-  paint('rose', 'Rose milk', 5000, 0xffb9c9, 0xe88aa6, 0xffb9c9, PINK, PINK, 0xffd9e0),
-  { kind: 'pocket', id: 'handbrake', name: 'Loose handbrake', at: 7500, line: 'Start able to spin on the spot' },
-  paint('jamun', 'Jamun', 10500, 0x7b3fa8, 0x4f2678, 0x7b3fa8, PINK, 0x7b3fa8, 0xe2d0f2),
-  { kind: 'pocket', id: 'decoy', name: 'Spare bag', at: 14000, line: 'Start with a fake order to drop' },
-  paint('coconut', 'Coconut', 18000, WHITE, 0xd9c3bd, WHITE, PINK, PINK, 0xfff1d8),
-  { kind: 'pocket', id: 'bone', name: 'Butcher\u2019s bone', at: 23000, line: 'Start with a bone to aim the pack' },
+  { kind: 'pocket', id: 'handbrake', name: 'Rangoli tyres', at: 5000, line: 'Drifts print a rangoli, and a loose handbrake spins you round', toy: 'rangoli' },
+  paint('rose', 'Rose milk', 7500, 0xffb9c9, 0xe88aa6, 0xffb9c9, PINK, PINK, 0xffd9e0),
+  { kind: 'pocket', id: 'decoy', name: 'Nodding dog', at: 10500, line: 'He nods on the box, and guards a fake order to drop', toy: 'nodder' },
+  paint('jamun', 'Jamun', 14000, 0x7b3fa8, 0x4f2678, 0x7b3fa8, PINK, 0x7b3fa8, 0xe2d0f2),
+  { kind: 'pocket', id: 'bone', name: 'Streamers and a bone', at: 18000, line: 'Ribbons off the box, and a bone to aim the pack', toy: 'streamers' },
+  paint('coconut', 'Coconut', 23000, WHITE, 0xd9c3bd, WHITE, PINK, PINK, 0xfff1d8),
   paint('tide', 'High tide', 29000, 0x1fa3a3, 0x146b78, 0x1fa3a3, PINK, 0x1fa3a3, 0xc9efe6),
   paint('night', 'Night shift', 36000, 0x3a2d6b, 0x2a2050, 0x2a2050, PINK, PINK, 0x2a2050),
 ];
@@ -35,6 +38,9 @@ export function liveryFor(id: string, lifetime = Infinity): Livery {
 }
 /** The pocket item to start with, or null when none is chosen or it is not won yet. */
 export const pocketFor = (id: string, lifetime: number): Pocket | null => (UNLOCKS.find((u) => u.kind === 'pocket' && u.id === id && u.at <= lifetime) as Pocket | undefined) ?? null;
+
+/** The toy on show, from the pocket item in the save. */
+export const toyFor = (id: string, lifetime: number): ToyId | null => pocketFor(id, lifetime)?.toy ?? null;
 
 export const STAMPS = 10;
 /** past the last unlock the card keeps turning over */
