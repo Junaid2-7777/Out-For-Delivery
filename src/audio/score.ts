@@ -39,6 +39,13 @@ export const REPLY: readonly (readonly number[])[] = [
 export const REPLY_LEN = REPLY.map((bar) => bar.map((n, i) => { if (!n) return 0; let k = i + 1; while (k < 16 && !bar[k]) k++; return Math.min(k - i, 9); }));
 
 export const chordAt = (bar: number, s: number): Chord => HARMONY[(bar % BARS) * 2 + (s >= 8 ? 1 : 0)];
+/** A second voice under the hook: the nearest chord note at least a third below, so it always agrees with the band. */
+export function under(n: number, c: Chord): number {
+  for (let k = n - 3; k > n - 12; k--) if (VOICING[c].some((v) => (v - k) % 12 === 0)) return k;
+  return n - 12;
+}
+/** Tanpura: fifth, tonic, tonic, low tonic, one to a beat. It rests under E flat, where the tonic would grind. */
+export const droneAt = (bar: number, s: number): number => (s % 4 || chordAt(bar, s) === 'E' ? 0 : [57, 62, 62, 50][s / 4]);
 /** A step below or above the next root, whichever the scale allows: it leans into the change. */
 export function approach(bar: number): number {
   const r = ROOT[chordAt((bar + 1) % BARS, 0)];

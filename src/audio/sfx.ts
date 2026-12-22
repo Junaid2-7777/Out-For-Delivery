@@ -31,26 +31,27 @@ export class Sfx {
     k.hiss(o, t, { f: 500 * s, to: 2300 * s, q: 2.2, g: 1.1, a: 0.06, d: 0.24 });
     k.tone(o, t, { type: 'sawtooth', f: 210 * s, to: 120 * s, glide: 0.2, g: 0.2, a: 0.05, d: 0.16, lp: 900 }); // the other hull going by
     k.tone(o, t + 0.05, { type: 'triangle', f: midi(74) * s, g: 0.32, a: 0.004, d: 0.16 }); k.tone(o, t + 0.05, { f: midi(86) * s, g: 0.13, a: 0.003, d: 0.12 });
-    if (chain > 2) k.tone(o, t + 0.12, { type: 'triangle', f: midi(81) * s, g: 0.24, a: 0.004, d: 0.18 });
+    if (chain > 2) { k.tone(o, t + 0.12, { type: 'triangle', f: midi(81) * s, g: 0.32, a: 0.004, d: 0.18 }); k.tone(o, t + 0.12, { type: 'triangle', f: midi(93) * s, g: 0.16, a: 0.003, d: 0.14 }); }
+    k.hiss(o, t + 0.04, { f: 3000 * s, to: 5200, q: 1.2, g: 0.3, a: 0.03, d: 0.12 }); // the air, above everything the band plays
   }
   bark(o: AudioNode, t: number, size: number, n = 2): void {
     const k = this.k;
     for (let i = 0; i < n; i++) {
       const u = t + i * (0.17 + Math.random() * 0.05), f = (300 + Math.random() * 70) / size;
-      k.tone(o, u, { type: 'sawtooth', f: f * 0.75, to: f * 1.45, glide: 0.035, g: 0.55, a: 0.006, hold: 0.02, d: 0.075, lp: 950 / size, q: 7 });
-      k.tone(o, u, { type: 'sawtooth', f: f * 0.75, to: f * 1.45, glide: 0.035, g: 0.22, a: 0.006, hold: 0.015, d: 0.06, lp: 2300 / size, q: 5 });
+      k.tone(o, u, { type: 'sawtooth', f: f * 0.75, to: f * 1.45, glide: 0.035, g: 0.66, a: 0.006, hold: 0.02, d: 0.075, lp: 950 / size, q: 7 });
+      k.tone(o, u, { type: 'sawtooth', f: f * 0.75, to: f * 1.45, glide: 0.035, g: 0.32, a: 0.006, hold: 0.015, d: 0.06, lp: 2300 / size, q: 5 });
       k.hiss(o, u, { f: 1400, q: 1.2, g: 0.35, a: 0.004, d: 0.06 });
     }
   }
   yelp(o: AudioNode, t: number): void { for (let i = 0; i < 3; i++) this.k.tone(o, t + i * 0.13, { type: 'triangle', f: 880 - i * 90, to: 560 - i * 60, glide: 0.1, g: 0.4 - i * 0.09, a: 0.008, d: 0.1, lp: 3000 }); }
-  snap(o: AudioNode, t: number): void { this.k.hiss(o, t, { f: 2100, q: 1.5, g: 0.8, a: 0.001, d: 0.03 }); this.k.hiss(o, t + 0.045, { f: 1300, q: 2, g: 0.6, a: 0.001, d: 0.03 }); this.k.tone(o, t, { f: 230, to: 90, g: 0.5, a: 0.001, d: 0.08 }); }
+  snap(o: AudioNode, t: number): void { this.k.hiss(o, t, { f: 2100, q: 1.5, g: 1.1, a: 0.001, d: 0.03 }); this.k.hiss(o, t + 0.045, { f: 1300, q: 2, g: 0.85, a: 0.001, d: 0.03 }); this.k.tone(o, t, { f: 230, to: 90, g: 0.5, a: 0.001, d: 0.08 }); }
   /** the player's: silly, two notes, slightly flat */
   toot(o: AudioNode, t: number, big: boolean): void {
     const k = this.k;
-    [[0, big ? 233 : 466], [0.13, big ? 175 : 349]].forEach(([d, f], i) => { for (const m of [1, 1.26]) k.tone(o, t + d, { type: 'square', f: f * m, g: big ? 0.24 : 0.13, a: 0.008, hold: i ? 0.13 : 0.07, d: 0.05, lp: big ? 2200 : 3000, q: 2, vib: 14, vibRate: 22 }); });
+    [[0, big ? 233 : 466], [0.13, big ? 175 : 349]].forEach(([d, f], i) => { for (const m of [1, 1.26]) k.tone(o, t + d, { type: 'square', f: f * m, g: big ? 0.19 : 0.1, a: 0.008, hold: i ? 0.13 : 0.07, d: 0.05, lp: big ? 2200 : 3000, q: 2, vib: 14, vibRate: 22 }); });
   }
   honk(o: AudioNode, t: number, f: number, len: number): void { for (const m of [1, 1.19]) this.k.tone(o, t, { type: 'sawtooth', f: f * m, g: 0.22, a: 0.012, hold: len, d: 0.05, lp: 1700, q: 1.5 }); }
-  whistle(o: AudioNode, t: number): void { for (const [d, l] of [[0, 0.09], [0.16, 0.34]]) { this.k.tone(o, t + d, { type: 'triangle', f: 2350, g: 0.15, a: 0.012, hold: l, d: 0.05, vib: 130, vibRate: 34 }); this.k.hiss(o, t + d, { f: 2500, q: 6, g: 0.18, a: 0.01, hold: l, d: 0.04 }); } }
+  whistle(o: AudioNode, t: number): void { for (const [d, l] of [[0, 0.09], [0.16, 0.34]]) { this.k.tone(o, t + d, { type: 'triangle', f: 2350, g: 0.085, a: 0.012, hold: l, d: 0.05, vib: 130, vibRate: 34 }); this.k.hiss(o, t + d, { f: 2500, q: 6, g: 0.1, a: 0.01, hold: l, d: 0.04 }); } }
   bell(o: AudioNode, t: number, n: number, g = 0.3, d = 0.6): void { const f = midi(n), k = this.k; k.tone(o, t, { f, g, a: 0.002, d }); k.tone(o, t, { f: f * 2.01, g: g * 0.35, a: 0.002, d: d * 0.6 }); k.tone(o, t, { f: f * 3.98, g: g * 0.16, a: 0.001, d: d * 0.22 }); }
   stamp(o: AudioNode, t: number): void { this.k.tone(o, t, { f: 125, to: 48, glide: 0.06, g: 0.8, a: 0.001, d: 0.13 }); this.k.hiss(o, t, { type: 'lowpass', f: 1500, to: 300, g: 0.6, a: 0.001, d: 0.05 }); }
   delivered(o: AudioNode, t: number, perfect: boolean, tier: number): void {
@@ -72,12 +73,34 @@ export class Sfx {
     for (let i = 0; i < 2 + tier * 3; i++) { this.bell(o, t + 0.06 + i * 0.055, 98 + (i * 5) % 12, 0.11, 0.14); k.hiss(o, t + 0.06 + i * 0.055, { f: 6500, q: 3, g: 0.12, d: 0.02 }); }
     if (tier === 3) this.brass(o, t + 0.3, [62, 66, 69, 74], 0.28, 0.11);
   }
+  /** A shift goal ticked off: pencil, pencil, then the hook's own answer. */
+  goal(o: AudioNode, t: number): void {
+    for (const d of [0, 0.07]) this.k.hiss(o, t + d, { f: 2900 + d * 9000, q: 1.6, g: 0.34, a: 0.008, d: 0.045 });
+    this.run(o, t + 0.15, [74, 78, 81], 0.07, 0.2); this.bell(o, t + 0.29, 86, 0.22, 0.6); this.brass(o, t + 0.29, [66, 69], 0.14, 0.08);
+  }
+  /** One stamp on the card; each lands a step higher than the last. */
+  cardStamp(o: AudioNode, t: number, i: number): void {
+    this.k.tone(o, t, { f: 150, to: 62, glide: 0.05, g: 0.5, a: 0.001, d: 0.09 }); this.k.hiss(o, t, { type: 'lowpass', f: 1700, to: 400, g: 0.4, a: 0.001, d: 0.04 });
+    this.k.tone(o, t + 0.012, { type: 'triangle', f: midi([74, 75, 78, 79, 81, 82, 85, 86][Math.min(7, i)]), g: 0.22, a: 0.002, d: 0.14 });
+  }
+  /** Something new to wear: a roll, the hook in full, and paper confetti. */
+  prize(o: AudioNode, t: number): void {
+    for (let i = 0; i < 7; i++) this.k.hiss(o, t + i * 0.035, { f: 1700, q: 1, g: 0.1 + i * 0.03, a: 0.001, d: 0.03 });
+    [[0.27, 74], [0.39, 74], [0.51, 78], [0.59, 81]].forEach(([d, n]) => this.brass(o, t + d, [n, n - (n === 74 ? 5 : n === 78 ? 4 : 3)], 0.04, 0.12));
+    this.brass(o, t + 0.79, [62, 69, 74, 78, 86], 0.45, 0.09); this.stamp(o, t + 0.79); this.bell(o, t + 0.79, 98, 0.12, 1.1);
+    for (let i = 0; i < 9; i++) this.k.hiss(o, t + 0.86 + i * 0.06, { f: 4200 + Math.random() * 2600, q: 3, g: 0.13 - i * 0.011, a: 0.003, d: 0.04 });
+  }
+  /** The receipt feeding out, in the same fourteen jerks as on screen, then the total comes down. */
+  receipt(o: AudioNode, t: number): void {
+    for (let i = 0; i < 14; i++) { this.k.hiss(o, t + i * 0.0643, { f: 2300 + (i % 2) * 500, q: 2.4, g: 0.16, a: 0.003, d: 0.03 }); this.k.tone(o, t + i * 0.0643, { type: 'square', f: i % 2 ? 196 : 185, g: 0.035, a: 0.003, d: 0.03, lp: 900 }); }
+    this.stamp(o, t + 1.05); this.bell(o, t + 1.07, 86, 0.14, 0.4);
+  }
   /** One heartbeat, with enough knock in it for a laptop speaker. */
   heart(o: AudioNode, t: number, v: number): void {
     for (const [d, g] of [[0, 1], [0.13, 0.7]]) { this.k.tone(o, t + d, { f: 118, to: 52, glide: 0.07, g: 0.75 * v * g, a: 0.003, d: 0.16 }); this.k.tone(o, t + d, { type: 'triangle', f: 210, to: 105, glide: 0.05, g: 0.35 * v * g, a: 0.002, d: 0.07 }); }
   }
   tick(o: AudioNode, t: number, v: number, high: boolean): void {
-    this.k.tone(o, t, { type: 'triangle', f: high ? 1760 : 1175, g: 0.3 * v, a: 0.001, d: 0.045 }); this.k.tone(o, t, { f: high ? 880 : 587, g: 0.2 * v, a: 0.001, d: 0.05 }); this.k.hiss(o, t, { f: 3600, q: 2, g: 0.22 * v, a: 0.001, d: 0.012 });
+    this.k.tone(o, t, { type: 'triangle', f: high ? 1760 : 1175, g: 0.44 * v, a: 0.001, d: 0.06 }); this.k.tone(o, t, { f: high ? 880 : 587, g: 0.2 * v, a: 0.001, d: 0.05 }); this.k.hiss(o, t, { f: 3600, q: 2, g: 0.4 * v, a: 0.001, d: 0.014 });
   }
   /** An old enemy is back. Each has a motif short enough to learn. */
   sting(o: AudioNode, t: number, kind: string): void {
@@ -85,7 +108,7 @@ export class Sfx {
     if (kind === 'cop') { this.brass(o, t, [57, 62], 0.09, 0.12); this.brass(o, t + 0.17, [58, 63], 0.09, 0.12); this.brass(o, t + 0.34, [57, 62], 0.09, 0.12); this.brass(o, t + 0.51, [50, 58, 63], 0.32, 0.12); this.stamp(o, t + 0.51); }
     else if (kind === 'uncle') { for (const [i, n] of [[0, 45], [1, 46], [2, 43], [3, 38]]) this.brass(o, t + i * 0.16, [n, n + 12], i === 3 ? 0.42 : 0.07, 0.14); this.stamp(o, t + 0.48); }
     else if (kind === 'rival') { this.run(o, t, [81, 82, 81, 78, 81, 86], 0.075, 0.15, 'square', 0.1); this.brass(o, t + 0.45, [62, 66, 73], 0.25, 0.1); }
-    else { k.tone(o, t, { type: 'sawtooth', f: 330, to: 660, glide: 0.28, g: 0.26, a: 0.05, hold: 0.5, d: 0.4, lp: 1500, lpTo: 800, q: 4, vib: 25, vibRate: 5 }); k.tone(o, t + 0.22, { type: 'sawtooth', f: 262, to: 494, glide: 0.3, g: 0.16, a: 0.06, hold: 0.4, d: 0.45, lp: 1300, lpTo: 700, q: 4, vib: 25, vibRate: 4.4 }); this.brass(o, t + 0.1, [38, 45], 0.5, 0.14); }
+    else { k.tone(o, t, { type: 'sawtooth', f: 330, to: 660, glide: 0.28, g: 0.19, a: 0.05, hold: 0.5, d: 0.4, lp: 1500, lpTo: 800, q: 4, vib: 25, vibRate: 5 }); k.tone(o, t + 0.22, { type: 'sawtooth', f: 262, to: 494, glide: 0.3, g: 0.16, a: 0.06, hold: 0.4, d: 0.45, lp: 1300, lpTo: 700, q: 4, vib: 25, vibRate: 4.4 }); this.brass(o, t + 0.1, [38, 45], 0.5, 0.14); }
   }
   /** Heat up: a crooked chord leaning home, topped one step higher each level. */
   heatUp(o: AudioNode, t: number, level: number): void {

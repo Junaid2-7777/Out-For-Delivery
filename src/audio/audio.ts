@@ -21,7 +21,7 @@ export function masterChain(ac: BaseAudioContext): { input: GainNode; out: GainN
 export class GameAudio {
   private ac: AudioContext | null = null;
   private kit!: Kit; private fx!: Sfx; private music!: Music;
-  private main!: GainNode; private sfxBus!: GainNode; private worldBus!: GainNode; private musicBus!: GainNode; private duck!: GainNode;
+  private main!: GainNode; private uiBus!: GainNode; private endBus!: GainNode; private sfxBus!: GainNode; private worldBus!: GainNode; private musicBus!: GainNode; private duck!: GainNode;
   private pans: StereoPannerNode[] = []; private panGain: GainNode[] = []; private panI = 0;
   private engA!: OscillatorNode; private engB!: OscillatorNode; private engLfo!: OscillatorNode; private engAm!: GainNode; private engLp!: BiquadFilterNode; private eng!: GainNode; private exh!: GainNode; private exhF!: BiquadFilterNode;
   private skid!: GainNode; private skidF!: BiquadFilterNode; private sing!: OscillatorNode; private singG!: GainNode; private whine!: OscillatorNode; private whineG!: GainNode; private windG!: GainNode; private chargeO!: OscillatorNode; private chargeG!: GainNode;
@@ -29,18 +29,26 @@ export class GameAudio {
   private gate = new Map<string, number>();
   private rpm = 0; private load = 0; private wasSpeed = 0; private hot = 0; private heartT = 0; private tickAt = 0; private barkT = 0; private uncleT = 0; private trainLevel = 0; private trainPan = 0;
 
-  constructor(private ctx: GameCtx) { this.wire(); }
+  private asleep = false; private newBest = false; private last = new Map<AudioParam, number>();
+
+  constructor(private ctx: GameCtx) {
+    this.wire();
+    // Phones only unlock sound from a finished touch, and may take it away again after a call: any later gesture brings it back.
+    for (const k of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(k, () => this.unlock(), { capture: true, passive: true });
+    // Keyboard confirms blip through the bus; a real click or tap has no event of its own.
+    window.addEventListener('click', (e) => { if (e.isTrusted && (e.target as Element | null)?.closest?.('button')) this.blip('ok'); }, { capture: true, passive: true });
+  }
 
   /** Call from a user gesture. Safe to call repeatedly. */
   unlock(): void {
     if (!this.ac) {
       try { this.ac = new AudioContext({ latencyHint: 'interactive' }); this.build(this.ac); } catch { this.ac = null; return; }
     }
-    if (this.ac.state === 'suspended') void this.ac.resume().catch(() => {});
+    if (!this.asleep && this.ac.state !== 'running') void this.ac.resume().catch(() => {});
   }
 
   /** A hidden tab makes no sound, whatever the phase. */
-  sleep(on: boolean): void { if (this.ac) void (on ? this.ac.suspend() : this.ac.resume()).catch(() => {}); }
+  sleep(on: boolean): void { this.asleep = on; if (this.ac) void (on ? this.ac.suspend() : this.ac.resume()).catch(() => {}); }
 
   /** For the integrator: a train crossing the viaduct. level 0..1, pan -1..1. */
   setTrain(level: number, pan: number): void { this.trainLevel = clamp(level, 0, 1); this.trainPan = clamp(pan, -1, 1); }
@@ -56,6 +64,7 @@ export class GameAudio {
     this.kit = new Kit(ac); this.fx = new Sfx(this.kit);
     const m = masterChain(ac); m.out.connect(ac.destination); this.main = this.gain(1); this.main.connect(m.input);
     this.sfxBus = this.gain(1); this.worldBus = this.gain(1); this.musicBus = this.gain(1); this.duck = this.gain(1);
+    this.uiBus = this.gain(1); this.uiBus.connect(this.main); this.endBus = this.gain(1); this.endBus.connect(this.main);
     this.worldBus.connect(this.sfxBus).connect(this.main); this.duck.connect(this.musicBus).connect(this.main);
     this.music = new Music(ac, this.duck, this.kit); this.music.start();
     for (let i = 0; i < 14; i++) { const p = ac.createStereoPanner(), g = this.gain(1); g.connect(p).connect(this.worldBus); this.pans.push(p); this.panGain.push(g); }
@@ -86,7 +95,7 @@ export class GameAudio {
 
   private levels(): void {
     if (!this.ac) return; const t = this.ac.currentTime, s = this.ctx.settings;
-    this.main.gain.setTargetAtTime(s.volume * s.volume, t, 0.03); this.musicBus.gain.setTargetAtTime(s.music * s.music * 0.85, t, 0.03);
+    this.main.gain.setTargetAtTime(s.volume * s.volume, t, 0.03); this.musicBus.gain.setTargetAtTime(s.music * s.music * 1.05, t, 0.03);
   }
 
   /** True at most once per `gap` seconds for each key: the voice limit. */
@@ -105,15 +114,25 @@ export class GameAudio {
   }
   private dip(to: number, back: number): void { const t = this.ac!.currentTime, g = this.duck.gain; g.cancelScheduledValues(t); g.setTargetAtTime(to, t, 0.012); g.setTargetAtTime(1, t + 0.13, back); }
 
+  private blip(kind: 'move' | 'ok' | 'back'): void { if (this.ok('ui', 0.03)) this.fx.run(this.uiBus, this.t, kind === 'ok' ? [74, 81] : kind === 'back' ? [74, 69] : [78], 0.045, kind === 'move' ? 0.2 : 0.18, 'triangle', 0.05); }
+  /** Whatever the last ending was still saying is cut short. */
+  private hush(): void { const g = this.endBus; g.gain.setTargetAtTime(0, this.ac!.currentTime, 0.012); setTimeout(() => g.disconnect(), 200); this.endBus = this.gain(1); this.endBus.connect(this.main); }
+
   private wire(): void {
     const { ctx } = this, { bus } = ctx;
     bus.on('settings', () => this.levels());
     bus.on('phase', (e) => {
       if (!this.ac) return; const t = this.ac.currentTime;
-      this.music.muffle(e.phase === 'picking' || e.phase === 'ending');
+      this.music.muffle(e.phase === 'picking');
+      if (e.phase === 'title') this.hush();
+      if (e.phase === 'summary') { // the band comes back softly under the paperwork
+        this.fx.receipt(this.endBus, this.t);
+        if (this.newBest) { const o = this.endBus, u = this.t + 1.3, f = this.fx; f.run(o, u, [74, 78, 81, 86], 0.09, 0.22); f.brass(o, u + 0.36, [62, 69, 74, 78], 0.5, 0.11); f.bell(o, u + 0.36, 98, 0.12, 1); }
+      }
+      if (this.music.stopped && (e.phase === 'summary' || e.phase === 'title')) { this.music.mood = e.phase === 'title' ? 'title' : 'mellow'; this.music.rewind(); }
       this.sfxBus.gain.setTargetAtTime(e.phase === 'paused' ? 0 : 1, t, 0.03); this.duck.gain.cancelScheduledValues(t); this.duck.gain.setTargetAtTime(e.phase === 'paused' ? 0 : 1, t, 0.04);
     });
-    bus.on('runStart', () => { if (!this.ac) return; this.music.rewind(); this.barkT = this.uncleT = this.heartT = this.tickAt = this.hot = 0; });
+    bus.on('runStart', () => { if (!this.ac) return; this.hush(); this.gate.clear(); this.newBest = false; this.music.mood = 'run'; this.music.heat = Math.floor(ctx.run.heat); this.music.night = 0; this.music.rewind(); this.barkT = this.uncleT = this.heartT = this.tickAt = this.hot = 0; });
     bus.on('impact', (e) => {
       if (!this.ok('impact', 0.05)) return; const s = clamp(e.strength / 16, 0.1, 1.2);
       this.fx.impact(this.at(e.x, e.z), this.t, s, e.with === 'cow' || e.with === 'chaser'); if (s > 0.55 && !this.title) this.dip(0.4, 0.12);
@@ -121,7 +140,7 @@ export class GameAudio {
     bus.on('scrape', (e) => { if (this.ok('scrape', 0.07)) this.kit.hiss(this.at(e.x, e.z), this.t, { f: 2200 + Math.random() * 1500, q: 4, g: 0.28, a: 0.01, d: 0.09 }); });
     bus.on('playerHurt', () => { if (this.ok('hurt', 0.2)) this.fx.run(this.sfxBus, this.t + 0.05, [67, 63, 58], 0.07, 0.2, 'square'); });
     bus.on('bite', (e) => { if (this.ok('bite', 0.12)) { this.fx.snap(this.at(e.x, e.z), this.t); this.dip(0.6, 0.1); } });
-    bus.on('nearMiss', (e) => { if (this.ok('near', 0.08)) this.fx.whoosh(this.at(e.x, e.z), this.t, e.count); });
+    bus.on('nearMiss', (e) => { if (this.ok('near', 0.08)) { this.fx.whoosh(this.at(e.x, e.z, 1.35), this.t, e.count); if (!this.title) this.dip(0.7, 0.12); } });
     bus.on('drift', (e) => { if (e.seconds > CFG.score.driftMin && this.ok('drift', 0.1)) this.kit.tone(this.sfxBus, this.t, { type: 'triangle', f: 900, to: 1350, glide: 0.04, g: 0.13, d: 0.06 }); });
     bus.on('driftBoost', (e) => { if (!this.ok('boost', 0.1) || this.title) return; this.kit.hiss(this.sfxBus, this.t, { f: 500, to: 3600, q: 0.9, g: 0.6 + e.tier * 0.18, a: 0.02, d: 0.24 + e.tier * 0.08 }); this.kit.tone(this.sfxBus, this.t, { type: 'sawtooth', f: 90, to: 190 + e.tier * 60, glide: 0.18, g: 0.18 + e.tier * 0.06, a: 0.008, d: 0.24, lp: 1300 }); this.fx.run(this.sfxBus, this.t, e.tier > 1 ? [74, 78, 81, 86] : [74, 81], 0.045, 0.2); });
     bus.on('land', (e) => { if (this.ok('land', 0.1)) this.fx.thud(this.at(e.x, e.z), this.t, clamp(e.strength / 9, 0, 1)); });
@@ -130,10 +149,10 @@ export class GameAudio {
     bus.on('redLight', () => { if (this.ok('red', 0.5)) { this.kit.tone(this.sfxBus, this.t, { type: 'square', f: 988, g: 0.09, d: 0.03, hold: 0.02, lp: 3000 }); this.kit.hiss(this.sfxBus, this.t + 0.06, { type: 'highpass', f: 3000, g: 0.3, d: 0.05 }); } });
     bus.on('heat', (e) => { if (this.title || !this.ok('heat', 0.5)) return; if (e.up) this.fx.heatUp(this.sfxBus, this.t, e.level); else this.fx.run(this.sfxBus, this.t, [69, 66, 62], 0.08, 0.12); });
     bus.on('chaserSpawn', (e) => { const c = e.chaser; if (!this.ok('spawn' + c.kind, 0.6)) return; if (e.announced) { this.fx.sting(this.sfxBus, this.t + (c.kind === 'cop' ? 0.45 : 0.05), c.kind); this.dip(0.45, 0.35); } if (c.kind === 'cop') this.fx.whistle(this.sfxBus, this.t); else if (c.kind === 'uncle') this.fx.honk(this.at(c.x, c.z, 1.6), this.t, 246, 0.75); else if (c.kind === 'rival' && !e.announced) this.fx.run(this.sfxBus, this.t, [86, 85, 82, 81], 0.06, 0.15, 'square'); });
-    bus.on('chaserWake', (e) => { if (e.chaser.kind === 'dogs' && this.ok('wake', 0.25)) this.fx.bark(this.at(e.chaser.x, e.chaser.z, 1.2), this.t, 1, 3); });
+    bus.on('chaserWake', (e) => { if (e.chaser.kind === 'dogs' && this.ok('wake', 0.25)) { this.fx.bark(this.at(e.chaser.x, e.chaser.z, 1.3), this.t, 1, 3); if (!this.title) this.dip(0.55, 0.25); } });
     bus.on('chaserWreck', (e) => { if (!this.ok('wreck', 0.1)) return; const o = this.at(e.x, e.z, 1.15); if (e.chaser.kind === 'dogs') this.fx.yelp(o, this.t); else { this.fx.wreck(o, this.t); this.dip(0.3, 0.16); this.fx.run(this.sfxBus, this.t + 0.16, [74, 78, 81], 0.05, 0.16); } });
     bus.on('orderNew', () => { if (ctx.run.time > 0.5 && this.ok('order', 0.3)) { this.fx.bell(this.sfxBus, this.t, 81, 0.22, 0.25); this.fx.bell(this.sfxBus, this.t + 0.09, 86, 0.22, 0.25); this.fx.bell(this.sfxBus, this.t + 0.24, 81, 0.18, 0.3); } });
-    bus.on('orderPickup', () => { if (this.ok('pickup', 0.3)) { this.fx.stamp(this.sfxBus, this.t); this.fx.run(this.sfxBus, this.t + 0.03, [69, 74, 78], 0.06, 0.2); } });
+    bus.on('orderPickup', () => { if (this.ok('pickup', 0.3)) { this.fx.stamp(this.sfxBus, this.t); this.fx.run(this.sfxBus, this.t + 0.03, [69, 74, 78], 0.06, 0.3); } });
     bus.on('orderNear', () => { if (this.ok('ordernear', 1)) this.fx.run(this.sfxBus, this.t, [81, 81], 0.1, 0.1); });
     bus.on('orderDamage', (e) => { if (e.amount > 2 && this.ok('damage', 0.18)) { this.kit.hiss(this.sfxBus, this.t, { type: 'lowpass', f: 900, to: 250, q: 5, g: 0.35, a: 0.004, d: 0.12 }); this.kit.tone(this.sfxBus, this.t, { f: 260, to: 130, g: 0.18, d: 0.12 }); } });
     bus.on('orderStolen', () => { if (this.ok('stolen', 0.5)) { this.fx.run(this.sfxBus, this.t, [81, 78, 75, 70], 0.09, 0.22, 'square', 0.12); this.dip(0.45, 0.25); } });
@@ -157,22 +176,35 @@ export class GameAudio {
       else { k.hiss(o, t, { f: 900, to: 2200, q: 1.5, g: 0.4, a: 0.03, d: 0.12 }); k.tone(o, t + 0.08, { f: 320, to: 620, glide: 0.06, g: 0.3, d: 0.08 }); }
     });
     bus.on('multiplier', (e) => { if (this.title || !this.ok(e.delta > 0 ? 'mu' : 'md', 0.12)) return; const n = 74 + clamp(Math.round((e.value - 1) * 3), 0, 14); if (e.delta > 0) this.kit.tone(this.sfxBus, this.t + 0.03, { type: 'triangle', f: 440 * Math.pow(2, (n - 69) / 12), g: 0.12, d: 0.07 }); else if (e.delta < -0.2) this.fx.run(this.sfxBus, this.t, [66, 61], 0.08, 0.15); });
-    bus.on('uiBlip', (e) => { if (this.ok('ui', 0.03)) this.fx.run(this.sfxBus, this.t, e.kind === 'ok' ? [74, 81] : e.kind === 'back' ? [74, 69] : [78], 0.045, 0.13, 'triangle', 0.05); });
+    bus.on('uiBlip', (e) => {
+      // The HUD says ok in the middle of a run only when a shift goal is done.
+      if (e.kind === 'ok' && ctx.run.phase === 'playing' && ctx.run.time > 0.5) { if (this.ok('goal', 0.5)) { this.fx.goal(this.sfxBus, this.t); this.dip(0.6, 0.25); } } else this.blip(e.kind);
+    });
+    // Sent by the summary as its stamps start to land, 90 ms apart; `prize` when the run won something.
+    (bus as unknown as { on(k: 'tally', fn: (e: { stamps: number; prize: boolean }) => void): void }).on('tally', (e) => {
+      if (!this.ok('tally', 0.5)) return; const t = this.t + 0.62, n = Math.min(12, e.stamps);
+      for (let i = 0; i < n; i++) this.fx.cardStamp(this.endBus, t + i * 0.09, i);
+      if (e.prize) this.fx.prize(this.endBus, t + n * 0.09 + (this.newBest ? 1.6 : 0.35));
+    });
     bus.on('runEnd', (e) => {
-      if (!this.ok('end', 0.5)) return; const t = this.t + 0.12, o = this.sfxBus, f = this.fx;
+      if (!this.ok('end', 0.5)) return; const t = this.t + 0.12, o = this.endBus, f = this.fx; this.music.drop(); this.newBest = e.isBest;
       if (e.cause === 'wrecked') { f.wreck(o, this.t); f.brass(o, t + 0.45, [50, 57, 63], 0.12); f.brass(o, t + 0.7, [45, 51, 57], 0.6); }
       else if (e.cause === 'busted') { f.whistle(o, t); f.brass(o, t + 0.62, [57, 63], 0.1); f.brass(o, t + 0.8, [56, 62], 0.1); f.brass(o, t + 0.98, [50, 57], 0.5); f.stamp(o, t + 1.3); }
       else if (e.cause === 'deactivated') { f.run(o, t, [86, 82, 78, 75, 70, 66], 0.1, 0.18, 'square', 0.14); f.stamp(o, t + 0.75); }
       else f.run(o, t, [74, 69], 0.1, 0.14);
-      this.dip(0.25, 0.5);
-      if (e.isBest) { const u = t + 1.45; f.run(o, u, [74, 78, 81, 86], 0.09, 0.22); f.brass(o, u + 0.36, [62, 69, 74, 78], 0.5, 0.11); f.bell(o, u + 0.36, 98, 0.12, 1); }
     });
   }
+
+  /** Aims a parameter, and leaves the clock alone when it is already there. */
+  private set = (a: AudioParam, v: number, k = 0.03): void => {
+    const was = this.last.get(a); if (was !== undefined && Math.abs(v - was) <= Math.abs(was) * 0.003) return;
+    this.last.set(a, v); a.setTargetAtTime(v, this.ac!.currentTime, k);
+  };
 
   /** Once per rendered frame. timeScale lets slow motion bend the pitch. */
   update(ctx: GameCtx, dt: number, timeScale: number): void {
     const ac = this.ac; if (!ac || ac.state !== 'running') return;
-    const t = ac.currentTime, r = ctx.run, p = ctx.player, set = (a: AudioParam, v: number, k = 0.03) => a.setTargetAtTime(v, t, k);
+    const t = ac.currentTime, r = ctx.run, p = ctx.player, set = this.set;
     const m = this.music; m.heat = Math.floor(r.heat); m.night = PRINT.uNight.value; m.mood = r.phase === 'title' ? 'title' : r.phase === 'summary' ? 'mellow' : 'run';
     if (r.phase !== 'paused') m.pump();
     const live = r.phase === 'playing' || r.phase === 'ending' || r.phase === 'picking', amb = live ? 1 : r.phase === 'title' ? 0.16 : 0, bend = 0.55 + 0.45 * clamp(timeScale, 0, 1);
@@ -205,12 +237,12 @@ export class GameAudio {
 
 
     let cop: Chaser | null = null, dog: Chaser | null = null, unc: Chaser | null = null, cd = 70, dd = 14, ud = 55;
-    if (live) for (const c of ctx.chasers) {
+    if (live && p.alive) for (const c of ctx.chasers) {
       if (c.dead || c.state !== 'chase') continue; const d = Math.hypot(c.x - p.x, c.z - p.z);
       if (c.kind === 'cop' && d < cd) { cd = d; cop = c; } else if (c.kind === 'dogs' && d < dd) { dd = d; dog = c; } else if (c.kind === 'uncle' && d < ud) { ud = d; unc = c; }
     }
     const pan = (l: Loop, c: Chaser | null, g: number) => { set(l.g.gain, c ? g : 0, 0.12); if (c) set(l.pan.pan, clamp((c.x - p.x) / 26, -0.8, 0.8), 0.08); };
-    pan(this.siren, cop, 0.012 + 0.07 * Math.pow(1 - cd / 70, 2)); pan(this.growl, dog, 0.13 * (1 - dd / 14)); pan(this.rev, unc, 0.13 * (1 - ud / 55) * (0.5 + 0.5 * (unc?.alert ?? 0)));
+    pan(this.siren, cop, 0.02 + 0.075 * Math.pow(1 - cd / 70, 2)); pan(this.growl, dog, 0.18 * (1 - dd / 14)); pan(this.rev, unc, 0.13 * (1 - ud / 55) * (0.5 + 0.5 * (unc?.alert ?? 0)));
     if (unc) set(this.revO.frequency, (48 + Math.hypot(unc.vx, unc.vz) * 3.4 + unc.alert * 26) * bend, 0.05);
     this.barkT -= dt; if (dog && this.barkT <= 0 && this.ok('bark', 0.3)) { this.barkT = 0.45 + Math.random() * 0.9; this.fx.bark(this.at(dog.x, dog.z), this.t, 0.85 + (dog.id % 4) * 0.12, 1 + (Math.random() * 2.4 | 0)); }
     this.uncleT -= dt; if (unc && unc.alert > 0.85 && this.uncleT <= 0) { this.uncleT = 2.2; this.fx.honk(this.at(unc.x, unc.z, 1.4), this.t, 246, 0.5); }
