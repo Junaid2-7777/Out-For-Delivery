@@ -45,13 +45,24 @@ export async function warmUp(stage: Stage, camera: THREE.Camera, tints: Partial<
   scene.remove(cast); style.visibility = ''; camera.updateMatrixWorld();
 }
 
+/** The parts of a postprocessing pass that its types keep to themselves. */
+interface Printed {
+  enabled: boolean; renderToScreen: boolean; scene: THREE.Scene; camera: THREE.Camera; fullscreenMaterial: THREE.Material | null;
+  effects?: { edgeDetectionPass?: Printed; weightsPass?: Printed; renderTargetEdges?: THREE.WebGLRenderTarget; renderTargetWeights?: THREE.WebGLRenderTarget }[];
+}
+
 /** Asks for every program at once and lets the driver build them side by side while the page goes on. */
 async function compile({ scene, renderer, composer }: Stage, camera: THREE.Camera): Promise<void> {
-  // For the target the city is really drawn to, or every program is built twice.
-  renderer.setRenderTarget(composer.inputBuffer);
-  const done = renderer.compileAsync(scene, camera).catch(() => {});
+  // For the target each is really drawn to, or every program is built twice.
+  const jobs: Promise<unknown>[] = [], ask = (what: THREE.Object3D, by: THREE.Camera, to: THREE.WebGLRenderTarget | null) => { renderer.setRenderTarget(to); jobs.push(renderer.compileAsync(what, by).catch(() => {})); };
+  ask(scene, camera, composer.inputBuffer);
+  for (const pass of composer.passes as unknown as Printed[]) {
+    if (!pass.enabled || !pass.scene || !pass.fullscreenMaterial) continue; // the city's own pass has no sheet
+    ask(pass.scene, pass.camera, pass.renderToScreen ? null : composer.outputBuffer);
+    for (const e of pass.effects ?? []) for (const [inner, to] of [[e.edgeDetectionPass, e.renderTargetEdges], [e.weightsPass, e.renderTargetWeights]] as const) if (inner && to) ask(inner.scene, inner.camera, to);
+  }
   renderer.setRenderTarget(null);
-  await done;
+  await Promise.all(jobs);
 }
 
 /** Draws with only this batch in the scene (null: all of it). Everything is put back before returning, so nothing else ever sees the scene half hidden. */
