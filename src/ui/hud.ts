@@ -205,9 +205,6 @@ export class Hud {
     play(e, [{ transform: 'translateX(-.8rem) scale(.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200);
   }
 
-  /** Lessons live in their own module now; the shell still calls this when a finger lands. */
-  repaintHint(): void {}
-
   update(camera: THREE.PerspectiveCamera, route: FlowField, dt: number): void {
     const { ctx, k } = this, r = ctx.run, p = ctx.player, playing = r.phase === 'playing';
     // Heat
@@ -291,11 +288,13 @@ export class Hud {
   /** On the last segment the red edge never quite leaves. */
   get hurt(): number { const r = this.ctx.run; return this.root.hidden ? 0 : Math.max(this.hurtT, r.scooterHp === 1 && r.phase === 'playing' ? 0.3 : 0); }
 
-  /** Everything printed or pressed on the sheet, measured once a second and whenever the slip folds. */
+  /** Everything printed or pressed on the sheet, measured twice a second and whenever the slip folds. */
   private measure(dt: number): void {
     if ((this.boxT -= dt) > 0) return;
-    this.boxT = 1; this.boxes = [];
+    this.boxT = 0.5; this.boxes = [];
     for (const e of this.root.parentElement!.querySelectorAll('.slip, .heat-word, .who:not(.off), .late-chip, .flames, .cash-tag, .ride, .passives, .mini, .nem, .goals, .lesson, .t-drift, .t-brake, .t-horn, .t-pause, .held')) { const b = e.getBoundingClientRect(); if (b.width) this.boxes.push(new DOMRect(b.left, b.top, b.width, b.height)); }
+    // The slip is measured where it lies, not where its slide has got to.
+    if (this.slip) { const at = this.k.slips.getBoundingClientRect(), r = this.slip.root; this.boxes.push(new DOMRect(at.left, at.top, r.offsetWidth, r.offsetHeight)); }
     // On a tall phone the printed rows and the notch above them are one block.
     if (this.w < 700) this.boxes.push(new DOMRect(0, 0, this.w, this.boxes.reduce((n, b) => (b.top < this.h * 0.2 ? Math.max(n, b.bottom) : n), 0)));
   }

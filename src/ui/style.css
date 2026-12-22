@@ -205,6 +205,6 @@
 .dispatch { color: var(--cream); } .dispatch p { font-weight: 500; font-size: 1.1rem; } .dispatch .tip b { color: var(--marigold); } .again { margin-top: auto; } .goal { color: var(--cream); font-size: 1.4rem; line-height: 1; margin: .6rem 0 .4rem !important; } .again .big { width: 100%; font-size: 2.8rem !important; }
 .again .big::before { background: var(--pink); } .again .big::after { background: var(--cream); } .pair { display: flex; gap: .5rem; color: var(--cream); margin-top: .5rem; }
 
-.calm *, .calm *::before, .calm *::after { animation: none !important; transition-duration: .01s !important; }
+.calm *, .calm *::before, .calm *::after { animation: none !important; transition: none !important; }
 
 @media (max-width: 1240px) and (min-width: 1001px) { .summary { grid-template-columns: 18rem 1fr 1fr; gap: 1.4rem; padding: 0 1.5rem; } }
