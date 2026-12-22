@@ -13,10 +13,10 @@ void draw(int id, vec2 p, out vec3 col, out float a) {
     float key = cov(abs(m - R - 0.06) - 0.07);
     float ang = fract(cw * 16.0 + uTime * 0.35);
     float dash = cov(abs(m - R - 0.85 - beat) - 0.17) * cov(abs(ang - 0.5) - 0.29);
-    float q = clamp(m / max(R - 0.9, 0.1), 0.0, 1.0);
-    float tone = cov(dots(vW.xz, 0.62) - (0.18 + 0.62 * q * q)) * cov(m - R + 0.95);
+    dash *= smoothstep(0.0, 0.4, vT); // the outer dashes only march once time is short
+    float tone = 0.2 * cov(m - R + 0.95); // one flat tint, so the road stays readable
     float fill = cov(m - (R - 1.1) * sqrt(vRim.g)) * step(0.001, vRim.g);
-    a = max(max(solid, spent), max(max(dash, key), max(tone * 0.92, fill)));
+    a = max(max(solid, spent), max(max(dash, key), max(tone, fill)));
     col = mix(vInk, INK, key * (1.0 - solid)); 
   } else if (id == 1) { // route chevron with a slipped paper plate
     float d = max(abs(p.y + abs(p.x) * 0.72 - 0.22) - 0.30, abs(p.x) - 0.92);

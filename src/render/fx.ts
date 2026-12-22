@@ -225,9 +225,9 @@ export class Fx {
     for (const c of ctx.chasers) {
       if (c.dead || c.state === 'sleep' || c.state === 'wrecked' || Math.abs(c.x - px) + Math.abs(c.z - pz) > 70) continue;
       const r = c.kind === 'dogs' ? 0.9 : c.kind === 'uncle' ? 2.2 : 1.45;
-      this.ground.add(S.plate, FLAT, c.x, 0.05, c.z, 0, r, r, (c.id * 0.37) % 1, PLATE[c.kind], INK, 0.22 * lit);
+      this.ground.add(S.plate, FLAT, c.x, 0.05, c.z, 0, r, r, (c.id * 0.37) % 1, PLATE[c.kind], INK, 0.16 * lit);
     }
-    if (ctx.run.phase !== 'summary') { const r = 1.55 / (1 + Math.max(0, p.y) * 0.25); this.ground.add(S.plate, FLAT, px, 0.05, pz, 0, r, r, 0, PAPER, INK, 0.2 * lit); }
+    if (ctx.run.phase !== 'summary') { const r = 1.55 / (1 + Math.max(0, p.y) * 0.25); this.ground.add(S.plate, FLAT, px, 0.05, pz, 0, r, r, 0, PAPER, INK, 0.11 * lit); }
   }
 
   /** Under the wheels of a jump, stretched along it, so you can read where it will come down. */

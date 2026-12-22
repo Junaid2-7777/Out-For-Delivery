@@ -23,7 +23,7 @@
 .pf-head { position: absolute; width: .5em; height: 1em; margin: .1em 0 0 1px; background: var(--pink); } /* out of the flow, so it can never break a word */
 
 .pf { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; perspective: 110rem; pointer-events: auto; touch-action: manipulation; }
-.pf-veil { position: absolute; inset: 0; background: radial-gradient(circle, var(--ink) 62%, transparent 66%) 0 0 / 7px 7px; }
+.pf-veil { position: absolute; inset: 0; background: #2a2050e0; }
 .pf-card { position: relative; width: min(52rem, 95vw); transform-style: preserve-3d; transform: rotateY(180deg); }
 .pf-slip { position: absolute; inset: .6rem .6rem -.6rem -.6rem; background: var(--pink); transform: rotateY(180deg) translateZ(-1px); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .pf-front, .pf-back { backface-visibility: hidden; -webkit-backface-visibility: hidden; }

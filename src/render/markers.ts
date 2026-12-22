@@ -87,7 +87,7 @@ export class Markers {
     const d = Math.hypot(at.x - px, at.z - pz), near = clamp((d - R) / 10, 0, 1);
     for (let i = 0; i < 4; i++) { // hoops climb off the ring and fade out
       const u = (this.t * 0.45 + i / 4) % 1, w = R * (0.92 - u * 0.5);
-      this.ground.add(M.hoop, FLAT, at.x, 0.3 + u * 7, at.z, 0, w, w, 0, PINK, PINK, (1 - u) * near * 0.9 * e);
+      this.ground.add(M.hoop, FLAT, at.x, 0.3 + u * 7, at.z, 0, w, w, 0, PINK, PINK, (1 - u) * near * 0.45 * e);
     }
     const hop = Math.abs(Math.sin(this.t * 3.1)), sq = 1 - 0.16 * Math.pow(1 - hop, 6), s = (1.5 + near * 0.55) * Math.max(0.01, pop);
     this.pin.add(M.pin, FACE, at.x, 5.4 + hop * 1.7 + near * 1.5, at.z, 0, s / sq, s * 1.25 * sq, 0, PINK, PAPER, left < 0.25 && Math.sin(this.t * 16) > 0 ? 1 : 0);
