@@ -39,6 +39,8 @@ interface Pack extends PackMind {
   name: string; tactic: Tactic | null; line: string | null;
   awakeNow: boolean; present: boolean;
   chaseT: number; lostT: number; wakeCd: number; opener: boolean; near: number; pressing: boolean;
+  /** bites landed this chase: a fed pack loses interest */
+  bites: number;
   navs: ChaserNav[];
 }
 
@@ -98,7 +100,7 @@ export class Director implements System {
     }
     this.packs = map.dogs.map((land, id) => ({
       id, land, name: land.name, tactic: null, line: null, awakeNow: false, present: false, chaseT: 0, lostT: 0, wakeCd: 0, opener: false,
-      near: 1e9, pressing: false, cx: land.x, cz: land.z, vx: 0, vz: 0, awake: 0,
+      near: 1e9, pressing: false, bites: 0, cx: land.x, cz: land.z, vx: 0, vz: 0, awake: 0,
       navs: land.beds.map((b) => { const n = new ChaserNav(map, 'open'); n.aim(b.x, b.z); return n; }),
     }));
   }
@@ -360,7 +362,7 @@ export class Director implements System {
       k.cx = x / n; k.cz = z / n; k.vx = vx / n; k.vz = vz / n;
       k.chaseT += dt; k.lostT = sees ? 0 : k.lostT + dt;
       const leash = k.land.r * (k.tactic === 'long_leash' ? 1.6 : 1), out = Math.hypot(k.cx - k.land.x, k.cz - k.land.z) > leash;
-      if ((k.opener ? k.chaseT > D.openerTime : out || k.chaseT > 20) || k.lostT > 3 || near > 60) {
+      if ((k.opener ? k.chaseT > D.openerTime : out || k.chaseT > 20) || k.lostT > 3 || near > 60 || k.bites >= (k.opener ? 2 : 3)) {
         let first: Agent | null = null;
         for (const a of this.agents) if (a.packId === k.id && a.state === 'chase') { a.state = 'return'; a.age = 0; first ??= a; }
         k.awakeNow = false; k.wakeCd = 7; k.pressing = false;
@@ -378,7 +380,7 @@ export class Director implements System {
       first ??= a;
     }
     if (!first) return;
-    k.awakeNow = true; k.chaseT = k.lostT = 0; k.opener = opener; k.cx = first.x; k.cz = first.z; k.vx = k.vz = 0;
+    k.awakeNow = true; k.bites = 0; k.chaseT = k.lostT = 0; k.opener = opener; k.cx = first.x; k.cz = first.z; k.vx = k.vz = 0;
     ctx.bus.emit('chaserWake', { chaser: first });
     if (k.line && !this.announced.has('dogs')) { this.announced.add('dogs'); ctx.bus.emit('chaserSpawn', { chaser: first, announced: k.line }); }
   }
@@ -660,7 +662,7 @@ export class Director implements System {
     const mine = pvx * hit.nx + pvz * hit.nz, theirs = -(avx * hit.nx + avz * hit.nz);
     if (a.state === 'wrecked') { if (c > 4 && a.hitCd <= 0) { a.hitCd = 0.4; ctx.bus.emit('impact', { x: hit.x, z: hit.z, strength: Math.min(c, 5), with: 'chaser', nx: -hit.nx, nz: -hit.nz, heavy: false }); } return; }
     if (a.hasOrder && a.carryT < D.carry - 0.8 && c > 2.5) { this.recover(ctx, a); if (c * ram < 8.5) a.stun(1.5, 9 * a.side); }
-    else if (this.canSteal(ctx, a) && Math.abs(pfx * hit.nx + pfz * hit.nz) < 0.86) this.steal(ctx, a);
+    else if (this.canSteal(ctx, a) && Math.abs(pfx * hit.nx + pfz * hit.nz) < 0.86) { this.steal(ctx, a); a.hitCd = 0.8; }
     if (a.hitCd > 0 || c < 2.2) return;
     a.hitCd = 0.3;
     const heavy = a.kind === 'uncle' && (a.phase === 'ram' || a.phase === 'over' || a.phase === 'slam') && c > 6.5 && (theirs > 3 || a.phase === 'slam');
@@ -691,7 +693,7 @@ export class Director implements System {
     }
     if (touch && !a.limp) { collideBodies(a, p, 0.2); a.contain(ctx); }
     if (free || !playing || a.state !== 'chase' || a.biteCd > 0 || this.biteT > 0 || d > a.r + p.r + 0.3 || front > 0.62) return;
-    a.biteCd = D.biteCd; this.biteT = 0.75;
+    a.biteCd = D.biteCd; this.biteT = 1.3; this.packs[a.packId].bites++;
     ctx.bus.emit('bite', { x: a.x, z: a.z });
   }
 
