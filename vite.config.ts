@@ -43,8 +43,25 @@ function packKit(): Plugin {
   };
 }
 
+/** Every browser that can run WebGL 2 reads woff2, so the older copies the font packages list are left out. */
+function woff2Only(): Plugin {
+  return {
+    name: 'woff2-only', enforce: 'pre',
+    transform(code, id) { return /@fontsource.*\.css/.test(id) ? { code: code.replace(/,\s*url\([^)]*\.woff\)\s*format\(['"]woff['"]\)/g, ''), map: null } : null; },
+  };
+}
+
+/** Asks for the faces of the first screen together with the code, not after its stylesheet has been read. */
+function earlyFonts(faces: RegExp): Plugin {
+  return {
+    name: 'early-fonts', apply: 'build',
+    transformIndexHtml: { order: 'post', handler: (_, { bundle }) => Object.keys(bundle ?? {}).filter((f) => faces.test(f)).map((f) => ({ tag: 'link', attrs: { rel: 'preload', href: `/${f}`, as: 'font', type: 'font/woff2', crossorigin: 'anonymous' }, injectTo: 'head' as const })) },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [aiProxy(loadEnv(mode, process.cwd(), 'ADAPTION_').ADAPTION_API_KEY ?? ''), packKit()],
+  plugins: [aiProxy(loadEnv(mode, process.cwd(), 'ADAPTION_').ADAPTION_API_KEY ?? ''), packKit(), woff2Only(), earlyFonts(/(passion-one-latin-700|khand-latin-(600|700)).*\.woff2$/)],
   server: { port: 5173, strictPort: true, host: 'localhost' },
-  build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
+  // The engine changes far less often than the game: apart, the two download side by side and the engine stays cached between releases.
+  build: { target: 'es2022', chunkSizeWarningLimit: 1200, rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'engine', test: /node_modules[\\/](three|postprocessing)[\\/]/ }] } } } },
 }));
