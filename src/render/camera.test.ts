@@ -76,6 +76,15 @@ describe('camera follow', () => {
     expect(Math.max(...gap) - Math.min(...gap)).toBeLessThan(0.001);
     expect(gap[0]).toBeCloseTo(v / 11, 2);
   });
+  it.each([['full motion', false, 16], ['reduced motion', true, 9]])('does not yank the street backwards in a head-on crash: %s', (_, reducedMotion, most) => {
+    const player = { x: 0, z: 0, y: 0, h: Math.PI, vx: 0, vz: -20, speed: 20, forward: 20, alive: true, grounded: true };
+    const ctx = { player, chasers: [], settings: { reducedMotion, shake: false } } as unknown as GameCtx, rig = new ChaseCamera(); rig.resize(1600, 900); rig.snap(ctx);
+    const step = () => { player.z += player.vz * DT; const was = rig.focus.z; rig.update(ctx, 0, player.z, DT); return (rig.focus.z - was) / DT; };
+    for (let i = 0; i < 180; i++) step();
+    player.vz = 0; player.speed = player.forward = 0; let back = 0;
+    for (let i = 0; i < 240; i++) back = Math.max(back, step());
+    expect(back).toBeLessThan(most); expect(rig.focus.z - player.z).toBeCloseTo(1.5, 1);
+  });
   it('comes to rest on a still point and shrugs off a tiny step', () => {
     let at = 5; for (let i = 0; i < 120; i++) at = trail(at, 0, 0, 0.18);
     expect(at).toBeCloseTo(0, 6); expect(trail(3, 0, 1, 1e-4)).toBeCloseTo(3, 2);
