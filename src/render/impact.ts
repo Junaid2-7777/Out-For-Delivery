@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { BLOWS, type Blow } from '../game/game';
 import type { GameCtx } from '../types';
+import { across, downward } from '../game/view';
 
 const INK = 0x2a2050, PAPER = 0xfff1d8, PINK = 0xff2e74, MARI = 0xffae1f, RED = 0xe8342f, BLUE = 0x2f6bff;
 /** Seconds the city takes to come back. */
@@ -103,7 +104,7 @@ export class Impact {
     const drawing = second ? 1 : 0;
     if (drawing !== this.drawn) {
       this.drawn = drawing; (second ? L.b : L.a).forEach((c, i) => lin(u.uBlowInk.value[i], c));
-      const room = Math.min(1, Math.max(0.56, cam.aspect * 0.95)), grow = room * (second ? 1.14 : 1), turn = Math.atan2(-this.nz, this.nx), [n, v, r, j] = L.star;
+      const room = Math.min(1, Math.max(0.56, cam.aspect * 0.95)), grow = room * (second ? 1.14 : 1), turn = Math.atan2(-downward(this.nx, this.nz), across(this.nx, this.nz)), [n, v, r, j] = L.star;
       u.uBlowAxis.value.set(Math.cos(turn), Math.sin(turn), L.pull); u.uBlowStar.value.set(n, v * grow, r * grow, j);
       u.uBlowRay.value.set(L.ray[0], L.ray[1] * grow, L.ray[2]); u.uBlowSeed.value = this.seed + drawing * 7;
       const s = (second ? -0.7 : 1) * L.slip, away = turn + 0.9; u.uBlowSlip.value.set(Math.cos(away) * s, Math.sin(away) * s);

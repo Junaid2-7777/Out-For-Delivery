@@ -3,6 +3,7 @@ import type { GameCtx } from '../types';
 import type { FlowField } from '../world/flow';
 import { CFG, COLOURS } from '../game/config';
 import { clamp, damp, lerp } from '../game/math';
+import { VIEW } from '../game/view';
 import { FACE, FLAT, Marks } from './fx-marks';
 import { M, MARKER_HOLE, MARKER_SHAPES } from './markers-shapes';
 
@@ -50,7 +51,7 @@ export class Markers {
     ctx.bus.on('orderPickup', (e) => { if (ctx.run.phase === 'playing' && ctx.run.time > 0.5) this.thump(3, e.order.pickup.x, e.order.pickup.z); });
   }
 
-  private thump(i: number, x: number, z: number): void { this.stampT = 0; this.stampX = x; this.stampZ = z; this.word(i); this.stamp.rotation.y = 0.12; }
+  private thump(i: number, x: number, z: number): void { this.stampT = 0; this.stampX = x; this.stampZ = z; this.word(i); }
   private word(i: number): void { this.stampTex.offset.y = 0.75 - i * 0.25; }
 
   reset(): void { this.stampT = 9; this.key = null; this.mix = 1; this.tick = 0; this.a.len = this.b.len = 0; this.bust = this.lane = 0; this.lx = this.ctx.player.x; this.lz = this.ctx.player.z; }
@@ -62,13 +63,13 @@ export class Markers {
     let cash = false;
     if (o && show && o.stolenBy === null) cash = this.target(ctx, route, px, pz, dt);
     else { this.key = null; this.a.len = this.b.len = 0; }
-    this.stampT += dt;
+    this.stampT += dt; this.stamp.rotation.y = VIEW.yaw + 0.12; // a word always reads the right way up, however the picture turns
     if (this.stampT < 1.5) {
       const q = Math.min(1, this.stampT / 0.11), f = this.stampT > 1.2 ? (1.5 - this.stampT) / 0.3 : 1;
       this.stamp.visible = true; this.stamp.position.set(this.stampX, 0.12, this.stampZ); this.stamp.scale.setScalar(2.1 - 1.0 * q * q); this.stampMat.opacity = f;
     } else if (cash) {
       const at = o!.phase === 'toDrop' ? o!.drop : o!.pickup;
-      this.word(0); this.stamp.visible = true; this.stamp.rotation.y = 0.12; this.stamp.position.set(at.x, 0.12, at.z); this.stamp.scale.setScalar(0.85 + 0.05 * Math.sin(this.t * 7));
+      this.word(0); this.stamp.visible = true; this.stamp.position.set(at.x, 0.12, at.z); this.stamp.scale.setScalar(0.85 + 0.05 * Math.sin(this.t * 7));
       this.stampMat.opacity = 1;
     } else this.stamp.visible = false;
     if (show) this.threats(ctx, px, pz, dt);
@@ -83,7 +84,7 @@ export class Markers {
     const e = clamp(this.born / 0.45, 0, 1), pop = 1 + 2.2 * Math.pow(e - 1, 3) + 1.2 * Math.pow(e - 1, 2); // overshoots, settles
     const R = drop ? (ctx.run.upgrades.includes('longarm') ? CFG.order.longArmRadius : CFG.order.dropRadius) : CFG.order.pickupRadius + 1;
     const left = drop ? clamp(o.timeLeft / o.timeLimit, 0, 1) : 1, cash = drop && o.spec.traits.includes('cash');
-    this.ground.raw(M.target, FLAT, at.x, 0.05, at.z, Math.PI, R * 1.3, R * 1.3, 0, PINK.r, PINK.g, PINK.b, left, cash ? clamp(o.stopTimer / CFG.order.cashStop, 0, 1) : 0, Math.max(0.01, pop), left < 0.25 ? 1 : 0);
+    this.ground.raw(M.target, FLAT, at.x, 0.05, at.z, VIEW.yaw + Math.PI, R * 1.3, R * 1.3, 0, PINK.r, PINK.g, PINK.b, left, cash ? clamp(o.stopTimer / CFG.order.cashStop, 0, 1) : 0, Math.max(0.01, pop), left < 0.25 ? 1 : 0);
     const d = Math.hypot(at.x - px, at.z - pz), near = clamp((d - R) / 10, 0, 1);
     for (let i = 0; i < 4; i++) { // hoops climb off the ring and fade out
       const u = (this.t * 0.45 + i / 4) % 1, w = R * (0.92 - u * 0.5);
@@ -146,7 +147,7 @@ export class Markers {
 
   private threats(ctx: GameCtx, px: number, pz: number, dt: number): void {
     this.bust += (ctx.run.bust - this.bust) * damp(14, dt);
-    if (this.bust > 0.01) { const s = 3.1 + 0.15 * Math.sin(this.t * 18) * this.bust; this.ground.add(M.bust, FLAT, px, 0.05, pz, Math.PI, s, s, 0, BLUE, PAPER, this.bust); }
+    if (this.bust > 0.01) { const s = 3.1 + 0.15 * Math.sin(this.t * 18) * this.bust; this.ground.add(M.bust, FLAT, px, 0.05, pz, VIEW.yaw + Math.PI, s, s, 0, BLUE, PAPER, this.bust); }
     let charging = false;
     for (const c of ctx.chasers) {
       if (c.dead) continue;
