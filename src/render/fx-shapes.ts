@@ -1,5 +1,5 @@
 /** The effects' shape sheet. Ids are shared by fx.ts. p runs -1..1 across the mark, vT is its age 0..1. */
-export const S = { puff: 0, star: 1, dash: 2, ring: 3, splat: 4, jaws: 5, slip: 6, shard: 7, flame: 8, oil: 9, paw: 10, rays: 11 } as const;
+export const S = { puff: 0, star: 1, dash: 2, ring: 3, splat: 4, jaws: 5, slip: 6, shard: 7, flame: 8, oil: 9, paw: 10, rays: 11, plate: 12 } as const;
 
 export const FX_SHAPES = /* glsl */ `
 void draw(int id, vec2 p, out vec3 col, out float a) {
@@ -63,6 +63,11 @@ void draw(int id, vec2 p, out vec3 col, out float a) {
     d = min(d, length(p - vec2(-0.55, 0.22)) - 0.19); d = min(d, length(p - vec2(-0.2, 0.62)) - 0.21);
     d = min(d, length(p - vec2(0.2, 0.62)) - 0.21); d = min(d, length(p - vec2(0.55, 0.22)) - 0.19);
     a = cov(d) * 0.55 * (1.0 - smoothstep(0.7, 1.0, vT));
+  } else if (id == 12) { // a slipped paper plate under an actor: solid heart, rim breaking into dots that stay put in the world. vT is its strength
+    float m = r * vSize.x, tone = 1.0 - smoothstep(0.52, 0.98, r + 0.05 * sin(an * 3.0 + sd));
+    float d = dots(vW.xz, 0.42), aa = max(fwidth(d), 0.02);
+    a = smoothstep(d - aa, d + aa, tone * 1.5 - 0.06) * vT;
+    float ring = cov(abs(m - vSize.x * 0.6) - 0.07) * vRim.r; col = mix(vInk, INK, ring * 0.6);
   } else { // radial action lines
     float k = 18.0, u = an / 6.2832 * k + sd, in0 = 0.35 + 0.6 * vT + 0.2 * h1(floor(mod(u, k)));
     a = cov((tri(u + 0.5)) - 0.34 * smoothstep(0.0, 0.8, r - in0 + 0.1) ) * step(in0, r) * cov(r - 0.98);

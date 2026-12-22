@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { Chaser, GameCtx, GroundItem } from '../types';
 import { CFG, COLOURS } from '../game/config';
-import { clamp } from '../game/math';
-import { printMaterial } from './print';
+import { clamp, smoothstep } from '../game/math';
+import { PRINT, printMaterial } from './print';
 import { propGeometry } from './models';
 import { FACE, FLAT, Marks, Particles, type Spec } from './fx-marks';
 import { FX_SHAPES, S } from './fx-shapes';
@@ -47,6 +47,8 @@ const BREAK: Record<string, [THREE.Color, THREE.Color]> = {
   crate: [WOOD, MUST], cone: [CONE, PAPER], chair: [C(COLOURS.sky), PAPER], drum: [C(0x2f7fb8), STEEL], pot: [CLAY, C(0xb9543c)], barrier: [MUST, INK],
   fruitcart: [MARI, C(COLOURS.foliage)], chaistall: [WOOD, C(COLOURS.sky)], umbrella: [MARI, PAPER], bench: [WOOD, STEEL], bush: [C(COLOURS.foliage), C(COLOURS.foliageDark)],
 };
+/** The paper each kind stands on: its own ink let down with cream, so it lifts off the road in grey as well as in colour. */
+const PLATE = { dogs: C(0xffe2b0), cop: C(0xa9c4ff), uncle: C(0xffb3a2), rival: C(0xffee9a) } as const;
 const DEBRIS = 90, WHEEL = 0.62;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -188,11 +190,22 @@ export class Fx {
 
   /** Once per rendered frame. px, pz, ph are the interpolated player pose. dt is scaled by slow motion. */
   update(ctx: GameCtx, px: number, pz: number, ph: number, dt: number): void {
-    this.ground.begin(); this.airMarks.begin();
+    this.ground.begin(); this.airMarks.begin(); this.plates(ctx, px, pz);
     if (dt > 0) { this.player(ctx, px, pz, ph, dt); this.chasers(ctx, dt); this.moveDebris(dt); this.moveTyre(dt); }
     this.items(ctx, dt);
     this.decals.update(dt); this.lines.update(dt); this.air.update(dt);
     this.skids.flush(); this.ground.end(); this.airMarks.end();
+  }
+
+  /** First into the buffer, so skids, rings and stamps all print over them. Lamplight takes over after dark. */
+  private plates(ctx: GameCtx, px: number, pz: number): void {
+    const night = PRINT.uNight.value, lit = 1 - 0.7 * smoothstep(0.6, 1, night), p = ctx.player;
+    for (const c of ctx.chasers) {
+      if (c.dead || c.state === 'sleep' || c.state === 'wrecked' || Math.abs(c.x - px) + Math.abs(c.z - pz) > 70) continue;
+      const r = c.kind === 'dogs' ? 1.45 : c.kind === 'uncle' ? 3 : 2.1;
+      this.ground.add(S.plate, FLAT, c.x - 0.18, 0.05, c.z - 0.18, 0, r, r, (c.id * 0.37) % 1, PLATE[c.kind], INK, 0.6 * lit);
+    }
+    if (ctx.run.phase !== 'summary') { const r = 2.75 / (1 + Math.max(0, p.y) * 0.25); this.ground.add(S.plate, FLAT, px - 0.25, 0.05, pz - 0.25, 0, r, r, 0, PAPER, INK, 0.78 * lit); }
   }
 
   private player(ctx: GameCtx, x: number, z: number, h: number, dt: number): void {
