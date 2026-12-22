@@ -5,7 +5,7 @@ import type { Store } from '../save/store';
 import type { FlowField } from '../world/flow';
 import { UPGRADE_INFO } from '../play/upgrades';
 import { KIND_COLOUR, KIND_ICON, PORTRAIT, UPGRADE_ART, bagIcon, flame, sMark, scooterIcon, stars } from './art';
-import { OUT, SPRING, type Refs, bump, cssVar, el, flag, isCalm, num, play, refs, text } from './dom';
+import { OUT, SPRING, type Refs, bump, cssVar, digits, el, flag, isCalm, num, play, refs, text } from './dom';
 import { KIND_WORDS, STAMP_WORDS, TRAIT_WORDS, esc, money } from './words';
 
 const v3 = new THREE.Vector3();
@@ -104,7 +104,7 @@ export class Hud {
     this.slip = null; this.shown = run.earnings; this.eventT = this.whoT = this.hurtT = 0; this.cause = '';
     this.passiveCount = -1; this.heldId = null; k.held.hidden = true;
     this.hint = this.store.data.seenIntro || run.mode === 'free' ? -1 : 0; this.hintT = this.steerT = this.driftT = 0; this.paintHint();
-    num(k.earn, run.earnings, money); flag(this.root, 'over', false);
+    digits(k.earn, run.earnings, money); flag(this.root, 'over', false);
     this.root.hidden = false;
     if (run.order) this.newSlip(run.order);
     play(k.heat, [{ transform: 'translateY(-4rem)' }, { transform: 'none' }], 340, SPRING, 60);
@@ -192,7 +192,7 @@ export class Hud {
     if (this.shown !== r.earnings) {
       const d = r.earnings - this.shown;
       this.shown = Math.abs(d) < 1 ? r.earnings : this.shown + d * Math.min(1, dt * 7);
-      if (num(k.earn, Math.round(this.shown), money) && this.shown === r.earnings) bump(k.cash, 1.12);
+      if (digits(k.earn, Math.round(this.shown), money) && this.shown === r.earnings) bump(k.cash, 1.12);
     }
     const best = this.store.data.best[this.store.bestKey(r.mode)] ?? 0;
     if (r.mode !== 'free' && best > 0 && r.earnings >= best * 0.85) num(k.tobest, r.earnings > best ? -1 : best - r.earnings, (n) => (n < 0 ? 'New best!' : `Rs ${money(n)} to your best`));
@@ -217,7 +217,7 @@ export class Hud {
       const m = route.metres(p.x, p.z);
       num(s.k.m, m > 1e6 ? Math.round(Math.hypot(t.x - p.x, t.z - p.z)) : Math.round(m / 10) * 10, String);
       const left = Math.ceil(o.timeLeft);
-      if (num(s.k.sec, left, (n) => String(Math.abs(n))) && left <= 10 && left > 0 && carrying && !isCalm()) bump(s.k.sec, 1.18);
+      if (digits(s.k.sec, left, (n) => String(Math.abs(n))) && left <= 10 && left > 0 && carrying && !isCalm()) bump(s.k.sec, 1.18);
       text(s.k.tl, left <= 0 ? 'sec late' : 'sec');
       flag(s.k.time, 'soon', carrying && left <= 12); flag(s.k.time, 'shake', carrying && left <= 6); flag(s.k.time, 'late', left <= 0); flag(s.root, 'theft', thief);
     }
@@ -231,7 +231,7 @@ export class Hud {
     flag(k.disc, 'off', !showMult); flag(k.event, 'off', this.eventT <= 0 || !playing);
     if (showMult || this.eventT > 0) {
       k.mult.style.transform = `translate3d(${Math.min(this.w - 260, sx + this.rem * 3.2).toFixed(1)}px,${Math.max(80, sy - this.rem * 5.2).toFixed(1)}px,0)`;
-      num(k.multN, Math.round(r.multiplier * 10), (n) => `x${(n / 10).toFixed(1)}`);
+      digits(k.multN, Math.round(r.multiplier * 10), (n) => `x${(n / 10).toFixed(1)}`);
       cssVar(k.hold, '--c', r.upgrades.includes('thermal') ? 1 : r.multiplierHold);
     }
     const bust = playing && r.bust > 0.02;
@@ -280,7 +280,7 @@ export class Hud {
     const t = this.arrows[0], tx = thief ? thief.x : o ? (o.phase === 'toPickup' ? o.pickup.x : o.drop.x) : 0, tz = thief ? thief.z : o ? (o.phase === 'toPickup' ? o.pickup.z : o.drop.z) : 0;
     if (playing && o && this.place(t, camera, tx, tz, sx, sy, 1)) {
       const m = thief ? 1e9 : route.metres(p.x, p.z);
-      num(t.root.children[2], Math.round((m > 1e6 ? Math.hypot(tx - p.x, tz - p.z) : m) / 10) * 10, (n) => `${n} m`);
+      digits(t.root.children[2], Math.round((m > 1e6 ? Math.hypot(tx - p.x, tz - p.z) : m) / 10) * 10, (n) => `${n} m`);
     } else this.off(t);
     for (let i = 0; i < MAX_ARROWS; i++) {
       const a = this.arrows[i + 1], c = near[i];
@@ -302,7 +302,8 @@ export class Hud {
     // Slide along the edge until clear of the printed corners.
     const top = this.slip ? this.slip.root.offsetHeight + R * 3.4 : 0;
     if (ax < R * 22 && ay < top) { if (ax > R * 11) ax = R * 22; else ay = top; }
-    if (ax > this.w - R * 13 && ay < R * 8.5) { if (ax < this.w - R * 6) ax = this.w - R * 13; else ay = R * 8.5; }
+    const cy = this.coarse ? R * 11 : R * 8.5;
+    if (ax > this.w - R * 13 && ay < cy) { if (ax < this.w - R * 6 && !this.coarse) ax = this.w - R * 13; else ay = cy; }
     if (Math.abs(ax - this.w / 2) < R * 10 && ay < R * 6) ay = R * 8.2;
     if (ax < R * 17 && ay > this.h - R * 8.5) { if (ax > R * 8) ax = R * 17; else ay = this.h - R * 8.5; }
     if (ax > this.w - R * 13 && ay > this.h - R * 9) { if (ax < this.w - R * 6) ax = this.w - R * 13; else ay = this.h - R * 9; }

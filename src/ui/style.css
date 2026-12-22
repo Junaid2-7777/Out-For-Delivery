@@ -16,6 +16,9 @@
 .wash { visibility: hidden; transition: opacity .2s, visibility 0s .2s; } .wash.on { opacity: 1; visibility: visible; transition: opacity .2s; }
 .layer, .screen { position: absolute; inset: 0; }
 
+/* one fixed cell per digit */
+.ofd .dg { display: inline-block; width: .53em; text-align: center; background: none; } .arrow .dg { width: .46em; }
+
 /* paper with a halftone shadow */
 .paper { position: relative; }
 .paper::before { content: ''; position: absolute; inset: .45rem -.4rem -.4rem .45rem; background: var(--dots); clip-path: var(--torn); }

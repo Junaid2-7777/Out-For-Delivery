@@ -22,6 +22,9 @@ function changed(e: Element, k: string, v: string | number | boolean): boolean {
 export function text(e: Element, s: string): void { if (changed(e, 't', s)) e.textContent = s; }
 /** Formats only when the number itself changes. */
 export function num(e: Element, n: number, fmt: (n: number) => string): boolean { if (!changed(e, 'n', n)) return false; e.textContent = fmt(n); return true; }
+/** Passion One and Khand have no tabular figures, so changing numbers get one fixed cell per digit. */
+export const cells = (s: string): string => s.replace(/\d/g, '<i class="dg">$&</i>');
+export function digits(e: Element, n: number, fmt: (n: number) => string): boolean { if (!changed(e, 'n', n)) return false; e.innerHTML = cells(fmt(n)); return true; }
 export function flag(e: Element, cls: string, on: boolean): void { if (changed(e, `c${cls}`, on)) e.classList.toggle(cls, on); }
 export function cssVar(e: HTMLElement | SVGElement, k: string, n: number): void { const v = Math.round(n * 200) / 200; if (changed(e, k, v)) e.style.setProperty(k, String(v)); }
 
