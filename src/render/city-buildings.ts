@@ -137,6 +137,31 @@ export class Buildings {
     const list = rng.shuffle(spots), kit = rng.shuffle(['tank', 'stair', 'line', 'dish', 'solar', 'garden', 'tarp', 'cot', rng.chance(0.35) ? 'chilli' : 'rangoli', 'rebar', 'tank', 'line', 'ac', 'shed', 'coop', 'aerial', 'sky']);
     const count = Math.min(list.length, rich ? Math.min(7, Math.max(2, Math.round(w * d / rng.range(17, 30)))) : rng.int(1, 2));
     for (let i = 0; i < count; i++) this.roofItem(kit[i], list[i][0], h, list[i][1], hex);
+    // whatever is still bare gets paint: flat, shadowless and almost free
+    const bare = list.length - count, put = Math.min(bare, rich ? 3 : 1); for (let i = 0; i < put; i++) { const [X, Z] = list[count + Math.floor((i * bare) / put)]; this.roofPaint(fl, X, h + 0.045, Z, floor); }
+  }
+
+  private painted = 0; private chalk = cityRng(41);
+  /** Games and marks somebody painted on their own roof. Thinned toward the roof's colour so they stay quiet. */
+  private roofPaint(g: Geo, x: number, y: number, z: number, floor: Ink): void {
+    const { chalk } = this, thin = (hex: number, t = 0.3) => ink(hex, 1, floor.getHex(), t), W = thin(C.offwhite, 0.18), D = thin(C.ink, 0.45), four = [C.terracotta, C.foliage, C.mustard, C.sky].map((c) => thin(c));
+    g.at(x, y, z, chalk.range(-0.22, 0.22));
+    switch (this.painted++ % 6) {
+      case 0: { // ludo
+        g.flat(-1.3, -1.3, 1.3, 1.3, 0, W); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], i) => { g.flat(a * 0.77 - 0.45, b * 0.77 - 0.45, a * 0.77 + 0.45, b * 0.77 + 0.45, 0.015, four[i]); g.disc(a * 0.77, b * 0.77, 0.24, 0.03, W, 6); });
+        for (const k of [-0.9, -0.55, 0.55, 0.9]) { g.flat(k - 0.09, -0.09, k + 0.09, 0.09, 0.015, D); g.flat(-0.09, k - 0.09, 0.09, k + 0.09, 0.015, D); } g.disc(0, 0, 0.3, 0.015, four[0], 4); break; }
+      case 1: { // hopscotch
+        const c = thin(chalk.pick([C.sky, C.mint, C.marigold])); let v = -1.5; for (const two of [0, 0, 1, 0, 1, 0]) { for (const u of two ? [-0.3, 0.3] : [0]) { g.flat(u - 0.28, v, u + 0.28, v + 0.46, 0, W); g.flat(u - 0.2, v + 0.07, u + 0.2, v + 0.39, 0.015, two ? c : floor); } v += 0.5; } break; }
+      case 2: { // a kite left drying
+        const a = thin(chalk.pick([C.terracotta, C.lilac, C.marigold]), 0.15); g.tri([0, 0, -1.2], [-0.85, 0, -0.2], [0, 0, 0.75], a); g.tri([0, 0, -1.2], [0, 0, 0.75], [0.85, 0, -0.2], W); g.stroke([[0, 0.75], [0.25, 1], [-0.1, 1.25], [0.2, 1.6]], 0.08, 0, D); g.tri([0.2, 0, 1.4], [-0.05, 0, 1.75], [0.45, 0, 1.75], a); break; }
+      case 3: { // chess
+        g.flat(-1.2, -1.2, 1.2, 1.2, 0, D); for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) if ((i + j) % 2) g.flat(-1.08 + i * 0.36, -1.08 + j * 0.36, -0.72 + i * 0.36, -0.72 + j * 0.36, 0.015, W); break; }
+      case 4: { // terrace cricket: crease, stumps, a good length
+        g.flat(-1.3, 0.95, 1.3, 1.07, 0, W); g.flat(-0.95, -1.4, -0.85, 1.4, 0, W); g.flat(0.85, -1.4, 0.95, 1.4, 0, W); for (const u of [-0.24, 0, 0.24]) g.flat(u - 0.05, 1.12, u + 0.05, 1.55, 0, four[0]); g.disc(0.2, -0.5, 0.2, 0, four[0], 8); break; }
+      case 5: { // a sun for the crows
+        const c = thin(C.marigold, 0.2); g.disc(0, 0, 0.62, 0, c, 12); for (let i = 0; i < 10; i++) { const a = i * 0.6283, p = (t: number, r: number): V => [Math.sin(t) * r, 0, Math.cos(t) * r]; g.tri(p(a + 0.17, 0.78), p(a - 0.17, 0.78), p(a, 1.3), i % 2 ? c : W); } break; }
+    }
+    g.at(0, 0, 0);
   }
 
   private roofItem(kind: string, x: number, h: number, z: number, hex: number): void {

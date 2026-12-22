@@ -166,13 +166,17 @@ function maidanProps(map: WorldMap, L: Layers): void {
 /** Bazaar overhead: cloth shades and strings of paper flags from roof to roof. */
 function market(map: WorldMap, L: Layers, b: Buildings, atlas: SignAtlas): void {
   const rng = cityRng(33), hues = [C.marigold, C.mint, C.terracotta, C.sky, C.offwhite, C.mustard];
+  // Strings are tied beside a painted board, never across it: slide the knot along the wall until it is clear.
+  const clear = (x: number, z: number) => !b.boards.some((q) => Math.abs(q.x - x) < q.hw + 0.5 && Math.abs(q.z - z) < 2.5) && !b.plates.some((q) => Math.abs(q.x - x) < 3.5 && Math.abs(q.z - z) < 3);
+  const tie = (x: number, z: number, lo: number, hi: number): number => { for (let k = 0; k < 24; k++) { const t = x + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5; if (t >= lo && t <= hi && clear(t, z)) return t; } return NaN; };
+  const across = (x: number, z: number, xa: number, h0: number, xb: number, h1: number, sag: number, n: number) => { const p = tie(xa, z - 6, x - 5.6, x + 5.6), q = tie(xb, z + 6, x - 5.6, x + 5.6); if (p === p && q === q) span([p, h0, z - 6], [q, h1, z + 6], sag, n); };
   const span = (a: V, c: V, sag: number, n: number) => { const s = L.s(a[0], a[2]), l = L.l(a[0], a[2]); s.wire(a, c, sag, 0.065, INK, 8); const dx = c[0] - a[0], dz = c[2] - a[2]; for (let i = 1; i < n; i++) { const t = i / n, x = a[0] + dx * t, z = a[2] + dz * t, y = a[1] + (c[1] - a[1]) * t - sag * 4 * t * (1 - t), ex = dx / n * 0.36, ez = dz / n * 0.36; l.sway(y, y - 0.55, 0.13); l.tri([x - ex, y, z - ez], [x + ex, y, z + ez], [x + (dz ? 0.3 : 0), y - 0.6, z + (dx ? 0.3 : 0)], ink(hues[i % 6])); } };
   for (let r = 0; r < 30; r++) for (let c = 0; c < COLS; c++) {
     if (map.char(c, r) !== 'm') continue; const x = colX(c), z = rowZ(r), ew = map.char(c - 1, r) === '#' && map.char(c + 1, r) === '#', ns = map.char(c, r - 1) === '#' && map.char(c, r + 1) === '#';
     if (ew) { const h0 = Math.min(5.6, b.heightAt(x - 7, z)), h1 = Math.min(5.6, b.heightAt(x + 7, z)); if (h0 > 3 && h1 > 3) for (const o of [-3, 2]) span([x - 6, h0, z + o], [x + 6, h1, z + o + rng.range(-1.5, 1.5)], 0.8, 13); }
-    if (ns) { const h0 = Math.min(5.6, b.heightAt(x, z - 7)), h1 = Math.min(5.6, b.heightAt(x, z + 7)); if (h0 > 3 && h1 > 3) { span([x + rng.range(-4, 4), h0, z - 6], [x + rng.range(-4, 4), h1, z + 6], 0.8, 13); if (rng.chance(0.4) && !b.boards.some((q) => Math.abs(q.x - x) < q.hw + 4 && Math.abs(q.z - z + 6) < 2)) { const u = x + rng.range(-3, 0), y = Math.min(h0, h1), k = ink(rng.pick(hues)), l = L.l(x, z).sway(0, 1, 0.05); l.quad([u, y - 0.7, z - 3], [u + 2.6, y - 0.75, z - 3], [u + 2.4, y, z - 6], [u + 0.2, y, z - 6], k); } } }
+    if (ns) { const h0 = Math.min(5.6, b.heightAt(x, z - 7)), h1 = Math.min(5.6, b.heightAt(x, z + 7)); if (h0 > 3 && h1 > 3) { across(x, z, x + rng.range(-4, 4), h0, x + rng.range(-4, 4), h1, 0.8, 13); if (rng.chance(0.4) && !b.boards.some((q) => Math.abs(q.x - x) < q.hw + 4 && Math.abs(q.z - z + 6) < 2)) { const u = x + rng.range(-3, 0), y = Math.min(h0, h1), k = ink(rng.pick(hues)), l = L.l(x, z).sway(0, 1, 0.05); l.quad([u, y - 0.7, z - 3], [u + 2.6, y - 0.75, z - 3], [u + 2.4, y, z - 6], [u + 0.2, y, z - 6], k); } } }
   }
-  for (const [c, r] of [[18, 10], [20, 10], [17, 4]]) { const x = colX(c), z = rowZ(r), h0 = b.heightAt(x, z - 7), h1 = b.heightAt(x, z + 7); if (h0 > 3 && h1 > 3) span([x - 2, h0, z - 6], [x + 3, h1, z + 6], 0.9, 12); }
+  for (const [c, r] of [[18, 10], [20, 10], [17, 4]]) { const x = colX(c), z = rowZ(r), h0 = b.heightAt(x, z - 7), h1 = b.heightAt(x, z + 7); if (h0 > 3 && h1 > 3) across(x, z, x - 2, h0, x + 3, h1, 0.9, 12); }
   // painted gateways where the bazaar meets the traffic
   for (const [c, z, name, k] of [[8, -20.8, 'BADA BAZAAR', C.marigold], [6, -80.8, 'SABZI GALI', C.foliage]] as const) {
     const x = colX(c), s = L.s(x, z), g = L.g(x, z), post = ink(k), t = ink(C.terracotta);
