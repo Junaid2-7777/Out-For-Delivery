@@ -98,8 +98,8 @@ export class Menu {
     ];
     MODES.forEach(([id, name], i) => { this.all[i].querySelector('small')!.textContent = notes[i]; this.all[i].setAttribute('aria-label', `${name}. ${MODE_WORDS[id][1]}`); });
     this.all[4].setAttribute('aria-label', `Garage. Level ${cardState(d.lifetime).level}`);
-    const top = MODES[this.last][0] === 'rush' ? rush : best;
-    this.gate.slots.plate.firstElementChild!.textContent = top ? (MODES[this.last][0] === 'rush' ? 'Best rush' : 'Best shift') : 'Sijjy'; this.gate.slots.plate.lastElementChild!.textContent = top ? `Rs ${money(top)}` : 'NEW RIDER';
+    const onRush = MODES[this.last][0] === 'rush' ? rush > 0 : !best && rush > 0, top = onRush ? rush : best; // no best here yet: show the other one
+    this.gate.slots.plate.firstElementChild!.textContent = top ? (onRush ? 'Best rush' : 'Best shift') : d.runs ? 'Rides' : 'Sijjy'; this.gate.slots.plate.lastElementChild!.textContent = top ? `Rs ${money(top)}` : d.runs ? String(d.runs) : 'NEW RIDER';
   }
 
   // ---------------------------------------------------------------- focus
