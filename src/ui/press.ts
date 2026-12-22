@@ -39,7 +39,8 @@ export class Menu {
     const s = this.gate.slots; s.modes.replaceChildren(...this.modes); s.tabs.replaceChildren(...this.tabs); s.plate.replaceChildren(el('<small></small>'), el('<b></b>')); s.slogan.replaceChildren(this.words);
     this.root.setAttribute('aria-label', 'Out for Delivery');
     this.all.forEach((n, i) => {
-      n.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && i !== this.at && !this.still) { this.pick(i); host.blip('move'); } });
+      // only a mouse that really moves: the truck may well arrive under a resting one
+      n.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY) && i !== this.at && !this.still) { this.pick(i); host.blip('move'); } });
       n.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!this.still) this.pick(i); });
       n.addEventListener('mousedown', (e) => e.preventDefault()); // never take focus: Enter would then fire twice
       n.addEventListener('click', () => { if (this.still) return; this.pick(i); host.blip('ok'); this.go(); });
