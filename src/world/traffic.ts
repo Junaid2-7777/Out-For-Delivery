@@ -123,8 +123,11 @@ export class Traffic implements System {
   private settle(ctx: GameCtx, v: RailVehicle, first: boolean): boolean {
     const g = this.graph!, p = ctx.player, rng = this.rng, sp = Math.hypot(p.vx, p.vz) || 1;
     let bestE: Edge | null = null, bestS = 0, best = -1e9;
-    for (let i = 0; i < 48; i++) {
-      const e = g.lanes[Math.floor(rng.next() * g.lanes.length)];
+    // The city is bigger than the part worth filling: roll again for free when a lane is nowhere near.
+    for (let i = 0, n = 0; i < 160 && n < 48; i++) {
+      const e = g.lanes[Math.floor(rng.next() * g.lanes.length)], reach = e.len / 2 + 95;
+      if (Math.abs((e.xs[0] + e.xs[1]) / 2 - p.x) > reach || Math.abs((e.zs[0] + e.zs[1]) / 2 - p.z) > reach) continue;
+      n++;
       if (v.kind === 'bus' && !e.main) continue;
       const lead = v.halfLen + v.r + 1;
       if (e.len < lead * 2) continue;
@@ -521,8 +524,8 @@ export class Traffic implements System {
 
   private redLight(ctx: GameCtx): void {
     if (ctx.run.phase !== 'playing') return;
-    const p = ctx.player, s = ctx.map.signal, x = Math.abs(p.x - s.x), z = Math.abs(p.z - s.z);
-    if (x >= s.half || z >= s.half) return;
+    const p = ctx.player, s = ctx.map.signals.find((k) => Math.abs(p.x - k.x) < k.half && Math.abs(p.z - k.z) < k.half);
+    if (!s) return;
     const wasX = Math.abs(p.px - s.x) >= s.half, wasZ = Math.abs(p.pz - s.z) >= s.half;
     if (!wasX && !wasZ) return;
     if (this.lights[wasX ? 'x' : 'z'] !== 'red' || ctx.time - this.redAt < 4) return;

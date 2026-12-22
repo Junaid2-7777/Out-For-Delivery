@@ -49,7 +49,7 @@ export class People {
       for (let l = 1; l < lines; l++) for (const side of [-1, 1]) {
         let start = -1, market = false;
         for (let a = 0; a <= along; a++) {
-          const c = a < along ? ch(l, a) : '#', open = '.cm='.includes(c), wall = open && ch(l + side, a) === '#';
+          const c = a < along ? ch(l, a) : '#', open = '.cm=oq'.includes(c), wall = open && ch(l + side, a) === '#';
           if (wall && start < 0) { start = a; market = c === 'm'; }
           if (!wall && start >= 0) {
             const at = axis === 'x' ? colX : rowZ, centre = (axis === 'x' ? rowZ : colX)(l);
@@ -89,10 +89,11 @@ export class People {
   private stroll(ctx: GameCtx, p: Person, first: boolean): void {
     const pl = ctx.player, r = this.rng, sp = pl.speed || 1;
     let best = -1e9;
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0, n = 0; i < 60 && n < 16; i++) {
       const run = r.pick(this.runs), a = r.range(run.from, run.to), line = run.line + (run.market ? r.range(-1.6, 0.6) : 0);
       const x = run.axis === 'x' ? a : line, z = run.axis === 'x' ? line : a, dx = x - pl.x, dz = z - pl.z;
-      if (Math.abs(dx) > 78 || Math.abs(dz) > 64 || (!first && !this.hidden(ctx, x, z)) || (first && Math.hypot(dx, dz) < 8)) continue;
+      if (Math.abs(dx) > 78 || Math.abs(dz) > 64 || (!first && !this.hidden(ctx, x, z)) || (first && Math.hypot(dx, dz) < 8)) { if (Math.abs(dx) < 78 && Math.abs(dz) < 64) n++; continue; }
+      n++;
       // The market is where the crowd is, and a crowd is no use behind you.
       const score = r.next() + (run.market ? 0.7 : 0) + (first ? 0 : clamp((dx * pl.vx + dz * pl.vz) / sp / 40, -1.2, 1.2));
       if (score <= best) continue;

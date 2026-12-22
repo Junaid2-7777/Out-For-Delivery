@@ -14,6 +14,7 @@ export function collideWorld(map: WorldMap, b: Body, bounce: number, keep: numbe
     const x = b.x + offX, z = b.z + offZ;
     let depth = 0, nx = 0, nz = 0;
     map.near(x, z, b.r, (box: Box) => {
+      if (box.low && b.y > 0.2) return; // sailing over it
       const cx = x < box.x0 ? box.x0 : x > box.x1 ? box.x1 : x;
       const cz = z < box.z0 ? box.z0 : z > box.z1 ? box.z1 : z;
       const dx = x - cx, dz = z - cz;

@@ -60,7 +60,7 @@ const DEFAULT_NAME: Record<Solo, [string, string]> = {
   cop: ['SI Verghese', 'Constable Biju'], uncle: ['Uncle Mathew', 'His brother-in-law'], rival: ['Fatafat Ravi', 'Fatafat Ravi'],
 };
 
-const PACK_SIZE: Record<string, number> = { colony: 5, maidan: 5, depot: 4, market: 4 };
+const PACK_SIZE: Record<string, number> = { colony: 5, maidan: 5, depot: 4, market: 4, harbour: 4, kund: 4, cloud: 3, mela: 4 };
 
 interface Pack extends PackMind {
   id: number; land: DogTerritory;
@@ -128,7 +128,7 @@ export class Director implements System {
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
       if (map.solid(c, r)) continue;
       const ew = !map.solid(c - 1, r) && !map.solid(c + 1, r), ns = !map.solid(c, r - 1) && !map.solid(c, r + 1), ch = map.char(c, r);
-      const wideX = r === 13 || r === 14, wideZ = c === 14 || c === 15;
+      const wideX = r === 13 || r === 14 || r === 33 || r === 34, wideZ = c === 14 || c === 15;
       const x = colX(c), z = rowZ(r);
       const axis = wideX && wideZ ? null : wideX ? 'x' : wideZ ? 'z' : ew && !ns ? 'x' : ns && !ew ? 'z' : null;
       this.tiles.push({ x, z, ch, zone: map.zone(x, z), axis });
@@ -682,7 +682,7 @@ export class Director implements System {
     for (const t of this.tiles) {
       const d = Math.hypot(t.x - p.x, t.z - p.z);
       if (d < D.spawnMin || d > (zone || door ? 170 : D.spawnMax) || this.inView(ctx, t.x, t.z)) continue;
-      if (zone ? t.zone !== zone : t.ch === 'g' || t.ch === 's' || t.ch === 'u' || t.ch === 'p') continue;
+      if (zone ? t.zone !== zone : !'.=mcoq'.includes(t.ch)) continue;
       // Short ways in, real roads first, never twice the same corner.
       const score = lead ? Math.hypot(t.x - lead.x, t.z - lead.z) : door ? Math.abs(Math.hypot(t.x - door.x, t.z - door.z) - 25) : zone ? d : field.dist[ctx.map.tileAt(t.x, t.z)] * 5 + (t.ch === 'm' || t.ch === 'c' ? 30 : 0) + ctx.rng.range(0, 40)
         - ((t.x - p.x) * p.vx + (t.z - p.z) * p.vz) / Math.max(6, p.speed) * 0.7; // ahead beats behind
@@ -723,11 +723,11 @@ export class Director implements System {
       if (score < bs && this.clearOf(ctx, t.x, t.z)) { bs = score; best = t; }
     }
     if (!best) return false;
-    const m = ctx.map, wide = m.row(best.z) === 13 || m.row(best.z) === 14 ? 'x' : m.col(best.x) === 14 || m.col(best.x) === 15 ? 'z' : null;
+    const m = ctx.map, row = m.row(best.z), wide = row === 13 || row === 14 || row === 33 || row === 34 ? 'x' : m.col(best.x) === 14 || m.col(best.x) === 15 ? 'z' : null;
     // Never hidden under the railway: stand in the light, on the side you come from.
     const roof = best.ch === 'u' ? (p.x > best.x ? 13 : -13) : 0;
     if (roof && this.inView(ctx, best.x + roof, best.z)) return false;
-    const cx = wide === 'z' ? colX(14) + 5 : best.x + roof, cz = wide === 'x' ? rowZ(13) + 5 : best.z, off = wide ? 4 : 1.9, along = best.axis === 'x';
+    const cx = wide === 'z' ? colX(14) + 5 : best.x + roof, cz = wide === 'x' ? rowZ(row < 20 ? 13 : 33) + 5 : best.z, off = wide ? 4 : 1.9, along = best.axis === 'x';
     for (let i = 0; i < 2; i++) {
       const o = i ? off : -off, a = new Agent(this.nextId++, 'cop', 'Police roadblock');
       a.slot = 2 + i; a.nav = null; a.tactic = 'roadblock_favourite'; a.parked = true; a.state = 'search'; a.timer = 99;

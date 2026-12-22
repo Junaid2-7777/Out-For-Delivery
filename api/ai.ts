@@ -33,6 +33,7 @@ const CITY: Record<Condition, string> = {
 };
 const ZONE: Record<ZoneId, string> = {
   main: 'the main road', market: 'the market', colony: 'the colony', underpass: 'the underpass', maidan: 'the maidan', beach: 'the beach road', hub: 'the depot', street: 'the back streets',
+  harbour: 'the harbour', oldtown: 'the old town', techpark: 'the tech park', fair: 'the fairground',
 };
 const WHAT: Record<ReviewKey, string> = {
   perfect: 'early and untouched (5 stars, grudging delight)', good: 'on time and fine (4 stars, faint praise)', late: 'arrived late (2 or 3 stars)',

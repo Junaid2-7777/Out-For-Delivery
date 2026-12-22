@@ -85,6 +85,7 @@ export class Game {
       ctx.player.slowed = 0.55; this.orders.damage(ctx, CFG.order.bite); this.scoring.halve(ctx, 'Bitten');
     });
     bus.on('land', (e) => { if (e.strength > 5.5) this.orders.damage(ctx, (e.strength - 5) * 2.5); });
+    bus.on('splash', () => { if (ctx.run.phase !== 'playing') return; this.scoring.halve(ctx, 'Splash'); bus.emit('popup', { text: 'Splash! Take a longer run-up', tone: 'bad' }); this.orders.damage(ctx, 15); });
     bus.on('redLight', () => { if (!ctx.run.upgrades.includes('tatkal')) this.heat(H.redLight); });
     bus.on('nearMiss', (e) => {
       // Slow motion is a treat, not a tax: only for a chain, and not again for a while.

@@ -33,6 +33,7 @@ export const TACTIC_WORDS: Record<Tactic, string> = {
 
 export const ZONE_WORDS: Record<ZoneId, string> = {
   main: 'the main road', market: 'the market lane', colony: 'the colony', underpass: 'the underpass', maidan: 'the maidan', beach: 'the beach road', hub: 'the Sijjy store', street: 'the back streets',
+  harbour: 'the harbour', oldtown: 'the old town', techpark: 'the tech park', fair: 'the fairground',
 };
 
 export const MODE_WORDS: Record<ModeId, [string, string]> = {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameCtx } from '../types';
-import { WorldMap, colX, rowZ } from '../world/map';
+import { COLS, ROWS, WorldMap, colX, rowZ } from '../world/map';
 import { FlowField } from '../world/flow';
 import { Bus } from '../game/bus';
 import { Rng } from '../game/rng';
@@ -39,6 +39,18 @@ describe('scooter', () => {
     expect(tier).toBeGreaterThan(0);
   });
 
+  it.each([0, 1, 2, 3, 4, 5])('clears the water off kicker %i at speed and is fished out when short', (i) => {
+    const c = world(), k = c.map.ramps[i], s = Math.sin(k.h), q = Math.cos(k.h), seen: string[] = [];
+    c.bus.on('bigAir', () => seen.push('air')); c.bus.on('splash', () => seen.push('splash'));
+    c.player.place(k.x - s * 9, k.z - q * 9, k.h, 15);
+    for (let n = 0; n < 200 && !seen.length; n++) c.player.step(c, none, DT);
+    expect(seen).toEqual(['air']); expect(c.map.drivable(c.player.x, c.player.z)).toBe(true);
+    // coming down short, over the water, puts the rider back on dry ground rather than ending anything
+    seen.length = 0; c.player.x = k.x + s * 5; c.player.z = k.z + q * 5; Object.assign(c.player, { y: 0.3, vy: -6, grounded: false, kicked: true });
+    for (let n = 0; n < 200 && !seen.length; n++) c.player.step(c, none, DT);
+    expect(seen).toEqual(['splash']); expect(c.map.drivable(c.player.x, c.player.z)).toBe(true);
+  });
+
   it('never ends a step inside a building or with a broken number', () => {
     for (let seed = 1; seed <= 12; seed++) {
       const c = world(), r = new Rng(seed); let ctl = none;
@@ -46,7 +58,7 @@ describe('scooter', () => {
         if (i % 30 === 0) ctl = { ...none, steer: r.int(-1, 1), drift: r.chance(0.4) };
         c.player.step(c, ctl, DT);
         if (!Number.isFinite(c.player.x + c.player.z + c.player.h)) throw new Error('NaN');
-        if (!c.map.drivable(c.player.x, c.player.z)) throw new Error(`inside a wall at ${c.player.x},${c.player.z}`);
+        if (c.player.y <= 0 && !c.map.drivable(c.player.x, c.player.z)) throw new Error(`inside a wall at ${c.player.x},${c.player.z}`);
       }
     }
   });
@@ -55,12 +67,34 @@ describe('scooter', () => {
 describe('map', () => {
   it('has square rows and every spot on open ground, all connected', () => {
     const map = new WorldMap(), f = new FlowField(map);
-    expect(map.layout.every((r) => r.length === 30)).toBe(true);
+    expect(map.layout.length).toBe(ROWS); expect(map.layout.every((r) => r.length === COLS)).toBe(true);
     f.aim(map.spawn.x, map.spawn.z);
     for (const s of [...map.pickups, ...map.drops]) {
       expect(map.drivable(s.x, s.z), s.id).toBe(true);
-      expect(f.metres(s.x, s.z), s.id).toBeLessThan(600);
+      expect(f.metres(s.x, s.z), s.id).toBeLessThan(700);
+      if (s.id !== 'd_pavilion') expect(map.solid(map.col(s.doorX + (s.doorX - s.x)), map.row(s.doorZ + (s.doorZ - s.z))), `${s.id} has a wall for its door`).toBe(true);
     }
-    for (let r = 0; r < 30; r++) for (let c = 0; c < 30; c++) if (!map.solid(c, r)) expect(f.metres(colX(c), rowZ(r)), `${c},${r}`).toBeLessThan(1000);
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (!map.solid(c, r)) expect(f.metres(colX(c), rowZ(r)), `${c},${r}`).toBeLessThan(1000);
+  });
+  it('has no road that ends in a wall, and no street tile with a single way out', () => {
+    const map = new WorldMap();
+    for (const r of map.roads) for (let t = r.from; t <= r.to; t += 5) expect(map.drivable(r.axis === 'x' ? t : r.at, r.axis === 'x' ? r.at : t), `${r.id} at ${t}`).toBe(true);
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      if (map.solid(c, r)) continue;
+      const out = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => !map.solid(c + a, r + b));
+      // the only stubs are the ones a kicker turns into a way across the water
+      if (out.length < 2) expect(map.ramps.some((k) => map.col(k.x) === c && map.row(k.z) === r), `${c},${r}`).toBe(true);
+    }
+  });
+
+  it('keeps every order a short ride', () => {
+    const map = new WorldMap(), f = new FlowField(map);
+    for (const p of map.pickups) {
+      const near = map.drops.filter((d) => { const m = Math.abs(p.x - d.x) + Math.abs(p.z - d.z); return m > 80 && m < 150; });
+      expect(near.length, p.id).toBeGreaterThan(1);
+      f.aim(p.x, p.z);
+      for (const d of near) expect(f.metres(d.x, d.z), `${p.id} to ${d.id}`).toBeLessThan(230);
+    }
+    for (const d of map.drops) expect(Math.min(...map.pickups.map((p) => Math.hypot(p.x - d.x, p.z - d.z))), d.id).toBeLessThan(130);
   });
 });

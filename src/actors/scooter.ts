@@ -37,6 +37,10 @@ export class Scooter implements Body {
   alive = true;
   grounded = true;
   private gripT = 0;
+  /** in the air off a kicker rather than a speed breaker: floats longer and lands softer */
+  private kicked = false; private airT = 0;
+  /** last dry ground before a jump, for whoever falls short of the far bank */
+  private dryX = 0; private dryZ = 0; private dryH = 0;
   /** seconds left of being led along whatever is in the way, and the heading that gets out */
   private leadT = 0; private leadH = 0;
   /** yaw while sliding on its side after the last hit */
@@ -50,7 +54,8 @@ export class Scooter implements Body {
     this.vx = Math.sin(h) * speed; this.vz = Math.cos(h) * speed;
     this.steer = this.slip = this.lean = this.nitro = this.invuln = this.slowed = this.driftTime = this.gripT = this.boost = this.boostAdd = this.charge = this.leadT = this.spin = 0;
     this.turnMul = this.ramMul = 1;
-    this.drifting = false; this.alive = true; this.grounded = true;
+    this.drifting = false; this.alive = true; this.grounded = true; this.kicked = false;
+    this.dryX = x; this.dryZ = z; this.dryH = h;
   }
 
   step(ctx: GameCtx, c: Controls, dt: number): void {
@@ -131,21 +136,34 @@ export class Scooter implements Body {
 
     this.x += this.vx * dt; this.z += this.vz * dt;
 
-    // Speed-breaker hops.
+    // Speed-breaker hops, kickers and landings.
+    const floor = ctx.map.groundY(this.x, this.z);
     if (!this.grounded) {
-      this.vy -= S.gravity * dt; this.y += this.vy * dt;
-      if (this.y <= 0) {
-        const strength = -this.vy;
-        this.y = 0; this.vy = 0; this.grounded = true;
+      this.airT += dt;
+      this.vy -= (this.kicked ? S.floatGravity : S.gravity) * dt; this.y += this.vy * dt;
+      // Down among the waves, with more water still ahead: not going to make it. (The low edge box starts at 0.2 m.)
+      if (this.kicked && floor <= 0 && this.vy < 0 && this.y < 0.35 && ctx.map.charAt(this.x, this.z) === 'w' && ctx.map.charAt(this.x + Math.sin(this.h) * 1.6, this.z + Math.cos(this.h) * 1.6) === 'w') { this.splash(ctx); return; }
+      if (this.y <= floor) {
+        const strength = -this.vy * (this.kicked ? S.softLanding : 1), air = this.kicked ? this.airT : 0;
+        this.y = floor; this.vy = 0; this.grounded = true; this.kicked = false;
         ctx.bus.emit('land', { x: this.x, z: this.z, strength });
+        if (air > 0.6 && this.alive) ctx.bus.emit('bigAir', { seconds: air, x: this.x, z: this.z });
       }
+    } else if (floor > 0 || this.y > 0) {
+      // Riding a kicker: stick to it on the way up, leave it when it falls away.
+      if (floor > this.y || this.y - floor < 0.03) {
+        const up = (floor - this.y) / dt; this.y = floor;
+        if (up > 0) { this.vy = Math.min(S.kickMax, S.kickMin + up * 1.15); if (this.kickT <= 0) { this.dryX = this.px; this.dryZ = this.pz; this.dryH = this.h; } this.kickT = 0.1; }
+      } else if (this.kickT > 0 && f > 6) { this.grounded = false; this.kicked = true; this.airT = 0; this.kickT = 0; }
+      else { this.y = Math.max(floor, this.y - 6 * dt); this.vy = 0; }
+      this.kickT -= dt;
     } else if (f > 9) {
       for (const b of ctx.map.breakers) {
         const along = b.axis === 'x' ? this.x - b.x : this.z - b.z;
         const before = b.axis === 'x' ? this.px - b.x : this.pz - b.z;
         const across = b.axis === 'x' ? this.z - b.z : this.x - b.x;
         if (Math.abs(across) < b.width / 2 && along * before <= 0 && along !== before) {
-          this.vy = 2.2 + f * 0.17; this.grounded = false;
+          this.vy = 2.2 + f * 0.17; this.grounded = false; this.kicked = false; this.airT = 0;
           break;
         }
       }
@@ -162,6 +180,15 @@ export class Scooter implements Body {
 
     const leanTarget = clamp(this.steer * 0.8 + s * 0.035, -1, 1) * S.leanMax * clamp(f / 9, 0, 1);
     this.lean += (leanTarget - this.lean) * damp(12, dt);
+  }
+
+  private kickT = 0;
+  /** Short of the far bank: a soaking, a dent in the parcel, and back to the last dry spot already rolling. */
+  private splash(ctx: GameCtx): void {
+    const x = this.x, z = this.z, turn = this.turnMul, ram = this.ramMul;
+    const alive = this.alive; this.place(this.dryX, this.dryZ, this.dryH + Math.PI, 5);
+    this.alive = alive; this.turnMul = turn; this.ramMul = ram; this.invuln = S.invuln;
+    ctx.bus.emit('splash', { x, z });
   }
 
   /** Falls over and slides, turning the way it was leaning. */
