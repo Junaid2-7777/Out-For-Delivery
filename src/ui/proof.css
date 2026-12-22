@@ -58,5 +58,5 @@
 @media (max-height: 520px) and (orientation: landscape) {
   .pf-card { width: min(50rem, 96vw); } .pf-sheet { padding: .6rem 1.2rem .9rem; } .pf header { padding-bottom: .25rem; } .pf h2 { font-size: 1.4rem; }
   .pf-said { padding: .5rem 0 1.5rem; } .pf-said p { font-size: 1.75rem; line-height: 1.15; } .pf ul { margin-top: .4rem; gap: .4rem .5rem; } .pf li { padding: .3rem .5rem .15rem; font-size: 1rem; } .pf li span { font-size: .9rem; margin: 0; }
-  .pf-time { margin-top: .6rem; } .pf-rule { height: .7rem; } .pf-when { margin-top: .2rem; font-size: 1rem; } .pf-when b { font-size: 1.3rem; } .pf footer { margin-top: .1rem; } .ofd .pf footer .big.small { font-size: 1.2rem !important; }
+  .pf-time { margin-top: .6rem; } .pf-rule { height: .7rem; } .pf-when { margin-top: .2rem; font-size: 1rem; } .pf-when b { font-size: 1.3rem; } .pf footer { margin-top: .1rem; } .ofd .pf footer .big.small { font-size: 1.2rem !important; min-height: 44px; }
 }

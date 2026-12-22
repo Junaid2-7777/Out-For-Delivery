@@ -409,11 +409,19 @@ Told in beats, not as a wall of text (`src/ui/summary.ts`).
    skips it. `R` restarts at once, here and at every later point.
 2. **Cause**, then a two-ink **evidence photo** of the crash, taken from the
    real frame 0.2 seconds after the end (`src/render/photo.ts`).
-3. **The money** counts up under the headline, then the best stamp lands.
+3. **The money** counts up under the shift's title, then "New best!" lands.
 4. **The prize**, turning in its new paint, or the loyalty card.
 5. **One review**: the lowest-rated, and the latest of those.
-6. **The grudge** waits beside Ride again, with the other chasers met behind
-   it. After a prize the same button says Put it on.
+6. **The grudge**: the face steps back from the portrait into its place on the
+   same poster, with the other chasers met in small frames beside it. After a
+   prize the Ride again button says Put it on.
+
+It is one poster (`src/ui/sheet.ts` paints it): what stopped you, what it paid
+and Ride again on the paper side, the face, prize and review on the ink side. The
+slab between them is blue for busted, red for wrecked, pink for deactivated and
+marigold for clocking out. Phones get one long sheet with Ride again always at
+the foot. The first loyalty stamp lands 1560 ms after the sheet opens, and the
+`tally` event fires with it, or at once if the player skips ahead.
 
 Any key jumps the count to its end. Order lines, goals, the other reviews and
 the support note with its tip are folded under Full receipt. A small "live"

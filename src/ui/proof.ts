@@ -116,7 +116,7 @@ export class Proof {
       const l = L.lastOf('notice');
       if (!l || n.dataset.id === String(l.id)) return;
       n.dataset.id = String(l.id); n.hidden = false;
-      n.innerHTML = `<small>Written as you arrived ${this.mark(l.text)}</small><p>${esc(l.text)}</p>`;
+      n.innerHTML = `<small>AI wrote this as you arrived ${this.mark(l.text)}</small><p>${esc(l.text)}</p>`;
       if (n.isConnected) play(n, [{ transform: 'translateY(-.6rem) rotate(-3deg)', opacity: 0 }, { transform: 'rotate(-1deg)', opacity: 1 }], 280);
     };
     const off = L.on(look);

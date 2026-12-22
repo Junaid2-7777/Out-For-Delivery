@@ -64,10 +64,17 @@ bumper) turns the paper over and shows how that exact line was made:
   needed the line was ready. The bar is to scale.
 - **The model** name, as the provider answered it.
 
-On the summary one strip adds the shift up: live lines used, average time per
-call, and the wait. If a line landed after the page opened, the strip says how
-late instead of claiming 0.0 s. With no live lines there is no strip, and local
-lines never carry a mark. The ledger adds no AI calls, lives in memory only and
+On the summary one strip prints itself in and adds the shift up: live lines
+used, average time per call, the wait, and "See how it was written". If a line
+landed after the page opened, the strip says how late instead of claiming 0.0 s.
+On the first live summary of a visit it explains itself once, for about three
+seconds: tied words light up in the review or grudge on the page, and threads run
+down to "It was told" and the facts behind them. Later summaries only light the
+words up. On a phone this waits until the strip has been scrolled to.
+
+The marks sit on reviews, grudges, the support message and the shift's title. The
+title screen shows today's notice, once a live one has landed on this visit. With
+no live lines there is no strip and no threads, and local lines never carry a mark. The ledger adds no AI calls, lives in memory only and
 never holds a prompt, a key or an address.
 
 ## Fair rules around the model
