@@ -180,6 +180,9 @@ export class RunShow {
   /** Call once the node is on the page. */
   play(): void {
     const o = this.over;
+    // Any key at all skips ahead, not only the ones that mean something elsewhere.
+    const press = (e: KeyboardEvent): void => { if (!this.node.isConnected || (!this.over && !this.counting)) removeEventListener('keydown', press); else if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) this.key('any'); };
+    addEventListener('keydown', press);
     this.rows();
     if (!o) { this.reveal(); return; }
     this.fin.style.visibility = 'hidden';
