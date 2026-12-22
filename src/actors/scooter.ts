@@ -118,7 +118,8 @@ export class Scooter implements Body {
         else if (f < top) f = Math.min(top, f + S.accel * (this.nitro > 0 ? 2 : 1) * (1 - 0.55 * clamp(f / top, 0, 1)) * dt);
         else f += (top - f) * damp(1.6, dt);
       } else {
-        f *= Math.exp(-1.8 * dt); s *= Math.exp(-1.8 * dt);
+        // On its side it scrapes along; pulled over, it rolls to a stop on its stand.
+        const stop = Math.exp(-(ctx.run?.ended === 'wrecked' ? 1.5 : 4) * dt); f *= stop; s *= stop;
       }
       // Sliding bleeds speed: a tighter line for a slower exit.
       const slide = Math.abs(s);

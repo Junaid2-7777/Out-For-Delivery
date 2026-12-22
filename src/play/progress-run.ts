@@ -119,7 +119,7 @@ export function nearest(s: RunSummary, card: CardState, goals: readonly LiveGoal
   let best = Infinity, line = '';
   const offer = (gap: number, text: string) => { if (gap < best) { best = gap; line = text; } };
   if (!s.isBest && s.best > s.earnings) offer((s.best - s.earnings) / s.best, `${rs(s.best - s.earnings)} short of your best`);
-  offer(card.short / Math.max(800, s.earnings * 1.5), card.next ? `${rs(card.short)} more wins ${card.next.name}` : `${rs(card.short)} to rider level ${card.level + 1}`);
+  offer(card.short / Math.max(800, s.earnings * 1.5), card.next ? `One more run for ${card.next.name}` : `${rs(card.short)} to rider level ${card.level + 1}`);
   for (const g of goals) {
     if (g.done || g.got <= 0) continue;
     const need = g.def.need, got = Math.floor(g.got);

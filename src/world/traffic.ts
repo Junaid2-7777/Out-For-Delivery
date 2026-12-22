@@ -77,6 +77,20 @@ export class Traffic implements System {
     if (ctx.run.mode === 'rush') this.addRush(ctx, true);
   }
 
+  /** Sets the first scene of a shift: a slow one to skim past, then one coming the other way. */
+  opening(ctx: GameCtx): void {
+    const g = this.graph!, p = ctx.player, list = ctx.vehicles as RailVehicle[];
+    for (const [offset, north, ahead] of [[7, true, 36], [3, false, 88]] as const) {
+      const z = p.z - ahead, v = list.find((k) => k.kind === (north ? 'auto' : 'car') && !k.convoy && Math.abs(k.x) > 12);
+      const e = g.lanes.find((l) => l.road?.id === 'avenue' && l.offset === offset && Math.cos(l.hs[0]) < 0 === north && (l.zs[0] - z) * (l.zs[l.zs.length - 1] - z) < 0);
+      if (!v || !e) continue;
+      for (const w of list) if (w !== v && w.edge === e && Math.abs(w.z - z) < 14) this.settle(ctx, w, false);
+      v.edge = e; v.s = Math.abs(z - e.zs[0]); v.hold = -1; v.speed = v.want = v.cruise = north ? 7 : 8.5; v.lat = v.latWant = 0;
+      railAt(e, v.s, pose); v.x = v.px = v.wx = pose.x; v.z = v.pz = v.wz = pose.z; v.h = v.ph = pose.h;
+      v.vx = Math.sin(v.h) * v.speed; v.vz = Math.cos(v.h) * v.speed; this.choose(v);
+    }
+  }
+
   private addRush(ctx: GameCtx, first: boolean): void { if (this.rush) return; this.rush = true; for (const k of EXTRA) this.add(ctx, k, first); }
 
   private add(ctx: GameCtx, kind: VehicleKind, first: boolean, colour?: number): RailVehicle {

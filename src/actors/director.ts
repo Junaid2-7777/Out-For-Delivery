@@ -20,7 +20,7 @@ const D = {
   gap: 3.5, // seconds between arrivals
   respawn: { cop: 6.5, uncle: 8, rival: 13 } as Record<Solo, number>,
   press: 2, nearCrowd: 3,
-  bustRange: 2.6, bustSpeed: 9, bustTime: 1.5, bustGrab: 2.6, // seconds to fill while slow, and while he only has a hand on the rack
+  bustRange: 3, bustSpeed: 9, bustTime: 1.5, bustGrab: 2.6, // seconds to fill while slow, and while he only has a hand on the rack
   bustDecay: 1.1,
   wreckTime: 6,
   carry: 12,
@@ -210,6 +210,7 @@ export class Director implements System {
     }
     if (a.kind === 'dogs') this.dog(ctx, a, s, d, dt); else this.solo(ctx, a, s, d, dt);
     if (a.limp || a.state === 'eating') return;
+    if (ctx.run.ended === 'busted' && a.kind === 'cop' && d < 14) { this.pullOver(ctx, a); return; }
     if (a.kind !== 'dogs') dodge(ctx, a);
     mindWalls(ctx, a);
     if (a.ease > 0) a.want *= 0.75;
@@ -267,6 +268,15 @@ export class Director implements System {
       rivalThink(ctx, a, s, d);
       if (!running && this.canSteal(ctx, a) && a.tactic === 'faster_steal' && d < 2.5 && ctx.run.phase === 'playing') this.steal(ctx, a);
     }
+  }
+
+  /** Gotcha: the cop rolls up on your outside, nose level with yours, and parks. */
+  private pullOver(ctx: GameCtx, a: Agent): void {
+    const p = ctx.player, fx = Math.sin(p.h), fz = Math.cos(p.h), side = (a.x - p.x) * -fz + (a.z - p.z) * fx >= 0 ? 1 : -1;
+    const gx = p.x - fz * side * 1.7 + fx * 0.4, gz = p.z + fx * side * 1.7 + fz * 0.4, gd = Math.hypot(gx - a.x, gz - a.z);
+    const near = clamp(1 - gd / 3, 0, 1);
+    a.tx = gx + fx * (1 + near * 6); a.tz = gz + fz * (1 + near * 6);
+    a.want = gd < 0.6 ? 0 : Math.min(9, gd * 4); a.alert = 1;
   }
 
   /** Nobody grinds in a corner: back off, turn, and if that fails, step out of trouble. */

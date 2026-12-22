@@ -218,7 +218,7 @@ class BikeRig extends BaseRig {
     c.position.set(this.dir * w * 0.3, hum * up + w * 0.2 + bounce, 0);
     c.rotation.set(this.pitch.x * up, w * this.dir * 0.5, lean * up + w * this.dir * 1.42);
     this.squish();
-    this.spin += (w > 0.5 ? 3.2 : p.speed / r) * dt;
+    this.spin += (w > 0.5 ? 15 : p.speed / r) * dt;
     b.wheelR.rotation.x = this.spin; b.wheelF.rotation.x = this.spin;
     b.front.rotation.y = -p.steer * 0.42 * (1 - fast * 0.35) * up + drift * -0.5 * up + w * 0.7;
     b.wheelR.position.y = rest.wheelR.y - this.pitch.x * 0.1;

@@ -319,7 +319,7 @@ export class Hud {
     let thief: Chaser | null = null;
     if (playing) for (const c of ctx.chasers) {
       if (o && o.stolenBy === c.id) thief = c;
-      if (c.dead || c.state === 'sleep' || c.state === 'wrecked' || c.state === 'return') continue;
+      if (c.dead || c.state === 'sleep' || c.state === 'wrecked' || c.state === 'return' || c.parked) continue;
       const d = Math.hypot(c.x - p.x, c.z - p.z);
       if (d > 130) continue;
       // One mark per dog pack, and the closest chasers win the slots.

@@ -44,6 +44,9 @@ export const CFG = {
     pitch: 1.0, // radians below horizontal
     distance: 50,
     lookAhead: 0.62, // seconds of velocity
+    lookSouth: 0.78, // riding down the screen, where the frame is shorter
+    southBias: 1.5, // metres
+    lookSmooth: 3.2,
     smooth: 5.5,
     speedZoom: 7,
     threatPull: 0.14,

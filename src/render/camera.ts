@@ -23,7 +23,7 @@ export class ChaseCamera {
 
   snap(ctx: GameCtx): void {
     this.lookX = this.lookZ = 0; this.trauma = 0; this.kickX = this.kickZ = 0;
-    this.focus.set(ctx.player.x, 0, ctx.player.z);
+    this.lookZ = C.southBias; this.focus.set(ctx.player.x, 0, ctx.player.z + C.southBias);
     this.dist = C.distance;
     this.update(ctx, ctx.player.x, ctx.player.z, 0.0001);
   }
@@ -31,16 +31,19 @@ export class ChaseCamera {
   update(ctx: GameCtx, x: number, z: number, dt: number): void {
     this.t += dt;
     const p = ctx.player, calm = ctx.settings.reducedMotion;
-    let tx = p.vx * C.lookAhead, tz = p.vz * C.lookAhead;
-    // More road ahead than behind: the screen is wider than it is tall.
-    tz *= 1.05;
-    let near = 0, nd = 24;
+    // Half where it is going, half where it points: the view starts to turn as the bars do.
+    const sp = p.forward * 0.5, lx = p.vx * 0.5 + Math.sin(p.h) * sp, lz = p.vz * 0.5 + Math.cos(p.h) * sp;
+    // The tilt shows less ground below the middle of the frame than above it, so sit a little low and lead harder going south.
+    let tx = lx * C.lookAhead, tz = lz * (lz > 0 ? C.lookSouth : C.lookAhead) + C.southBias;
+    // Lean toward company, fading in with closeness so a change of nearest chaser never jumps the frame.
+    let near = 0, px = 0, pz = 0, sum = 0;
     for (const c of ctx.chasers) {
-      if (c.dead || (c.state !== 'chase')) continue;
-      const d = Math.hypot(c.x - x, c.z - z);
-      if (d < nd) { nd = d; near = 1; tx += (c.x - x) * C.threatPull; tz += (c.z - z) * C.threatPull; break; }
+      if (c.dead || c.state !== 'chase') continue;
+      const dx = c.x - x, dz = c.z - z, w = clamp(1 - Math.hypot(dx, dz) / 26, 0, 1);
+      near = Math.max(near, Math.min(1, w * 2)); px += dx * w; pz += dz * w; sum += w;
     }
-    const k = damp(2.6, dt);
+    if (sum > 0) { const m = C.threatPull * near / sum; tx += px * m; tz += pz * m; }
+    const k = damp(C.lookSmooth, dt);
     this.lookX += (tx - this.lookX) * k; this.lookZ += (tz - this.lookZ) * k;
     const f = damp(C.smooth * 2, dt);
     this.focus.x += (x + this.lookX - this.focus.x) * f;

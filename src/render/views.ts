@@ -22,7 +22,7 @@ export class ActorViews {
     const p = ctx.player, r = this.player.root;
     r.position.set(lerp(p.px, p.x, a), lerp(p.py, p.y, a), lerp(p.pz, p.z, a));
     r.rotation.y = lerpAngle(p.ph, p.h, a);
-    this.wreckT = p.alive ? 0 : Math.min(1, this.wreckT + dt * 4);
+    this.wreckT = ctx.run.ended !== 'wrecked' ? 0 : Math.min(1, this.wreckT + dt * 4);
     Object.assign(this.pose, { speed: p.forward, steer: p.steer, lean: p.lean, slip: p.slip, wreck: this.wreckT, alert: p.nitro > 0 ? 1 : 0 });
     this.player.update(this.pose, dt);
     // Blink through the grace period after a hit.

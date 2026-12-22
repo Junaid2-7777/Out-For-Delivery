@@ -22,7 +22,7 @@ export const UNLOCKS: readonly Unlock[] = [
   { kind: 'pocket', id: 'handbrake', name: 'Loose handbrake', at: 7500, line: 'Start able to spin on the spot' },
   paint('jamun', 'Jamun', 10500, 0x7b3fa8, 0x4f2678, 0x7b3fa8, PINK, 0x7b3fa8, 0xe2d0f2),
   { kind: 'pocket', id: 'decoy', name: 'Spare bag', at: 14000, line: 'Start with a fake order to drop' },
-  paint('coconut', 'Coconut', 18000, WHITE, 0xd9c3bd, WHITE, PINK, PINK),
+  paint('coconut', 'Coconut', 18000, WHITE, 0xd9c3bd, WHITE, PINK, PINK, 0xfff1d8),
   { kind: 'pocket', id: 'bone', name: 'Butcher\u2019s bone', at: 23000, line: 'Start with a bone to aim the pack' },
   paint('tide', 'High tide', 29000, 0x1fa3a3, 0x146b78, 0x1fa3a3, PINK, 0x1fa3a3, 0xc9efe6),
   paint('night', 'Night shift', 36000, 0x3a2d6b, 0x2a2050, 0x2a2050, PINK, PINK, 0x2a2050),

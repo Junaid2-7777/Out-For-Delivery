@@ -5,7 +5,7 @@ const S = CFG.score;
 
 /** The multiplier: near misses, drifts and wrecks feed it, hits halve it, a delivery banks it. */
 export class Scoring implements System {
-  private lastZone = '';
+  private lastZone = ''; private pairAt = -9;
   constructor(ctx: GameCtx) {
     const { bus } = ctx;
     bus.on('nearMiss', (e) => {
@@ -16,8 +16,10 @@ export class Scoring implements System {
     bus.on('chaserWreck', (e) => {
       ctx.run.stats.wrecks++; if (e.by === 'chaser') ctx.run.stats.chaserOnChaser++;
       ctx.run.earnings += S.wreckPay;
-      this.add(ctx, e.by === 'chaser' ? S.wreckByChaser : S.wreck, e.by === 'chaser' ? 'They hit each other' : e.by === 'traffic' ? 'Traffic got them' : 'Wrecked');
       ctx.run.heat = Math.min(5, ctx.run.heat + CFG.heat.wreck);
+      // Two riders meeting head on is one joke: both pay cash, the multiplier rises once.
+      if (e.by === 'chaser') { if (ctx.time - this.pairAt < 0.1) return; this.pairAt = ctx.time; }
+      this.add(ctx, e.by === 'chaser' ? S.wreckByChaser : S.wreck, e.by === 'chaser' ? 'They hit each other' : e.by === 'traffic' ? 'Traffic got them' : 'Wrecked');
     });
     bus.on('chaserLost', (e) => { const l = ctx.run.style.lostChasersAt; l[e.zone] = (l[e.zone] ?? 0) + 1; });
     bus.on('propBreak', () => { ctx.run.stats.propsBroken++; });
@@ -40,7 +42,7 @@ export class Scoring implements System {
 
   bank(ctx: GameCtx): void { ctx.run.multiplier = 1; ctx.run.multiplierHold = 0; }
 
-  reset(): void { this.lastZone = ''; }
+  reset(): void { this.lastZone = ''; this.pairAt = -9; }
 
   step(ctx: GameCtx, dt: number): void {
     const r = ctx.run, p = ctx.player, st = r.style;

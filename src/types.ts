@@ -69,6 +69,8 @@ export interface Chaser extends Body {
   /** 0..1, used by views for bob and by audio for closeness */
   alert: number;
   dead: boolean;
+  /** standing still on purpose: a police naka, or an ambush. Not worth an edge arrow */
+  parked: boolean;
 }
 
 export type VehicleKind = 'car' | 'auto' | 'bus' | 'tempo' | 'cyclist' | 'bike';
@@ -181,6 +183,8 @@ export interface RunState {
   scooterHp: number; // 3..0
   maxHp: number;
   bust: number; // 0..1 fill of the bust ring
+  /** why the run is over; null while it is on */
+  ended: EndCause | null;
   order: ActiveOrder | null;
   deliveries: number;
   failures: number;

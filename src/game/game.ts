@@ -20,7 +20,7 @@ const STEP = 1 / CFG.sim.hz;
 export function freshRun(mode: ModeId, seed: number): RunState {
   return {
     mode, seed, phase: 'title', time: 0, earnings: 0, multiplier: 1, multiplierHold: 0, heat: mode === 'rush' ? 3 : mode === 'free' ? 0 : 1,
-    scooterHp: CFG.scooter.hp, maxHp: CFG.scooter.hp, bust: 0, order: null, deliveries: 0, failures: 0, results: [], upgrades: [], active: null,
+    scooterHp: CFG.scooter.hp, maxHp: CFG.scooter.hp, bust: 0, ended: null, order: null, deliveries: 0, failures: 0, results: [], upgrades: [], active: null,
     stats: { nearMisses: 0, wrecks: 0, chaserOnChaser: 0, redLights: 0, bites: 0, topSpeed: 0, bestMultiplier: 1, bestDrift: 0, propsBroken: 0, distance: 0 },
     style: { leftTurns: 0, rightTurns: 0, driftTime: 0, zoneTime: {}, lostChasersAt: {} },
     metKinds: [], condition: 'clear_evening', calm: 0,
@@ -145,6 +145,7 @@ export class Game {
     this.writer.beginRun(this.ctx);
     this.orders.reset(this.ctx);
     this.director.reset(this.ctx);
+    this.traffic.opening(this.ctx);
     this.ctx.bus.emit('runStart', { mode });
   }
 
@@ -175,7 +176,8 @@ export class Game {
   end(cause: EndCause, by: Chaser | null): void {
     const { run: r, player: p, map, bus } = this.ctx;
     if (r.phase !== 'playing') return;
-    p.alive = false; this.freeze(0.18);
+    p.alive = false; r.ended = cause; this.freeze(0.18);
+    if (cause === 'wrecked') p.tumble();
     const d = this.store.data, key = this.store.bestKey(r.mode), best = d.best[key] ?? 0, before = d.rating;
     const delivered = r.results.length ? r.results.reduce((s, o) => s + o.stars, 0) / r.results.length : before;
     d.rating = clamp(before * 0.85 + delivered * 0.15, 1, 5);
@@ -187,7 +189,7 @@ export class Game {
       best: Math.max(best, r.earnings), isBest: r.earnings > best && r.earnings > 0, time: r.time, deliveries: r.deliveries, results: r.results,
       stats: r.stats, style: r.style, metKinds: r.metKinds, ratingBefore: before, ratingAfter: d.rating,
     };
-    this.endT = cause === 'quit' ? 0.01 : 1.7;
+    this.endT = cause === 'quit' ? 0.01 : 1.9;
     this.setPhase('ending');
     bus.emit('runEnd', this.summary);
   }
@@ -198,7 +200,7 @@ export class Game {
     real = Math.min(real, CFG.sim.maxFrame);
     if (r.phase === 'paused' || r.phase === 'summary') { this.timeScale = r.phase === 'paused' ? 0 : 0.12; if (r.phase === 'paused') return 0; }
     else if (r.phase === 'picking') this.timeScale = 0.03;
-    else if (r.phase === 'ending') this.timeScale = 0.35;
+    else if (r.phase === 'ending') this.timeScale = 0.45;
     else this.timeScale = this.slowT > 0 ? this.slowTo : 1;
     this.slowT -= real;
     if (this.hitStop > 0) { this.hitStop -= real; return 0; }
