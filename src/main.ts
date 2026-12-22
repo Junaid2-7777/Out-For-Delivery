@@ -50,9 +50,11 @@ async function boot(): Promise<void> {
   };
   input.on((a) => {
     audio.unlock();
+    if (ui.atlas.isOpen) return;
     const ph = ctx.run.phase;
     if (a === 'restart' && ph !== 'title') start(ctx.run.mode);
     if (a === 'pause' && (ph === 'playing' || ph === 'paused')) pause(ph === 'playing');
+    if (a === 'map' && (ph === 'playing' || ph === 'paused')) ui.openMap();
   });
   window.addEventListener('resize', () => stage.resize());
   const away = () => { if (ctx.run.phase === 'playing' && !params.has('auto')) pause(true); };

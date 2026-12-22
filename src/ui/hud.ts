@@ -4,7 +4,8 @@ import type { ActiveOrder, Chaser, ChaserKind, GameCtx, OrderResult, Review, Upg
 import type { Store } from '../save/store';
 import type { FlowField } from '../world/flow';
 import { UPGRADE_INFO } from '../play/upgrades';
-import { KIND_COLOUR, KIND_ICON, PORTRAIT, UPGRADE_ART, bagIcon, flame, sMark, scooterIcon, stars } from './art';
+import { KIND_COLOUR, KIND_ICON, PORTRAIT, UPGRADE_ART, bagIcon, flame, scooterIcon, stars } from './art';
+import { sMarkSmall } from './brand';
 import { OUT, SPRING, type Refs, bump, cssVar, digits, el, flag, isCalm, isCoarse, num, play, refs, text } from './dom';
 import { goalDone, goalsCard } from './cards';
 import type { Progress } from '../play/progress-run';
@@ -160,7 +161,7 @@ export class Hud {
     if (this.slip) this.slip.root.remove();
     const s = o.spec;
     const root = el(`<div class="slip paper"><div class="paper-in">
-      <div class="slip-top">${sMark()}<span class="todo"><em class="t-pick">Pick up from</em><em class="t-drop">Deliver to</em><em class="t-thief">Stolen! Ram the thief</em></span><span class="metres"><b data-k="m">0</b> m</span></div>
+      <div class="slip-top">${sMarkSmall()}<span class="todo"><em class="t-pick">Pick up from</em><em class="t-drop">Deliver to</em><em class="t-thief">Stolen! Ram the thief</em></span><span class="metres"><b data-k="m">0</b> m</span></div>
       <div class="slip-main"><div class="dest" data-k="dest"></div><div class="time" data-k="time"><b data-k="sec">0</b><small data-k="tl">sec</small></div></div>
       <div class="dish">${esc(s.dish)}</div><div class="cust">${esc(s.customer)}</div><div class="note">${esc(s.note)}</div>
       ${s.traits.length ? `<div class="traits">${s.traits.map((t) => `<span class="trait"><b>${TRAIT_WORDS[t][0]}</b>${TRAIT_WORDS[t][1]}</span>`).join('')}</div>` : ''}
@@ -383,11 +384,11 @@ export class Hud {
     // Slide along the edge until clear of the printed corners.
     const top = this.slip ? this.slip.root.offsetHeight + R * 3.4 : 0;
     if (ax < R * 22 && ay < top) { if (ax > R * 11) ax = R * 22; else ay = top; }
-    const cy = R * 8.5;
+    const cy = isCoarse() ? (this.w < 701 ? R * 18 : R * 10.8) : R * 8.5, low = isCoarse() ? R * 9 : R * 21.5;
     if (ax > this.w - R * 13 && ay < cy) { if (ax < this.w - R * 6) ax = this.w - R * 13; else ay = cy; }
     if (Math.abs(ax - this.w / 2) < R * 10 && ay < R * 6) ay = R * 8.2;
     if (ax < R * 17 && ay > this.h - R * 8.5) { if (ax > R * 8) ax = R * 17; else ay = this.h - R * 8.5; }
-    if (ax > this.w - R * 13 && ay > this.h - R * 9) { if (ax < this.w - R * 6) ax = this.w - R * 13; else ay = this.h - R * 9; }
+    if (ax > this.w - R * 13 && ay > this.h - low) { if (ax < this.w - R * 6) ax = this.w - R * 13; else ay = this.h - low; }
     if (this.hint >= 0 && Math.abs(ax - this.w / 2) < R * 10 && ay > this.h - R * 7) ay = this.h - R * 7;
     }
     // Marks that would pile up fan out along their edge.

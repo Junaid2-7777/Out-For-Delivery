@@ -2,7 +2,8 @@
 import type { Debrief, Grudge, RunSummary, Settings, UpgradeId } from '../types';
 import type { Store } from '../save/store';
 import { UPGRADE_INFO } from '../play/upgrades';
-import { KIND_COLOUR, PORTRAIT, UPGRADE_ART, logo, sMark, stars } from './art';
+import { KIND_COLOUR, PORTRAIT, UPGRADE_ART, logo, stars } from './art';
+import { sMark } from './brand';
 import { el, isCoarse } from './dom';
 import { goalLine, loyaltyCard, titleCard } from './cards';
 import { CFG } from '../game/config';
@@ -51,7 +52,7 @@ export function settingsForm(s: Settings, set: (s: Settings) => void, back: () =
 }
 
 export function pauseScreen(goals: readonly LiveGoal[]): HTMLElement {
-  return el(`<div class="pause screen"><div class="paper sheet"><div class="paper-in"><small>Your order is getting cold</small><h1>Paused</h1><div class="menu">${btn('resume', 'Resume')}${btn('restart', 'Restart shift')}${btn('settings', 'Settings')}${btn('title', 'Quit to title')}</div>${goals.length ? `<div class="p-goals">${goals.map(goalLine).join('')}</div>` : ''}</div></div></div>`);
+  return el(`<div class="pause screen"><div class="paper sheet"><div class="paper-in"><small>Your order is getting cold</small><h1>Paused</h1><div class="menu">${btn('resume', 'Resume')}${btn('map', 'City map')}${btn('restart', 'Restart shift')}${btn('settings', 'Settings')}${btn('title', 'Quit to title')}</div>${goals.length ? `<div class="p-goals">${goals.map(goalLine).join('')}</div>` : ''}</div></div></div>`);
 }
 
 export function pickerScreen(choices: UpgradeId[]): HTMLElement {

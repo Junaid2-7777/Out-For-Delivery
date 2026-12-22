@@ -1,4 +1,5 @@
 /** A small clay kit: chunky primitives poured into one vertex-coloured triangle soup. */
+import { markHead, markSpine } from '../ui/brand';
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -124,10 +125,8 @@ export class Sculpt {
   }
   /** The Sijjy S: a fat two-bowl squiggle in a unit square, scaled by `s`. */
   mark(ink: Ink, s: number, at: V3, rot?: V3): this {
-    const p: [number, number][] = [], R = 0.21;
-    for (let i = 0; i <= 9; i++) { const a = 0.15 + (i / 9) * (Math.PI * 1.5 - 0.15); p.push([Math.cos(a) * R * 1.25 * s, (-R - Math.sin(a) * R) * s]); }
-    for (let i = 0; i <= 9; i++) { const a = Math.PI / 2 - (i / 9) * (Math.PI * 1.5 - 0.15); p.push([Math.cos(a) * R * 1.25 * s, (R - Math.sin(a) * R) * s]); }
-    return this.ribbon(ink, p, 0.19 * s, at, rot);
+    const [hx, hz, r] = markHead(s), head: [number, number][] = [[hx - r * 0.45, hz], [hx + r * 0.45, hz]];
+    return this.ribbon(ink, markSpine(s), 0.2 * s, at, rot).ribbon(ink, head, r * 1.7, at, rot);
   }
 
   get triangles(): number { return this.pos.length / 9; }

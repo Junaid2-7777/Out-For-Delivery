@@ -9,7 +9,7 @@ const WALLS = [C.peach, C.mint, C.sky, C.mustard, C.lilac, 0xf3ddc3, 0xf0a58a, 0
 const TRIM = ink(0xfbead2), DARK = ink(C.ink, 1, C.asphaltDark, 0.25), LIT = ink(0xffcf6b), LIT2 = ink(0xffe9bd), LINE = ink(0x5a4a80);
 const TERRA = [ink(C.terracotta, 0.96, 0xf0a070, 0.18), ink(C.terracotta, 0.82, 0xf0a070, 0.12)], SHEET = [ink(0x9fb4c4), ink(0x879db2)];
 const CLOTH = [C.sky, C.mustard, C.mint, C.offwhite, C.terracotta, C.lilac, C.marigold, C.offwhite];
-const SHOPS = ['RAJU TAILORS', 'LUCKY FANS', 'GUDDU CYCLE WORKS', 'MEENA BANGLES', 'HOTEL SUNNY DAY', 'PAPPU MOBILES', 'XEROX LAMINATION', 'TIP TOP SALOON', 'ASHA MEDICALS', 'BRIGHT TUITIONS', 'STAR PAINTS', 'FRESH FISH', 'MANGO JUICE', 'A1 PUNCTURE', 'NAINA OPTICALS', 'ROYAL FURNITURE', 'HONEST TRADERS', 'BUN & TEA', 'SPEEDY TYPING', 'NEW OLD BOOKS', 'BALU BRASS BAND', 'COCONUT POINT', 'DELUXE LODGE', 'KITES & STRING'];
+const SHOPS = ['RAJU TAILORS', 'LUCKY FANS', 'GUDDU CYCLE WORKS', 'MEENA BANGLES', 'HOTEL SUNNY DAY', 'PAPPU MOBILES', 'COPY LAMINATION', 'TIP TOP SALOON', 'ASHA MEDICALS', 'BRIGHT TUITIONS', 'STAR PAINTS', 'FRESH FISH', 'MANGO JUICE', 'A1 PUNCTURE', 'NAINA OPTICALS', 'ROYAL FURNITURE', 'HONEST TRADERS', 'BUN & TEA', 'SPEEDY TYPING', 'NEW OLD BOOKS', 'BALU BRASS BAND', 'COCONUT POINT', 'DELUXE LODGE', 'KITES & STRING'];
 const BOARD: [number, number, number][] = [[0x1f7a63, 0xfff1d8, 0x2a2050], [0xffae1f, 0x2a2050, 0xfff1d8], [0xfff1d8, 0xc9452c, 0xf2c14e], [0x3a2f6b, 0xffd27a, 0xe2603f], [0xe2603f, 0xfff1d8, 0x2a2050], [0x8fc4e6, 0x2a2050, 0xfff1d8]];
 
 /** Every solid '#' tile becomes part of a building, a walled yard or the Sijjy store. */

@@ -2,7 +2,8 @@
 import type { Store } from '../save/store';
 import { UNLOCKS, STAMPS, type CardState, type Livery, type Unlock } from '../play/progress';
 import type { LiveGoal } from '../play/progress-goals';
-import { UPGRADE_ART, sMark, stars } from './art';
+import { UPGRADE_ART, stars } from './art';
+import { sMarkSmall } from './brand';
 import { el } from './dom';
 import { esc, money } from './words';
 
@@ -17,7 +18,7 @@ export const scooterTop = (l: Livery): string => `<svg viewBox="0 0 60 104" aria
 
 const prize = (u: Unlock): string => (u.kind === 'paint' ? `<i class="prize">${scooterTop(u.livery)}</i>` : `<i class="prize flat" style="background:${UPGRADE_ART[u.id].plate}">${UPGRADE_ART[u.id].art}</i>`);
 /** `fresh` stamps were earned by the run that just ended and thump down one by one. */
-const stampRow = (n: number, fresh = 0): string => `<span class="ly-row">${Array.from({ length: STAMPS }, (_, i) => `<i class="${i < n ? 'f' : ''}${i < n && i >= n - fresh ? ' fresh' : ''}">${i < n ? sMark() : ''}</i>`).join('')}</span>`;
+const stampRow = (n: number, fresh = 0): string => `<span class="ly-row">${Array.from({ length: STAMPS }, (_, i) => `<i class="${i < n ? 'f' : ''}${i < n && i >= n - fresh ? ' fresh' : ''}">${i < n ? sMarkSmall() : ''}</i>`).join('')}</span>`;
 const toGo = (c: CardState): string => (c.next ? `Rs ${money(c.short)} more wins <b>${c.next.name}</b>` : `Rs ${money(c.short)} to <b>level ${c.level + 1}</b>`);
 
 export const loyaltyCard = (c: CardState, fresh: number, head: string, foot = ''): string =>

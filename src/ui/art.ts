@@ -1,5 +1,6 @@
 /** Every drawing in the interface, as inline SVG. Flat inks and one key-line, no image files. */
 import type { ChaserKind, UpgradeId } from '../types';
+import { markBody } from './brand';
 
 const INK = '#2a2050', CREAM = '#fff1d8', PINK = '#ff2e74';
 
@@ -35,8 +36,6 @@ const LETTERS = word('0UT', 0, 0, 1.5, 7).svg + word('FOR', 548, 116, 0.67, 8).s
   + word('DELIVERY', 0, 226, 1, 8, { LI: 0, IV: -2, VE: -4, RY: -10 }).svg
   + '<path d="M-74 38H-14V56H-74ZM-112 92H-18V110H-112ZM-62 146H-10V164H-62Z"/>';
 
-const S_PATH = 'M66 27C61 19 51 15 42 17C31 19 25 27 27 36C30 52 64 46 69 63C72 74 62 84 49 84C39 84 31 79 27 71';
-export const sMark = (cls = ''): string => `<svg class="${cls}" viewBox="0 0 96 100" aria-hidden="true"><rect x="0" y="2" width="96" height="96" rx="24" fill="${PINK}"/><path d="${S_PATH}" fill="none" stroke="${CREAM}" stroke-width="13" stroke-linecap="round"/><path d="M8 40H20M4 54H18M10 68H22" stroke="${CREAM}" stroke-width="5" stroke-linecap="round"/></svg>`;
 
 const TILT = 'rotate(-5) skewX(-9)';
 const VIEW = '-178 -92 990 510';
@@ -48,7 +47,7 @@ export function logo(): string {
     <g class="lg-paper" fill="${CREAM}" stroke="${CREAM}" stroke-width="38">${LETTERS}<path d="M20 60H730V330H30ZM440 6H700V200H400V30ZM-66 47H40V155H-58Z"/></g>
     <g class="lg-pink" fill="${PINK}" transform="translate(9 9)">${LETTERS}</g>
     <g class="lg-ink" fill="${INK}">${LETTERS}</g>
-    <g class="lg-mark" transform="translate(572 2) rotate(6 48 50)"><rect width="100" height="96" rx="24" fill="${PINK}"/><path d="${S_PATH}" transform="translate(2 -3)" fill="none" stroke="${CREAM}" stroke-width="13" stroke-linecap="round"/></g>
+    <g class="lg-mark" transform="translate(568 -20) skewX(9) scale(1.24)">${markBody}</g>
   </g></svg>`;
 }
 

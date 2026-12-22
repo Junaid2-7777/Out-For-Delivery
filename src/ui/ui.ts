@@ -15,6 +15,7 @@ import type { Store } from '../save/store';
 import type { FlowField } from '../world/flow';
 import { halftone, logoLoader } from './art';
 import { Nav, OUT, SPRING, cssVar, el, flag, isCalm, play, refs, setCalm, setCoarse } from './dom';
+import { Atlas } from './atlas';
 import { Hud } from './hud';
 import { garagePanel } from './cards';
 import { liveryFor } from '../play/progress';
@@ -41,6 +42,8 @@ export class UI {
   private hud: Hud; private nav: Nav; private loader: HTMLElement | null; private touch: TouchPad | null = null;
   private screen: Screen = 'loading'; private under: Screen = 'title';
   private form: ReturnType<typeof settingsForm> | null = null; private formHost: { rows: HTMLElement[][]; r: number; c: number } | null = null;
+  readonly atlas = new Atlas();
+  private route: FlowField | null = null;
   private garage = false; private progress: Progress;
   private openAt = 0; private summary: RunSummary | null = null; private picked = false; private washKind = ''; private booted = false;
 
@@ -52,6 +55,7 @@ export class UI {
     this.progress = new Progress(ctx, store); this.progress.onPaint = () => this.repaint();
     this.hud = new Hud(ctx, store, this.progress);
     this.base.insertBefore(this.hud.root, this.wash);
+    this.hud.root.prepend(this.atlas.mini); // first child, so slide-in papers lie over it
     const byThumb = () => {
       if (this.touch) return;
       setCoarse(true); this.base.classList.add('coarse');
@@ -66,7 +70,8 @@ export class UI {
     ctx.bus.on('impact', (e) => { if (e.strength > 5) buzz(Math.min(45, 10 + e.strength * 2)); });
     ctx.bus.on('playerHurt', () => buzz([50, 30, 70])); ctx.bus.on('bite', () => buzz(25));
     this.loader = el(`<div class="loader">${logoLoader()}<p>Inking the city</p></div>`);
-    this.base.append(this.loader);
+    this.base.append(this.loader, this.atlas.root);
+    this.atlas.warm(ctx.map);
     this.nav = new Nav((kind) => ctx.bus.emit('uiBlip', { kind }));
     setCalm(ctx.settings.reducedMotion); this.base.classList.toggle('calm', ctx.settings.reducedMotion);
     ctx.bus.on('settings', (s) => { setCalm(s.reducedMotion); this.base.classList.toggle('calm', s.reducedMotion); });
@@ -88,6 +93,7 @@ export class UI {
     // The damage frame: red dots that swell toward the edge of the sheet.
     halftone(this.frame, Math.round(w / 1.5), Math.round(h / 1.5), '#e8342f', 9, (u, v) => { const e = Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) * 2; return (e - 0.8) * 4.6 * (0.75 + 0.25 * Math.sin((u + v) * 40)); });
     const kind = this.washKind; this.washKind = ''; if (kind) this.setWash(kind);
+    this.atlas.resize();
   }
 
   /** The halftone layer between the city and a menu. */
@@ -188,6 +194,15 @@ export class UI {
     this.actions.pick(id);
   }
 
+  /** The fold-out city map, from the ride or from the pause screen. */
+  openMap(): void {
+    if (!this.route || this.atlas.isOpen) return;
+    const riding = this.ctx.run.phase === 'playing';
+    if (riding) this.actions.pause(true);
+    if (this.ctx.run.phase !== 'paused') return;
+    this.atlas.open(this.ctx, this.route, riding ? () => this.actions.pause(false) : undefined);
+  }
+
   showPause(on: boolean): void {
     if (!on) {
       this.layer.classList.remove('formed');
@@ -200,7 +215,8 @@ export class UI {
     this.open('pause', n, 'pause');
     k.resume.onclick = () => this.actions.pause(false); k.restart.onclick = () => this.actions.restart();
     k.settings.onclick = () => this.openSettings(); k.title.onclick = () => this.actions.title();
-    this.nav.set([[k.resume], [k.restart], [k.settings], [k.title]]);
+    k.map.onclick = () => this.openMap();
+    this.nav.set([[k.resume], [k.map], [k.restart], [k.settings], [k.title]]);
     play(n.firstElementChild!, [{ transform: 'translateY(-3rem) rotate(-5deg)', opacity: 0 }, { transform: 'rotate(-1.500deg)', opacity: 1 }], 280);
   }
 
@@ -218,6 +234,7 @@ export class UI {
     n.querySelectorAll('.goal-ln.done i, .ly-row .fresh, .won-tag').forEach((e, i) => play(e, [{ transform: 'rotate(-30deg) scale(2.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200, 'cubic-bezier(.5,0,.9,.6)', 420 + i * 90));
     n.querySelectorAll('.cards .review').forEach((e, i) => play(e, [{ transform: 'translateY(2rem) rotate(5deg)', opacity: 0 }, { transform: `rotate(${i % 2 ? 0.8 : -0.8}deg)`, opacity: 1 }], 300, SPRING, 260 + i * 110));
     n.querySelectorAll('.grudge').forEach((e, i) => play(e, [{ transform: 'translateX(3rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], 300, SPRING, 380 + i * 110));
+    this.ctx.bus.emit('tally', { stamps: n.querySelectorAll('.goal-ln.done i, .ly-row .fresh').length, prize: !!this.progress.last?.won.length });
   }
 
   updateDebrief(d: Debrief): void {
@@ -236,6 +253,7 @@ export class UI {
   }
 
   private action(a: Action): void {
+    if (this.atlas.isOpen) { this.atlas.action(a); return; }
     if (!this.menuOpen) return;
     const held = performance.now() - this.openAt;
     if (this.form) {
@@ -262,10 +280,10 @@ export class UI {
   }
 
   /** Once per rendered frame. */
-  update(_ctx: GameCtx, camera: THREE.PerspectiveCamera, route: FlowField, dt: number): void {
+  update(ctx: GameCtx, camera: THREE.PerspectiveCamera, route: FlowField, dt: number): void {
     this.progress.step(dt); this.touch?.update(this.ctx);
     if (this.hud.root.hidden) { cssVar(this.frame, 'opacity', 0); flag(this.frame, 'on', false); return; }
-    this.hud.update(camera, route, dt);
+    this.hud.update(camera, route, dt); this.atlas.update(ctx, route, dt); this.route = route;
     const h = this.hud.hurt; flag(this.frame, 'on', h > 0); cssVar(this.frame, 'opacity', Math.min(1, h * 1.4));
   }
 }

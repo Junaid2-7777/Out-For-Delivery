@@ -300,6 +300,15 @@ export interface GameEvents {
   /** a delivery banked a high multiplier: extra cash, a nitro refill or a repair */
   bank: { tier: 1 | 2 | 3; bonus: number };
   popup: { text: string; tone: 'good' | 'bad' | 'info'; x?: number; z?: number };
+  /** a named late-shift group sets off after the rider, and how it ended */
+  special: { kind: ChaserKind; name: string; call: string; seconds: number; reward: number };
+  specialEnd: { kind: ChaserKind; name: string; wiped: boolean; pay: number };
+  /** the rider crossed into another part of the city; first is true once per run and place */
+  district: { name: string; zone: ZoneId; first: boolean };
+  /** a first-run lesson was shown or learned */
+  lesson: { id: string; done: boolean };
+  /** loyalty stamps landing on the summary, and whether the run won something */
+  tally: { stamps: number; prize: boolean };
   uiBlip: { kind: 'move' | 'ok' | 'back' };
   settings: Settings;
 }
