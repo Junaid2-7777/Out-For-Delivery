@@ -68,6 +68,8 @@ const BEATS: Beat[] = [
 export class Intro {
   readonly root = el('<div class="intro" hidden><div class="in-stage"></div><div class="in-foot"><span class="in-pips"></span><span class="in-go"></span><i class="in-skip"></i></div></div>');
   isOpen = false; tall = false;
+  /** acted on at the next frame, so the key that ends the introduction never also reaches the ride */
+  private want: '' | 'next' | 'skip' = '';
   private n = -1; private t = 0; private since = 0; private hold = 0; private finger = false; private fresh = false; private cues: [number, () => void][] = [];
   private rig: ChaseCamera | null = null; private done: () => void = () => {};
   private stage = this.root.firstElementChild as HTMLElement; private foot = this.root.lastElementChild as HTMLElement;
@@ -79,7 +81,7 @@ export class Intro {
 
   /** Plays over whatever the city is doing. `done` runs under the last panel, so the ride is already there when it lifts. */
   open(rig: ChaseCamera, done: () => void): void {
-    this.isOpen = true; this.rig = rig; this.done = done; this.n = -1; this.hold = 0; this.finger = this.fresh = false; this.tall = innerHeight > innerWidth;
+    this.isOpen = true; this.rig = rig; this.done = done; this.n = -1; this.hold = 0; this.want = ''; this.finger = this.fresh = false; this.tall = innerHeight > innerWidth;
     this.root.hidden = false; this.root.className = `intro${this.tall ? ' tall' : ''}`; this.stage.replaceChildren();
     this.foot.querySelector('.in-pips')!.innerHTML = BEATS.map(() => '<i></i>').join('');
     this.foot.querySelector('.in-go')!.textContent = isCoarse() ? 'Tap for next, hold to skip' : 'Any key for next, hold to skip';
@@ -87,8 +89,8 @@ export class Intro {
   }
 
   /** A fresh key or tap: on to the next panel, unless this one has only just landed. */
-  press(): void { if (!this.isOpen) return; this.fresh = true; if (this.since > 0.12) this.next(); }
-  skip(): void { if (this.isOpen) this.close(true); }
+  press(): void { if (!this.isOpen) return; this.fresh = true; if (this.since > 0.12) this.want ||= 'next'; }
+  skip(): void { if (this.isOpen) this.want = 'skip'; }
   at(t: number, fn: () => void): void { this.cues.push([t, fn]); }
   jolt(mis: number, heavy = false): void { if (!isCalm()) this.shake(mis); this.thud(heavy); }
 
@@ -119,6 +121,7 @@ export class Intro {
     while (this.cues.length && this.cues[0][0] <= this.since) this.cues.shift()![1]();
     this.hold = this.fresh && (keyDown || this.finger) ? this.hold + dt : 0;
     this.root.style.setProperty('--hold', Math.min(1, Math.max(0, (this.hold - 0.12) / (HOLD - 0.12))).toFixed(2));
-    if (this.hold > HOLD) this.skip(); else if (this.t <= 0) this.next();
+    const w = this.want; this.want = '';
+    if (w === 'skip' || this.hold > HOLD) this.close(true); else if (w === 'next' || this.t <= 0) this.next();
   }
 }

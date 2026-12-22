@@ -32,6 +32,7 @@
 .tall .in-foe h2 { left: 46%; right: 2%; bottom: auto; top: 50%; translate: 0 -50%; font-size: calc(var(--v) * 9); } .tall .in-foe:last-child h2 { top: 37%; } .tall .in-foe:nth-child(even) h2 { left: 3%; right: 46%; }
 /* five: go */
 .p4 { display: grid; place-content: center; } .in-burst { position: absolute !important; left: 50%; top: 50%; width: 150vmax; height: 150vmax; margin: -75vmax; } .p4 h1 { position: relative; font-size: calc(var(--v) * 40); transform: rotate(-6deg); }
+.tall .p4 h1 { font-size: calc(var(--v) * 28); }
 /* footer */
 .in-foot { position: absolute; right: calc(1.2rem + env(safe-area-inset-right, 0px)); bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; gap: .8rem; background: var(--ink); color: var(--cream); font-size: 1.1rem; padding: .4rem .8rem .3rem; border-radius: 3px; overflow: hidden; transition: opacity .15s; } .intro.off .in-foot { opacity: 0; }
 .in-foot > * { position: relative; z-index: 1; } .in-foot .in-skip { position: absolute; z-index: 0; inset: 0; background: var(--pink); transform: scaleX(var(--hold, 0)); transform-origin: 0 0; }
