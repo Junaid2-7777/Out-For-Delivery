@@ -42,8 +42,16 @@ export class ChaseCamera {
       const dx = c.x - x, dz = c.z - z, w = clamp(1 - Math.hypot(dx, dz) / 26, 0, 1);
       near = Math.max(near, Math.min(1, w * 2)); px += dx * w; pz += dz * w; sum += w;
     }
-    if (sum > 0) { const m = C.threatPull * near / sum; tx += px * m; tz += pz * m; }
-    const k = damp(C.lookSmooth, dt);
+    if (sum > 0) {
+      const m = C.threatPull * near / sum;
+      // Never lean back so far that the road ahead leaves the frame: company behind counts for a quarter.
+      const v = Math.hypot(p.vx, p.vz), back = v > 6 ? Math.min(0, (px * p.vx + pz * p.vz) / v) * 0.75 : 0;
+      tx += (px - (v > 6 ? (p.vx / v) * back : 0)) * m; tz += (pz - (v > 6 ? (p.vz / v) * back : 0)) * m;
+    }
+    // Look-ahead and lean together stop short of pushing the rider under the HUD.
+    tz = clamp(tz, -13, 14);
+    // After doubling back the old look-ahead points the wrong way, so drop it quickly.
+    const k = damp(C.lookSmooth * (this.lookX * p.vx + (this.lookZ - C.southBias) * p.vz < 0 ? 2.2 : 1), dt);
     this.lookX += (tx - this.lookX) * k; this.lookZ += (tz - this.lookZ) * k;
     const f = damp(C.smooth * 2, dt);
     this.focus.x += (x + this.lookX - this.focus.x) * f;
