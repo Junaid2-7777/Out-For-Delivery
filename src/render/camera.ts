@@ -9,6 +9,12 @@ const C = CFG.camera;
 /** How much farther back a narrow window has to stand to keep a useful width of street. */
 export const fit = (aspect: number): number => clamp(1.5 / aspect, 1, 2);
 
+/**
+ * Follows a point that moved evenly from `was` to `to` during the frame. The plain ease treats that as one jump at the end,
+ * so its distance behind changes with the frame time and every late frame nudges the rider across the screen; this one does not.
+ */
+export const trail = (at: number, was: number, to: number, k: number): number => { const lag = (to - was) / k; return to - lag + (at - was + lag) * Math.exp(-k); };
+
 /** A framed view for the introduction: metres away, radians below the horizon and round the rider, and how far to slide the picture right and up. */
 export interface Shot { dist: number; pitch: number; yaw: number; side: number; lift: number }
 
@@ -27,7 +33,7 @@ export class ChaseCamera {
   /** the street behind the menu fills the whole picture: no sliding */
   plain = false;
   private pitch: number = C.pitch; private yaw = 0;
-  private lookX = 0; private lookZ = 0;
+  private lookX = 0; private lookZ = 0; private aimX = 0; private aimZ = 0;
   private dist: number = C.distance;
   private t = 0;
   private kickX = 0; private kickZ = 0; private air = 0;
@@ -37,7 +43,7 @@ export class ChaseCamera {
 
   snap(ctx: GameCtx): void {
     this.lookX = this.lookZ = 0; this.trauma = this.air = 0; this.kickX = this.kickZ = 0;
-    this.lookZ = C.southBias; this.focus.set(ctx.player.x, 0, ctx.player.z + C.southBias);
+    this.lookZ = C.southBias; this.focus.set(ctx.player.x, 0, ctx.player.z + C.southBias); this.aimX = this.focus.x; this.aimZ = this.focus.z;
     this.pitch = C.pitch; this.yaw = 0;
     // Out of the introduction or the title the camera drops the last few metres into place.
     this.dist = this.shot && !ctx.settings.reducedMotion ? 27 : C.distance; this.shot = null;
@@ -72,10 +78,12 @@ export class ChaseCamera {
     // After doubling back the old look-ahead points the wrong way, so drop it quickly.
     const k = damp(C.lookSmooth * (this.lookX * p.vx + (this.lookZ - C.southBias) * p.vz < 0 ? 2.2 : 1), dt);
     this.lookX += (tx - this.lookX) * k; this.lookZ += (tz - this.lookZ) * k;
-    const f = damp(C.smooth * 2, dt);
     const cut = this.shot, own = cut ? 0.25 : 1; // a framed shot stays on the rider
-    this.focus.x += (x + this.lookX * own - this.focus.x) * f;
-    this.focus.z += (z + this.lookZ * own - this.focus.z) * f;
+    const ax = x + this.lookX * own, az = z + this.lookZ * own;
+    if (dt > 0) {
+      this.focus.x = trail(this.focus.x, this.aimX, ax, C.smooth * 2 * dt); this.focus.z = trail(this.focus.z, this.aimZ, az, C.smooth * 2 * dt);
+      this.aimX = ax; this.aimZ = az;
+    }
 
     // A real jump gets a little more sky around it, and the landing drops the view back.
     const air = !calm && !p.grounded && p.y > 0.7 && !cut ? Math.min(1, p.y / 2) : 0; this.air += (air - this.air) * damp(air > this.air ? 5 : 9, dt);
