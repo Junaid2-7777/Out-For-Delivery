@@ -6,8 +6,9 @@ const TINT: Record<ZoneId, THREE.Color> = {
   main: new THREE.Color(1, 1, 1), street: new THREE.Color(1, 1, 1), hub: new THREE.Color(1.12, 0.9, 1.02),
   market: new THREE.Color(1.24, 0.86, 0.94), colony: new THREE.Color(0.78, 1.2, 0.92), beach: new THREE.Color(0.6, 1.3, 1.02),
   maidan: new THREE.Color(1.26, 1.0, 0.76), underpass: new THREE.Color(0.8, 0.8, 0.88),
+  harbour: new THREE.Color(0.68, 1.22, 1.06), oldtown: new THREE.Color(0.86, 0.96, 1.2), techpark: new THREE.Color(0.8, 1.16, 1.06), fair: new THREE.Color(1.26, 0.94, 0.82),
 };
-const NAME: Partial<Record<ZoneId, string>> = { market: 'The Market', colony: 'The Colony', underpass: 'The Underpass', maidan: 'The Maidan', beach: 'The Beach', main: 'The Avenue', hub: 'Sijjy Depot' };
+const NAME: Partial<Record<ZoneId, string>> = { market: 'The Market', colony: 'The Colony', underpass: 'The Underpass', maidan: 'The Maidan', beach: 'The Beach', main: 'The Avenue', hub: 'Sijjy Depot', harbour: 'Jhinga Bandar', oldtown: 'Chandan Pol', techpark: 'Baadal Park', fair: 'Chakkar Maidan' };
 
 /** Knows which part of the city the rider is in: eases the shadow tint, and says so when he crosses over. */
 export class District {
