@@ -13,6 +13,8 @@ import { CFG } from '../game/config';
 const SUN_X = new THREE.Vector3(0, 1, 0).cross(SUN_DIR).normalize(), SUN_Y = SUN_DIR.clone().cross(SUN_X);
 /** Metres: tallest roof a shadow can land on, farthest ground worth shading, softness of a shadow edge. */
 const ROOF = 14, REACH = 110, BLUR = 0.36;
+/** Headings the shadow box is measured at, so that turning the picture never changes its size. */
+const ROUND = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)] as const);
 
 /** The shadow ink at each heat. The city starts violet and ends feverish; lit inks never move, so the route stays readable. */
 const HEAT_INK = [[0.47, 0.36, 0.72], [0.47, 0.36, 0.72], [0.52, 0.33, 0.66], [0.6, 0.29, 0.6], [0.66, 0.26, 0.48], [0.74, 0.21, 0.38]].map((c) => new THREE.Color(...(c as [number, number, number])));
@@ -31,7 +33,7 @@ export class Stage {
   readonly impact = impact;
   readonly composer: EffectComposer;
   tier: Tier = 'high';
-  private box = 0; private v = new THREE.Vector3(); private home = new THREE.Vector3();
+  private box = 0; private seen = new Float64Array(24); private v = new THREE.Vector3(); private home = new THREE.Vector3();
   private phone = isPhone(); private steps: readonly Step[] = this.phone ? PHONE : STEPS;
   private auto = new Governor(this.phone ? 1 : 0); private step = -1; private smaa: EffectPass;
   /** the GPU went away; main pauses the run on it */
@@ -150,12 +152,22 @@ export class Stage {
     for (let i = 0; i < 8; i++) {
       v.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, 0.5).unproject(cam).sub(cam.position);
       const top = i & 4 ? ROOF : 0, k = v.y < -0.001 ? Math.min(reach / v.length(), (top - cam.position.y) / v.y) : reach / v.length();
-      v.multiplyScalar(k).add(cam.position);
+      v.multiplyScalar(k).toArray(this.seen, i * 3); v.add(cam.position);
       const x = v.dot(SUN_X), y = v.dot(SUN_Y);
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
-    const need = Math.max(x1 - x0, y1 - y0) + 2 * BLUR;
-    if (need > this.box || need < this.box - 14) {
+    // The view's footprint measures differently at each heading. Size the box for the widest, or every corner taken would redraw the shadow edges.
+    let wide = Math.max(x1 - x0, y1 - y0); const seen = this.seen;
+    for (const [c, n] of ROUND) {
+      let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+      for (let i = 0; i < 24; i += 3) {
+        const x = seen[i] * c + seen[i + 2] * n, z = seen[i + 2] * c - seen[i] * n, a = x * SUN_X.x + z * SUN_X.z, b = x * SUN_Y.x + seen[i + 1] * SUN_Y.y + z * SUN_Y.z;
+        a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b);
+      }
+      wide = Math.max(wide, a1 - a0, b1 - b0);
+    }
+    const need = wide + 2 * BLUR;
+    if (need > this.box || need < this.box * 0.72) { // slack enough for the speed zoom to come and go
       this.box = Math.ceil(need / 8) * 8;
       const h = this.box / 2, c = s.camera; c.left = c.bottom = -h; c.right = c.top = h; c.updateProjectionMatrix();
       s.radius = (BLUR * s.mapSize.x) / this.box;
