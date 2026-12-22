@@ -25,6 +25,7 @@ export class Buildings {
   private rng = cityRng(20); private shop = 0; private lastWall = -1; private yards = 0;
   constructor(private map: WorldMap, private L: Layers, private atlas: SignAtlas) {
     for (const p of [...map.pickups, ...map.drops]) { const dx = Math.sign(p.doorX - p.x), dz = Math.sign(p.doorZ - p.z); if (!(dx && dz)) this.plates.push({ x: p.x + dx * 8.9, z: p.z + dz * 6 + (dz < 0 ? -0.35 : 1.4 * dz) }); }
+    this.plates.push({ x: 103, z: 69 }); // the station board
     for (const lot of this.lots()) this.build(lot);
     this.station(); this.store(); for (const s of [...map.pickups, ...map.drops]) this.doorstep(s);
   }
