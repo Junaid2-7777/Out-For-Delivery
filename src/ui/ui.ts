@@ -29,8 +29,8 @@ import { proof } from './proof';
 import type { Ledger } from '../ai/ledger';
 import { Progress } from '../play/progress-run';
 import { paintPlayer } from '../render/models';
-import { firstRide, pauseScreen, settingsForm } from './screens';
-import { LEAVE, PULL, Press, type Tab } from './press';
+import { pauseScreen, settingsForm } from './screens';
+import { LEAVE, Menu, PULL, type Tab } from './press';
 import { RunShow, pickerScreen, watchRuns } from './summary';
 import { touchControls, type TouchPad } from './touch';
 
@@ -43,6 +43,10 @@ export interface UiActions {
   settings(s: Settings): void;
   /** knocks the ink plates out of register when a panel lands */
   jolt(mis: number): void;
+  /** the truck at the red light answers a horn */
+  honk(): void;
+  /** the guided tour takes the camera from the red light */
+  tour(): void;
 }
 
 type Screen = 'loading' | 'title' | 'hud' | 'picker' | 'pause' | 'summary';
@@ -50,18 +54,16 @@ type Screen = 'loading' | 'title' | 'hud' | 'picker' | 'pause' | 'summary';
 /** Every DOM screen: title, HUD, upgrade picker, pause, summary. Reads ctx, listens to the bus, calls actions. */
 export class UI {
   private base: HTMLElement; private layer: HTMLElement; private wash: HTMLCanvasElement; private wash2: HTMLCanvasElement; private washJob = 0;
-  private hud: Hud; private nav: Nav; private press: Press; private booting = true; private asking: HTMLElement | null = null; private hush = 0; private touch: TouchPad | null = null;
+  private hud: Hud; private nav: Nav; private menu: Menu; private booting = true; private asking = false; private horn = false; private touch: TouchPad | null = null;
   private screen: Screen = 'loading'; private under: Screen = 'title';
   private form: ReturnType<typeof settingsForm> | null = null; private formHost: { rows: HTMLElement[][]; r: number; c: number } | null = null;
   readonly atlas = new Atlas();
   private route: FlowField | null = null;
-  /** draws the rider for the poster; set once by main */
-  portrait: ((size: number) => HTMLCanvasElement) | null = null;
-  /** the introduction and the tall title move the camera; set once by main */
+  /** the introduction moves the camera; set once by main */
   rig: ChaseCamera | null = null;
   readonly intro: Intro; private lesson: Lesson; private sheet: HTMLElement | null = null; private early = false;
   private garage = false; private progress: Progress;
-  private openAt = 0; private show: RunShow | null = null; private picked = false; private washKind = ''; private booted = false; private fresh = false;
+  private openAt = 0; private show: RunShow | null = null; private picked = false; private washKind = ''; private booted = false;
 
   constructor(private root: HTMLElement, private ctx: GameCtx, private input: Input, private store: Store, private actions: UiActions) {
     this.base = el(`<div class="ofd"><svg class="defs" aria-hidden="true"><filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".3" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -10 6.9"/><feComposite in="d" in2="" operator="in"/></filter></svg><canvas class="wash"></canvas><canvas class="wash"></canvas><div class="layer"></div></div>`);
@@ -87,12 +89,9 @@ export class UI {
     const buzz = (ms: number | number[]) => { if (this.touch && !isCalm() && this.screen === 'hud') navigator.vibrate?.(ms); };
     ctx.bus.on('impact', (e) => { if (e.strength > 5) buzz(Math.min(45, 10 + e.strength * 2)); });
     ctx.bus.on('playerHurt', () => buzz([50, 30, 70])); ctx.bus.on('bite', () => buzz(25));
-    this.press = new Press(store, {
-      choose: (m) => this.begin(m), open: (t) => this.openTab(t), blip: (kind) => ctx.bus.emit('uiBlip', { kind }), jolt: (n) => { if (n && !isCalm()) actions.jolt(n); if (n) ctx.bus.emit('uiBlip', { kind: 'ok' }); },
-      hero: (size) => this.portrait?.(size) ?? null,
-    });
-    this.press.root.addEventListener('pointerdown', () => { if (this.booting) this.queue(); });
-    this.base.insertBefore(this.press.root, this.layer); this.press.root.hidden = false; this.press.layout(innerWidth, innerHeight); this.press.pick(0, true);
+    this.menu = new Menu(store, { choose: (m) => this.begin(m), open: (t) => this.openTab(t), blip: (kind) => ctx.bus.emit('uiBlip', { kind }), honk: () => actions.honk() });
+    this.menu.root.addEventListener('pointerdown', () => { if (this.booting) this.queue(); });
+    this.base.insertBefore(this.menu.root, this.layer); this.menu.layout(innerWidth, innerHeight);
     this.base.append(this.atlas.root, this.intro.root);
     this.atlas.warm(ctx.map);
     this.nav = new Nav((kind) => ctx.bus.emit('uiBlip', { kind }));
@@ -104,12 +103,12 @@ export class UI {
   }
 
   /** Marks, strips and the title notice read how each AI line was made from here. Call once, before the title. */
-  attachProof(l: Ledger): void { proof.attach(this.base, l); }
+  attachProof(l: Ledger): void { proof.attach(this.base, l); this.menu.notice(proof.notice()); }
 
   /** Enter or a tap while the city is still loading is a promise: it starts the shift the moment it can. */
   private queue(): void {
     if (this.early || !this.booting) return;
-    this.early = true; this.press.hurry('Got it. Starting your shift');
+    this.early = true; this.menu.hurry('Got it. Starting your shift');
   }
 
   /** The last key belonged to a sheet lying over the menu, so it must not also steer the run. */
@@ -126,7 +125,7 @@ export class UI {
     const rem = Math.max(16, Math.min(28, h * 0.0174, w * (h > w && w > 700 ? 0.0225 : 0.0116)));
     document.documentElement.style.fontSize = `${rem}px`;
     this.base.style.setProperty('--fit', String(Math.max(1, Math.min(1.6, h / rem / 45, w / rem / 79))));
-    this.press.layout(w, h); this.hud.resize(w, h, rem);
+    this.menu.layout(w, h); this.hud.resize(w, h, rem);
     this.printWashes(w, h);
     this.atlas.resize();
   }
@@ -157,7 +156,7 @@ export class UI {
 
   private open(screen: Screen, node: HTMLElement | null, wash: string): void {
     proof.close();
-    this.screen = screen; this.sheet = null; if (this.rig) this.rig.lift = screen === 'title' && innerWidth > innerHeight ? 0.28 : 0; this.form = null; this.formHost = null; this.garage = false; this.openAt = performance.now();
+    this.screen = screen; this.sheet = null; this.form = null; this.formHost = null; this.garage = false; this.openAt = performance.now();
     this.layer.replaceChildren(...(node ? [node] : []));
     this.base.dataset.screen = screen;
     this.setWash(wash); this.nav.set([]);
@@ -166,57 +165,45 @@ export class UI {
 
   loading(progress: number): void {
     if (progress >= 0.85) this.repaint(); // the models are in by now
-    this.press.load(progress);
+    this.menu.load(progress);
     if (progress < 1 || this.booted) return;
-    this.booted = true; this.press.ink(true);
+    this.booted = true;
     setTimeout(() => {
       this.booting = false; this.openAt = performance.now();
-      if (this.screen !== 'title') { this.press.loading = false; return; }
-      const first = !opened(); this.press.enter(first ? 'first' : 'short'); this.fresh = first;
-      if (this.early) { this.press.finish(); this.begin('shift'); }
-    }, this.early ? 60 : 340);
+      if (this.screen !== 'title') { this.menu.loading = false; return; }
+      this.menu.enter(); if (this.early) this.begin('shift');
+    }, 60);
   }
 
   showTitle(): void {
     this.hud.hide(); this.layer.classList.remove('formed');
-    const n = el('<div class="ps-news screen"></div>'), away = this.press.root.hidden;
-    this.open('title', n, ''); n.append(proof.notice());
-    this.press.show(); if (away) this.press.enter('back');
+    this.open('title', null, ''); this.menu.show();
   }
   private openTab(t: Tab): void { if (t === 'settings') this.openSettings(); else if (t === 'garage') this.openGarage(); else if (t === 'howto') this.openHowto(); else this.openMap(); }
 
-  /** The sheet is printed away into the ride. The very first ride asks one question before it. */
+  /** The light turns green and the ride begins. The very first ride asks one question before it, painted on the same panels. */
   private begin(mode: ModeId): void {
-    if (this.intro.isOpen || this.press.busy || this.asking) return;
-    const d = this.store.data, go = () => this.press.leave(() => this.actions.start(mode));
+    if (this.intro.isOpen || this.menu.busy || this.asking) return;
+    const d = this.store.data, go = () => this.menu.leave(() => this.actions.start(mode));
     if (introSeen() || d.runs > 0 || d.seenIntro || !this.rig) { go(); return; }
-    const n = (this.asking = firstRide()), k = refs(n); this.press.under = true; this.openAt = performance.now();
-    this.base.insertBefore(n, this.atlas.root);
-    const wide = innerWidth > innerHeight, side = (m: number) => (wide ? `translateX(${m * 62}%)` : `translateY(${m * 62}%)`);
-    play(k.learn, [{ transform: side(-1) }, { transform: 'none' }], 260, PULL); play(k.ride, [{ transform: side(1) }, { transform: 'none' }], 260, PULL, 50);
-    play(n.querySelector('h2')!, [{ transform: 'rotate(-14deg) scale(1.8)', opacity: 0 }, { transform: 'rotate(-5deg)', opacity: 1 }], 200, SPRING, 240);
-    this.nav.set(wide ? [[k.learn, k.ride]] : [[k.learn], [k.ride]]);
-    const split = (then: () => void) => {
-      if (!this.asking) return;
-      markSeen(); this.asking = null; this.nav.set([]); n.style.pointerEvents = 'none'; n.querySelector('h2')!.remove(); then();
-      const o = { duration: isCalm() ? 1 : 260, delay: isCalm() ? 0 : 60, easing: LEAVE, fill: 'forwards' as const };
-      k.learn.animate([{ transform: 'none' }, { transform: side(-1) }], o); k.ride.animate([{ transform: 'none' }, { transform: side(1) }], o).onfinish = () => n.remove();
-    };
-    k.learn.onclick = () => split(() => this.press.leave(() => this.playIntro(() => this.actions.start(mode))));
-    k.ride.onclick = () => split(() => { this.lesson.none(); go(); });
+    const [learn, ride] = this.menu.ask(); this.asking = true; this.openAt = performance.now();
+    this.nav.set([[learn], [ride]]);
+    const answer = (then: () => void) => () => { if (!this.asking || performance.now() - this.openAt < 220) return; markSeen(); this.asking = false; this.nav.set([]); then(); };
+    learn.onclick = answer(() => this.menu.leave(() => this.playIntro(() => this.actions.start(mode))));
+    ride.onclick = answer(() => { this.lesson.none(); go(); });
   }
-  private unask(): void { const n = this.asking; if (!n) return; this.asking = null; this.press.under = false; this.nav.set([]); this.ctx.bus.emit('uiBlip', { kind: 'back' }); play(n, [{ opacity: 1 }, { opacity: 0 }], 120, 'linear').onfinish = () => n.remove(); }
-  private playIntro(done: () => void): void { this.layer.replaceChildren(); this.setWash(''); this.nav.set([]); this.intro.open(this.rig!, done); }
+  private unask(): void { if (!this.asking) return; this.asking = false; this.menu.unask(); this.nav.set([]); this.ctx.bus.emit('uiBlip', { kind: 'back' }); }
+  private playIntro(done: () => void): void { this.layer.replaceChildren(); this.setWash(''); this.nav.set([]); this.actions.tour(); this.intro.open(this.rig!, done); }
 
   private slide(root: HTMLElement): void {
-    this.press.under = true; this.layer.classList.add('formed'); this.layer.append(root);
+    this.menu.under = true; this.layer.classList.add('formed'); this.layer.append(root);
     const from = innerWidth > innerHeight ? 'translateX(100%)' : 'translateY(100%)';
     play(root.querySelector('.pr-k')!, [{ transform: from }, { transform: 'none' }], 240, PULL); play(root.querySelector('.pr-p')!, [{ transform: from }, { transform: 'none' }], 290, PULL, 50);
   }
   /** The sheet goes back the way it came; what was under it has the keys again at once. */
   private unslide(root: HTMLElement): void {
     const to = innerWidth > innerHeight ? 'translateX(100%)' : 'translateY(100%)', calm = isCalm(), o = { duration: calm ? 100 : 180, easing: LEAVE, fill: 'forwards' as const };
-    root.style.pointerEvents = 'none'; this.press.under = false; this.layer.classList.remove('formed'); const h = this.formHost; this.formHost = null; if (h) this.nav.set(h.rows, h.r, h.c);
+    root.style.pointerEvents = 'none'; this.menu.under = false; this.layer.classList.remove('formed'); const h = this.formHost; this.formHost = null; if (h) this.nav.set(h.rows, h.r, h.c);
     this.ctx.bus.emit('uiBlip', { kind: 'back' });
     if (calm) { root.animate([{ opacity: 1 }, { opacity: 0 }], o).onfinish = () => root.remove(); return; }
     root.querySelector('.pr-p')!.animate([{ transform: 'none' }, { transform: to }], o); root.querySelector('.pr-k')!.animate([{ transform: 'none' }, { transform: to }], { ...o, delay: 40 }).onfinish = () => root.remove();
@@ -226,7 +213,7 @@ export class UI {
     this.formHost = { rows: this.nav.rows, r: this.nav.r, c: this.nav.c }; this.sheet = f.root; this.slide(f.root); this.nav.set(f.rows);
   }
   /** The tour and every hint, as on the first day. */
-  private replay(): void { const n = this.sheet; this.sheet = null; if (n) this.unslide(n); this.lesson.again(); this.press.leave(() => this.playIntro(() => this.actions.title())); }
+  private replay(): void { const n = this.sheet; this.sheet = null; if (n) this.unslide(n); this.lesson.again(); this.menu.leave(() => this.playIntro(() => this.actions.title())); }
 
   private openSettings(): void {
     const f = settingsForm({ ...this.ctx.settings }, (s) => this.actions.settings(s), () => this.closeSettings());
@@ -235,12 +222,12 @@ export class UI {
   private openGarage(): void {
     const f = garagePanel(this.store, () => this.repaint(), () => this.showTitle());
     this.formHost = { rows: this.nav.rows, r: this.nav.r, c: this.nav.c };
-    this.garage = true; this.press.under = true; this.layer.classList.add('formed'); this.layer.append(f.root); this.nav.set(f.rows);
+    this.garage = true; this.menu.under = true; this.layer.classList.add('formed'); this.layer.append(f.root); this.nav.set(f.rows);
     play(f.root, [{ transform: 'translateY(3rem) rotate(-2deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 300);
   }
   private closeSettings(): void { const f = this.form; if (!f) return; this.form = null; this.unslide(f.root); }
 
-  showHud(): void { if (!this.press.busy) this.press.hide(); this.layer.classList.remove('formed'); this.open('hud', null, ''); this.hud.show(); this.lesson.start(this.ctx); }
+  showHud(): void { if (!this.menu.busy) this.menu.hide(); this.layer.classList.remove('formed'); this.open('hud', null, ''); this.hud.show(); this.lesson.start(this.ctx); }
 
   showPicker(choices: UpgradeId[]): void {
     const n = pickerScreen(choices), cards = [...n.querySelectorAll<HTMLElement>('.card')];
@@ -309,12 +296,10 @@ export class UI {
     if (this.intro.isOpen) { if (a === 'any') this.intro.press(); else if (a === 'pause') this.intro.skip(); return; }
     if (this.booting && a === 'confirm') this.queue();
     if (a === 'skip') { if (this.screen === 'hud') this.lesson.dismiss(); return; }
-    // The first long pull: any key finishes it and does nothing else. Later ones never stand in the way.
-    if (a === 'any') { if (this.press.finish() && this.fresh) this.hush = performance.now(); return; }
-    if (performance.now() - this.hush < 40) return;
+    if (a === 'any') return;
     if (this.asking) {
-      if (a === 'back' || a === 'pause') this.unask(); else if (a === 'confirm') { if (performance.now() - this.openAt > 220) this.nav.confirm(); }
-      else if (a === 'left' || a === 'up' || a === 'right' || a === 'down') { const d = a === 'left' || a === 'up' ? -1 : 1; if (this.nav.rows.length > 1) this.nav.move(0, d); else this.nav.move(d, 0); }
+      if (a === 'back' || a === 'pause') this.unask(); else if (a === 'confirm') this.nav.confirm();
+      else if (a === 'left' || a === 'up' || a === 'right' || a === 'down') { this.nav.move(0, a === 'left' || a === 'up' ? -1 : 1); }
       return;
     }
     if (!this.menuOpen || (this.screen === 'summary' && this.show?.key(a))) return;
@@ -335,7 +320,7 @@ export class UI {
       else if (a === 'back' || a === 'pause') this.closeSettings();
       return;
     }
-    if (this.screen === 'title' && !this.garage) { if (a === 'map') this.openMap(); else if (a !== 'confirm' || held > 150) this.press.action(a); return; }
+    if (this.screen === 'title' && !this.garage) { if (a === 'map') this.openMap(); else if (a !== 'confirm' || held > 150) this.menu.action(a); return; }
     if (a === 'up' || a === 'down') { this.nav.move(0, a === 'up' ? -1 : 1); return; }
     if (this.garage && (a === 'pause' || a === 'back')) { this.showTitle(); this.ctx.bus.emit('uiBlip', { kind: 'back' }); return; }
     if (a === 'back' && this.screen === 'pause') { this.actions.pause(false); return; }
@@ -354,16 +339,13 @@ export class UI {
 
   /** Once per rendered frame. */
   update(ctx: GameCtx, camera: THREE.PerspectiveCamera, route: FlowField, dt: number): void {
+    const horn = this.input.controls.horn; if (horn && !this.horn && this.screen === 'title') this.menu.honk(); this.horn = horn;
     this.intro.update(dt, this.input.held); this.progress.step(dt); this.touch?.update(this.ctx);
     this.route = route;
     if (this.hud.root.hidden) return;
     this.hud.update(camera, route, dt); this.atlas.update(ctx, route, dt); this.lesson.update(ctx, route, dt);
   }
 }
-
-const OPENED = 'out-for-delivery-opened';
-/** Has this browser seen the long opening? Asking marks it seen. */
-const opened = (): boolean => { try { const was = localStorage.getItem(OPENED) !== null; localStorage.setItem(OPENED, '1'); return was; } catch { return false; } };
 
 /** A hand-torn lower edge, as a clip polygon. */
 function torn(n: number, amp: number, seed: number): string {

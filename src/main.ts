@@ -10,13 +10,13 @@ import { Night } from './render/night';
 import { Toys } from './render/toys';
 import { toyFor } from './play/progress';
 import { District } from './render/district';
+import { RedLight } from './render/redlight';
 import { Markers } from './render/markers';
 import { loadModels } from './render/models';
 import { hasWebGL2, showNotice } from './render/notice';
 import { SPECS } from './world/traffic';
 import { GameAudio } from './audio/audio';
 import { UI } from './ui/ui';
-import { heroPlate } from './ui/hero';
 import { COLOURS } from './game/config';
 import type { Debrief, ModeId } from './types';
 import { clamp, damp } from './game/math';
@@ -26,23 +26,27 @@ async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
   const params = new URLSearchParams(location.search);
   const game = new Game(), { ctx } = game, input = new Input(), rig = new ChaseCamera();
-  const stage = new Stage(canvas, rig.cam), district = new District(), calm = () => ctx.settings.reducedMotion;
+  const stage = new Stage(canvas, rig.cam), district = new District(), red = new RedLight(ctx.map.spawn, rig.cam), calm = () => ctx.settings.reducedMotion;
   const audio = new GameAudio(ctx);
-  const start = (mode: ModeId) => { audio.unlock(); game.start(mode); fx.reset(); markers.reset(); rig.snap(ctx); district.reset(); stage.setHeat(Math.floor(ctx.run.heat)); ui.showHud(); stage.wipe(ctx.settings.reducedMotion); };
-  const title = () => { game.attract(); fx.reset(); markers.reset(); rig.snap(ctx); stage.setHeat(1); ui.showTitle(); stage.wipe(ctx.settings.reducedMotion); };
+  let started = 0;
+  const start = (mode: ModeId) => { audio.unlock(); game.start(mode); fx.reset(); markers.reset(); rig.snap(ctx); district.reset(); stage.setHeat(Math.floor(ctx.run.heat)); ui.showHud(); if (red.active) audio.signalGo(); if (red.active && !calm() && !game.autopilot) red.leave(started++ > 0); else { red.cut(rig.cam); stage.wipe(calm()); } };
+  const title = () => { game.attract(); fx.reset(); markers.reset(); rig.snap(ctx); stage.setHeat(1); ui.showTitle(); stage.wipe(ctx.settings.reducedMotion); wait(); };
+  // The menu waits at a red light on the starting line: the rider stands still, and the only traffic is the queue in the shot.
+  const wait = () => { const s = ctx.map.spawn; game.autopilot = false; ctx.chasers.length = ctx.vehicles.length = 0; ctx.player.place(s.x, s.z, s.h, 0); rig.snap(ctx); red.enter(); audio.menuIdle(true); };
   const pause = (on: boolean) => { game.pause(on); ui.showPause(ctx.run.phase === 'paused'); };
   const ui = new UI(document.querySelector<HTMLElement>('#ui')!, ctx, input, game.store, {
     start, restart: () => start(ctx.run.mode), pick: (id) => game.pick(id), pause, title, settings: (s) => game.setSettings(s),
     jolt: (n) => { stage.mis = Math.max(stage.mis, n); rig.addTrauma(n / 40); },
+    honk: () => { audio.unlock(); audio.menuHonk(); }, tour: () => { audio.menuIdle(false); red.cut(rig.cam); },
   });
-  ui.rig = rig; ui.portrait = (size) => heroPlate(stage.renderer, size); ui.attachProof(game.writer.ledger);
+  ui.rig = rig; ui.attachProof(game.writer.ledger);
 
   ui.loading(0.1);
   await loadModels();
   ui.loading(0.6);
   const night = new Night(ctx.map), city = await City.build(ctx.map, (k) => ui.loading(0.6 + 0.25 * k)), views = new ActorViews(), fx = new Fx(ctx), markers = new Markers(ctx), toys = new Toys();
   game.street.build(ctx);
-  stage.scene.add(city.group, views.group, fx.group, markers.group, toys.group, game.street.group);
+  stage.scene.add(city.group, views.group, fx.group, markers.group, toys.group, game.street.group, red.group);
   ui.loading(0.85);
 
   game.onOffer = (c) => (game.autopilot ? game.pick(c[0]) : ui.showPicker(c));
@@ -88,7 +92,7 @@ async function boot(): Promise<void> {
   bus.on('orderDone', (e) => { if (e.result.outcome === 'perfect' && !calm()) stage.punch(ctx.player.x, ctx.player.z, COLOURS.pink); });
   bus.on('chaserWreck', (e) => { if (e.chaser.kind !== 'dogs' && !calm()) stage.punch(e.x, e.z, COLOURS.marigold); });
 
-  title(); city.settle(rig.focus, rig.cam);
+  title(); city.settle(red.focus, rig.cam);
   const ppos = new THREE.Vector3();
   // Compile for the target the city is really drawn to, or every program is built twice.
   stage.renderer.setRenderTarget(stage.composer.inputBuffer);
@@ -104,21 +108,24 @@ async function boot(): Promise<void> {
   const q = ctx.settings.quality; if (q !== 'auto') stage.setTier(q);
   bus.on('settings', (s) => { if (s.quality !== 'auto') stage.setTier(s.quality); });
 
+  const STILL = { ...input.poll(), steer: 0, brake: true, drift: false, use: false, horn: false };
+  for (const k of ['keydown', 'pointerdown'] as const) window.addEventListener(k, (e) => { if (!(e as KeyboardEvent).repeat) red.hurry(); }, true);
   let last = performance.now(), clock = 0;
   const tick = (now: number) => {
     requestAnimationFrame(tick);
     const real = Math.min(0.25, Math.max(0, (now - last) / 1000)); last = now; clock += real;
-    const dt = game.frame(real, input.poll());
+    const c = input.poll(), dt = game.frame(real, red.active && !red.leaving ? STILL : c);
     const p = ctx.player, a = game.alpha;
     const vis = ctx.run.phase === 'paused' ? 0 : dt;
     views.update(ctx, a, vis);
     ppos.copy(views.player.root.position);
     rig.zoom += ((ctx.run.phase === 'summary' ? -14 : ctx.run.phase === 'ending' ? -20 : ctx.run.phase === 'title' ? 6 : 0) - rig.zoom) * damp(2.5, real);
     game.parade.back = window.innerWidth > window.innerHeight ? 20 : 11;
-    const from = ctx.run.phase === 'title' && !rig.shot ? game.parade.middle : ppos; // the title frames the whole procession, not just its cause
+    const from = ctx.run.phase === 'title' && !rig.shot && !red.active ? game.parade.middle : ppos; // the title frames the whole procession, not just its cause
     rig.update(ctx, from.x, from.z, ctx.run.phase === 'paused' ? 0 : real);
-    rig.shift(ctx.run.phase === 'title' && window.innerWidth > window.innerHeight ? 0.24 : 0, real);
-    city.stream(rig.focus, rig.cam, p.vx, p.vz);
+    rig.plain = red.active; rig.shift(ctx.run.phase === 'title' && window.innerWidth > window.innerHeight ? 0.24 : 0, real);
+    red.update(ctx, rig.cam, real);
+    city.stream(red.active ? red.focus : rig.focus, rig.cam, p.vx, p.vz);
     fx.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, vis);
     markers.update(ctx, game.route, ppos.x, ppos.z, vis);
     toys.toy = toyFor(game.store.data.pocket, game.store.data.lifetime); toys.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, vis);
@@ -134,7 +141,7 @@ async function boot(): Promise<void> {
     stage.render(rig.focus, ppos, real, clock);
   };
   requestAnimationFrame(tick);
-  if (import.meta.env.DEV) Object.assign(window, { __game: game, __stage: stage, __cam: rig, __input: input, __city: city, THREE });
+  if (import.meta.env.DEV) Object.assign(window, { __game: game, __stage: stage, __cam: rig, __input: input, __city: city, __red: red, __start: start, THREE });
 }
 
 boot().catch((e) => { console.error(e); showNotice('The press jammed', 'Something went wrong while setting up the city. A reload usually sorts it out.', 'Reload'); });
