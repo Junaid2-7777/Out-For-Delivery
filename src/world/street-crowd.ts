@@ -15,6 +15,8 @@ export interface Walker {
   look: number; // which of the three sculpted people
   tint: THREE.Color;
   shown: boolean;
+  /** well out of shot when last drawn: keeps walking, but nobody needs to swing its arms */
+  off?: boolean;
 }
 
 const LOOKS: KitKey[] = ['pedestrian', 'pedestrian2', 'pedestrian3'];
@@ -69,6 +71,9 @@ function sculpt(key: KitKey): THREE.BufferGeometry {
   return g;
 }
 
+/** Marks only the first n instances for upload; the rest of the buffer is stale and never drawn. */
+export function sendFirst(a: THREE.InstancedBufferAttribute, n: number): void { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
+
 export class Crowd {
   readonly group = new THREE.Group();
   private meshes: { mesh: THREE.InstancedMesh; anim: THREE.InstancedBufferAttribute; ink: THREE.InstancedBufferAttribute }[] = [];
@@ -96,6 +101,7 @@ export class Crowd {
     for (const k of this.meshes) k.mesh.count = 0;
     const tall = fit(window.innerWidth / window.innerHeight); // an upright phone sees twice as far up the street
     for (const w of list) {
+      w.off = Math.abs(w.x - cx) > 70 || w.z - cz > 34 * tall + 8 || w.z - cz < -48 * tall - 8;
       if (!w.shown || Math.abs(w.x - cx) > 62 || w.z - cz > 34 * tall || w.z - cz < -48 * tall) continue;
       const k = this.meshes[w.look], i = k.mesh.count++;
       this.e.set(w.tilt, w.h, w.roll); this.q.setFromEuler(this.e);
@@ -107,6 +113,6 @@ export class Crowd {
       k.anim.setXYZW(i, w.legs, w.armL, w.armR, w.headYaw);
       k.ink.setXYZ(i, w.tint.r, w.tint.g, w.tint.b);
     }
-    for (const k of this.meshes) { k.mesh.visible = k.mesh.count > 0; k.mesh.instanceMatrix.needsUpdate = k.anim.needsUpdate = k.ink.needsUpdate = true; }
+    for (const k of this.meshes) { const n = k.mesh.count; k.mesh.visible = n > 0; if (n) { sendFirst(k.mesh.instanceMatrix, n); sendFirst(k.anim, n); sendFirst(k.ink, n); } }
   }
 }

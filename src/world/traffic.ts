@@ -121,12 +121,13 @@ export class Traffic implements System {
 
   /** Finds a clear stretch of lane near the player but out of shot, and parks the vehicle's rail position there. */
   private settle(ctx: GameCtx, v: RailVehicle, first: boolean): boolean {
-    const g = this.graph!, p = ctx.player, rng = this.rng, sp = hyp(p.vx, p.vz) || 1;
+    const g = this.graph!, lanes = g.lanes.length, p = ctx.player, rng = this.rng, sp = hyp(p.vx, p.vz) || 1;
     let bestE: Edge | null = null, bestS = 0, best = -1e9;
     // The city is bigger than the part worth filling: roll again for free when a lane is nowhere near.
     for (let i = 0, n = 0; i < 160 && n < 48; i++) {
-      const e = g.lanes[Math.floor(rng.next() * g.lanes.length)], reach = e.len / 2 + 95;
-      if (Math.abs((e.xs[0] + e.xs[1]) / 2 - p.x) > reach || Math.abs((e.zs[0] + e.zs[1]) / 2 - p.z) > reach) continue;
+      const at = Math.floor(rng.next() * lanes), reach = g.reach[at];
+      if (Math.abs(g.mx[at] - p.x) > reach || Math.abs(g.mz[at] - p.z) > reach) continue;
+      const e = g.lanes[at];
       n++;
       if (v.kind === 'bus' && !e.main) continue;
       const lead = v.halfLen + v.r + 1;
@@ -138,7 +139,10 @@ export class Traffic implements System {
       const along = (dx * p.vx + dz * p.vz) / sp, side = Math.abs(dx * p.vz - dz * p.vx) / sp;
       if (d < 31 && along > 0 && side < 7) continue;
       let clear = true;
-      for (const w of ctx.vehicles as RailVehicle[]) if (w !== v && hyp(w.x - x, w.z - z) < 6 + w.halfLen + v.halfLen) { clear = false; break; }
+      for (const w of ctx.vehicles as RailVehicle[]) {
+        const wide = 6 + w.halfLen + v.halfLen, ex = w.x - x;
+        if (ex < wide && ex > -wide && w !== v && hyp(ex, w.z - z) < wide) { clear = false; break; }
+      }
       if (!clear) continue;
       for (const k of HAZARDS) if (hyp(k.x - x, k.z - z) < 9) { clear = false; break; }
       if (!clear) continue;
@@ -236,7 +240,6 @@ export class Traffic implements System {
 
     const fx = Math.sin(v.h), fz = Math.cos(v.h), lane = v.edge.turn === 'lane';
     let cap = v.cruise, red = false, byPlayer = false, blocked = false, queued = false;
-    const stopIn = (gap: number, moving: number) => { const m = Math.max(0, moving); return Math.sqrt(m * m + 2 * BRAKE * 0.62 * Math.max(0, gap)); };
 
     if (v.quirkT > 0) v.quirkT -= dt; else if (v.quirk !== 'none') { v.quirk = 'none'; v.blink = 0; }
     if (v.quirk === 'stop') cap = 0;
@@ -262,8 +265,10 @@ export class Traffic implements System {
     if (v.ghost > 0) v.ghost -= dt;
     else for (const w of list) {
       if (w === v) continue;
-      const dx = w.x - v.x, dz = w.z - v.z, along = dx * fx + dz * fz;
-      if (along > 26 || along < -1 || dx * dx + dz * dz > 700) continue;
+      const dx = w.x - v.x, dz = w.z - v.z;
+      if (dx * dx + dz * dz > 700) continue;
+      const along = dx * fx + dz * fz;
+      if (along > 26 || along < -1) continue;
       const wx = Math.sin(w.h), wz = Math.cos(w.h), dot = fx * wx + fz * wz;
       let gap = 99, lead = 0;
       const sameLane = w.edge === v.edge && !w.loose;
@@ -524,7 +529,8 @@ export class Traffic implements System {
 
   private redLight(ctx: GameCtx): void {
     if (ctx.run.phase !== 'playing') return;
-    const p = ctx.player, s = ctx.map.signals.find((k) => Math.abs(p.x - k.x) < k.half && Math.abs(p.z - k.z) < k.half);
+    const p = ctx.player, { signals } = ctx.map; let s: (typeof signals)[number] | null = null;
+    for (const k of signals) if (Math.abs(p.x - k.x) < k.half && Math.abs(p.z - k.z) < k.half) { s = k; break; }
     if (!s) return;
     const wasX = Math.abs(p.px - s.x) >= s.half, wasZ = Math.abs(p.pz - s.z) >= s.half;
     if (!wasX && !wasZ) return;
@@ -568,4 +574,6 @@ export class Traffic implements System {
   }
 }
 
+/** The speed from which it can still stop behind something `gap` ahead that is itself moving. */
+function stopIn(gap: number, moving: number): number { const m = Math.max(0, moving); return Math.sqrt(m * m + 2 * BRAKE * 0.62 * Math.max(0, gap)); }
 const left = (v: RailVehicle) => v.edge.len - v.s;

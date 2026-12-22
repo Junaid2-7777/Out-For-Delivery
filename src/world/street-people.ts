@@ -177,26 +177,39 @@ export class People {
     this.tick++; this.customer(ctx);
     if (this.wedding) this.march += dt;
     if (this.match) this.cricket(ctx, dt);
+    if (dt !== this.dt) { this.dt = dt; this.k7 = damp(7, dt); this.k9 = damp(9, dt); this.k12 = damp(12, dt); this.k14 = damp(14, dt); this.k30 = damp(30, dt); }
+    this.lookout(ctx);
     for (const p of this.list) {
       if (p.role === 'walk' && (this.tick + p.id * 7) % 90 === 0 && (!p.shown || this.spent(ctx, p))) this.stroll(ctx, p, false);
       if (!p.shown) continue;
-      if (p.state !== 'dive' && (this.tick + p.id) % 3 === 0) this.watch(ctx, p);
+      if (p.state !== 'dive' && (this.tick + p.id) % 3 === 0) this.watch(p);
       this.act(ctx, p, dt);
     }
   }
 
-  private watch(ctx: GameCtx, p: Person): void {
-    const pl = ctx.player;
-    if (this.danger(p, pl.x, pl.z, pl.vx, pl.vz, 0.65)) return;
-    for (const c of ctx.chasers) if (!c.dead && this.danger(p, c.x, c.z, c.vx, c.vz, c.r)) return;
-    for (const v of ctx.vehicles) if ((v as RailVehicle).loose && this.danger(p, v.x, v.z, v.vx, v.vz, v.r + v.halfLen * 0.6)) return;
+  private dt = 0; private k7 = 0; private k9 = 0; private k12 = 0; private k14 = 0; private k30 = 0;
+  /** Everything moving fast enough to be worth jumping out of the way of, once per step for the whole crowd. */
+  private foes: { x: number; z: number; vx: number; vz: number; r: number; sp: number }[] = []; private foeN = 0;
+  private lookout(ctx: GameCtx): void {
+    const pl = ctx.player; this.foeN = 0;
+    this.foe(pl.x, pl.z, pl.vx, pl.vz, 0.65);
+    for (const c of ctx.chasers) if (!c.dead) this.foe(c.x, c.z, c.vx, c.vz, c.r);
+    for (const v of ctx.vehicles) if ((v as RailVehicle).loose) this.foe(v.x, v.z, v.vx, v.vz, v.r + v.halfLen * 0.6);
+  }
+  private foe(x: number, z: number, vx: number, vz: number, r: number): void {
+    const sp = hyp(vx, vz); if (sp < 2.2) return;
+    const f = (this.foes[this.foeN++] ??= { x: 0.5, z: 0.5, vx: 0.5, vz: 0.5, r: 0.5, sp: 0.5 });
+    f.x = x; f.z = z; f.vx = vx; f.vz = vz; f.r = r; f.sp = sp;
   }
 
-  private danger(p: Person, x: number, z: number, vx: number, vz: number, r: number): boolean {
-    const dx = p.x - x, dz = p.z - z, d2 = dx * dx + dz * dz;
-    if (d2 > 260) return false;
-    const sp = hyp(vx, vz);
-    if (sp < 2.2) return false;
+  private watch(p: Person): void {
+    for (let i = 0; i < this.foeN; i++) {
+      const f = this.foes[i], dx = p.x - f.x, dz = p.z - f.z;
+      if (dx * dx + dz * dz <= 260 && this.danger(p, dx, dz, f.vx, f.vz, f.r, f.sp)) return;
+    }
+  }
+
+  private danger(p: Person, dx: number, dz: number, vx: number, vz: number, r: number, sp: number): boolean {
     const along = (dx * vx + dz * vz) / sp, side = (dx * vz - dz * vx) / sp, when = along / sp;
     if (when < -0.03 || when > 0.55 || Math.abs(side) > r + 0.75) return false;
     // Away from the line of travel; if a wall is there, across it when there is time, otherwise straight up.
@@ -213,9 +226,8 @@ export class People {
   }
 
   private act(ctx: GameCtx, p: Person, dt: number): void {
-    const pl = ctx.player, k = damp(12, dt), T = ctx.time + p.id * 1.7;
+    const pl = ctx.player, k = this.k12, T = ctx.time + p.id * 1.7;
     let speed = 0, tilt = 0, armL = 0, armR = 0, roll = 0;
-    const face = (x: number, z: number) => { p.aimH = Math.atan2(x - p.x, z - p.z); };
     switch (p.state) {
       case 'dive': {
         p.t += dt; const flat = p.vx !== 0 || p.vz !== 0;
@@ -226,13 +238,13 @@ export class People {
         break;
       }
       case 'down': p.t -= dt; p.vx *= Math.exp(-9 * dt); p.vz *= Math.exp(-9 * dt); this.move(p, p.vx * dt, p.vz * dt); tilt = 1.45; armL = armR = -2.7; if (p.t <= 0) { p.state = 'fist'; p.t = 1.9; } break;
-      case 'fist': p.t -= dt; face(pl.x, pl.z); armR = -2.45 + Math.sin(T * 19) * 0.5; armL = 0.5; tilt = 0.12; roll = Math.sin(T * 9.5) * 0.06; if (p.t <= 0) p.state = p.role === 'walk' ? 'walk' : p.role === 'customer' ? 'wave' : 'field'; break;
+      case 'fist': p.t -= dt; p.aimH = Math.atan2(pl.x - p.x, pl.z - p.z); armR = -2.45 + Math.sin(T * 19) * 0.5; armL = 0.5; tilt = 0.12; roll = Math.sin(T * 9.5) * 0.06; if (p.t <= 0) p.state = p.role === 'walk' ? 'walk' : p.role === 'customer' ? 'wave' : 'field'; break;
       case 'flee': {
         p.t -= dt; this.move(p, p.vx * dt, p.vz * dt); p.aimH = Math.atan2(p.vx, p.vz); speed = 5; tilt = 0.2; armL = -2.7 + Math.sin(T * 24) * 0.3; armR = -2.7 - Math.sin(T * 24) * 0.3;
         if (p.t <= 0) p.state = p.role === 'walk' ? 'walk' : 'field';
         break;
       }
-      case 'wave': { face(pl.x, pl.z); const near = hyp(pl.x - p.x, pl.z - p.z) < 32; armR = -2.75 + Math.sin(T * 9) * 0.35; armL = near ? -2.75 - Math.sin(T * 9) * 0.35 : 0.05; roll = Math.sin(T * 9) * 0.07; if (near && p.y <= 0 && Math.sin(T * 3) > 0.9) p.vy = 2.6; break; }
+      case 'wave': { p.aimH = Math.atan2(pl.x - p.x, pl.z - p.z); const near = hyp(pl.x - p.x, pl.z - p.z) < 32; armR = -2.75 + Math.sin(T * 9) * 0.35; armL = near ? -2.75 - Math.sin(T * 9) * 0.35 : 0.05; roll = Math.sin(T * 9) * 0.07; if (near && p.y <= 0 && Math.sin(T * 3) > 0.9) p.vy = 2.6; break; }
       case 'cheer': p.t -= dt; armL = -2.8 + Math.sin(T * 16) * 0.25; armR = -2.8 - Math.sin(T * 16) * 0.25; if (p.y <= 0) p.vy = 4.4; if (p.role === 'customer') p.aimH += dt * 7; if (p.t <= 0) p.state = p.role === 'customer' ? 'idle' : 'field'; break;
       case 'idle': armR = Math.sin(T) * 0.06; break;
       case 'field': speed = this.stand(p, dt, pl.x, pl.z); if (p.role === 'guest') { const beat = Math.sin(ctx.time * 7 + p.job); roll = beat * 0.12; armL = p.job % 3 === 1 ? -2.6 + beat * 0.4 : -0.3; armR = p.job % 4 === 0 ? -1.5 : beat * 0.5 - 1.2; p.y = Math.max(p.y, Math.abs(beat) * 0.09); }
@@ -240,12 +252,13 @@ export class People {
       case 'walk': speed = this.saunter(p, dt); break;
     }
     if (p.state !== 'dive' && (p.y > 0 || p.vy > 0)) { p.vy -= GRAVITY * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; } }
-    if (p.state !== 'dive') { const amp = clamp(speed / 1.4, 0, 1) * (speed > 3 ? 0.95 : 0.55); p.phase += speed * (speed > 3 ? 2.6 : 3.5) * dt; const sw = Math.sin(p.phase) * amp; p.legs += (sw - p.legs) * damp(30, dt); if (!armL && !armR) { armL = -sw * 0.9; armR = sw * 0.9; } }
-    p.h += angleDelta(p.h, p.aimH) * (p.state === 'dive' ? 1 - Math.exp(-25 * dt) : damp(9, dt));
-    p.tilt += (tilt - p.tilt) * (p.state === 'dive' ? damp(14, dt) : k); p.roll += (roll - p.roll) * k; p.armL += (armL - p.armL) * k; p.armR += (armR - p.armR) * k;
+    if (p.off) return; // far outside the picture: where they are matters, how they stand does not
+    if (p.state !== 'dive') { const amp = clamp(speed / 1.4, 0, 1) * (speed > 3 ? 0.95 : 0.55); p.phase += speed * (speed > 3 ? 2.6 : 3.5) * dt; const sw = Math.sin(p.phase) * amp; p.legs += (sw - p.legs) * this.k30; if (!armL && !armR) { armL = -sw * 0.9; armR = sw * 0.9; } }
+    p.h += angleDelta(p.h, p.aimH) * (p.state === 'dive' ? 1 - Math.exp(-25 * dt) : this.k9);
+    p.tilt += (tilt - p.tilt) * (p.state === 'dive' ? this.k14 : k); p.roll += (roll - p.roll) * k; p.armL += (armL - p.armL) * k; p.armR += (armR - p.armR) * k;
     // Heads follow the scooter.
     const dx = pl.x - p.x, dz = pl.z - p.z, look = dx * dx + dz * dz < 150 ? clamp(angleDelta(p.h, Math.atan2(dx, dz)), -1.1, 1.1) : Math.sin(T * 0.6) * 0.4;
-    p.headYaw += (look - p.headYaw) * damp(7, dt);
+    p.headYaw += (look - p.headYaw) * this.k7;
     // Last word on never being hit: slip aside at arm's length.
     const d = hyp(dx, dz), min = 1.0;
     if (d < min && p.y < 1.1) { const q = (min - d) / (d || 1); if (!this.move(p, -dx * q, -dz * q)) { p.y = Math.max(p.y, 0.7); if (p.state !== 'dive') { p.state = 'dive'; p.t = 0; p.vx = p.vz = 0; p.vy = 6.5; } } }

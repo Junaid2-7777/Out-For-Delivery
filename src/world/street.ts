@@ -6,7 +6,7 @@ import { makeRig, REST_POSE, type Rig } from '../render/models';
 import { inkMaterial } from '../render/print';
 import { collideBodies } from './collide';
 import { HALF_H, SOUTH, colX, rowZ } from './map';
-import { Crowd } from './street-crowd';
+import { Crowd, sendFirst } from './street-crowd';
 import { AMBIENT, CUSTOMERS, People } from './street-people';
 import { Furniture } from './street-props';
 import { HAZARDS } from './traffic-lanes';
@@ -157,6 +157,6 @@ export class StreetLife implements System {
       if (b.live) n = this.box(n, b, 0, 1, 0, 0, 0.1, 0.24, 0.24, 0.24, ink.ball);
       const bat = this.people!.list[AMBIENT - 1]; if (bat.state === 'field') n = this.box(n, bat, Math.sin(bat.h), Math.cos(bat.h), 0.55, -0.2, 0.75 - bat.armR * 0.12, 0.16, 0.16, 1.0, ink.cream, bat.armR * 0.7);
     }
-    const l = this.lamps!; l.count = n; l.visible = n > 0; l.instanceMatrix.needsUpdate = true; if (l.instanceColor) l.instanceColor.needsUpdate = true;
+    const l = this.lamps!; l.count = n; l.visible = n > 0; if (n) { sendFirst(l.instanceMatrix, n); sendFirst(l.instanceColor!, n); }
   }
 }

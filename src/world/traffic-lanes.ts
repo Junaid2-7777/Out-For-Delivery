@@ -29,6 +29,11 @@ interface Junction { x: number; z: number; hx: number; hz: number; signal: boole
 
 export function railAt(e: Edge, s: number, out: RailPose): RailPose {
   const n = e.at.length;
+  if (n === 2) { // a lane is one straight piece, and nearly every call is about a lane
+    const t = (s - e.at[0]) / Math.max(1e-6, e.at[1] - e.at[0]);
+    out.x = e.xs[0] + (e.xs[1] - e.xs[0]) * t; out.z = e.zs[0] + (e.zs[1] - e.zs[0]) * t; out.h = e.hs[0];
+    return out;
+  }
   let i = 1;
   while (i < n - 1 && e.at[i] < s) i++;
   const t = (s - e.at[i - 1]) / Math.max(1e-6, e.at[i] - e.at[i - 1]);
@@ -69,6 +74,8 @@ export class LaneGraph {
   readonly lanes: Edge[] = [];
   readonly nodes: Junction[] = [];
   private clash: Uint8Array;
+  /** middle of each lane and how near the player must be for it to be worth filling, by index in lanes */
+  readonly mx: Float64Array; readonly mz: Float64Array; readonly reach: Float64Array;
 
   constructor(map: WorldMap) {
     const xr = map.roads.filter((r) => r.axis === 'x'), zr = map.roads.filter((r) => r.axis === 'z');
@@ -121,6 +128,8 @@ export class LaneGraph {
         if (!a.next.length) throw new Error(`lane ${a.id} on ${a.road?.id} leads nowhere`);
       }
     });
+
+    this.mx = Float64Array.from(this.lanes, (e) => (e.xs[0] + e.xs[1]) / 2); this.mz = Float64Array.from(this.lanes, (e) => (e.zs[0] + e.zs[1]) / 2); this.reach = Float64Array.from(this.lanes, (e) => e.len / 2 + 95);
 
     const N = this.edges.length;
     this.clash = new Uint8Array(N * N);

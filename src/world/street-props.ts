@@ -7,6 +7,7 @@ import { printMaterial } from '../render/print';
 import { Rng } from '../game/rng';
 import { clamp, hyp } from '../game/math';
 import { COLS, ROWS, colX, rowZ, type WorldMap } from './map';
+import { sendFirst } from './street-crowd';
 import type { RailVehicle } from './traffic';
 
 const KINDS = ['crate', 'cone', 'chair', 'drum', 'pot', 'barrier', 'fruitcart', 'umbrella', 'bench'] as const;
@@ -25,6 +26,7 @@ const SHAPES: Record<Breakable, Shape> = {
   bench: { r: 0.7, hh: 0.5, hw: 0.38, fly: 0.6, bounce: 0.2 },
 };
 
+const WIDEST = Math.max(...Object.values(SHAPES).map((s) => s.r));
 const REST = 0, FUSE = 1, FLYING = 2, DEBRIS = 3;
 
 interface Prop {
@@ -34,6 +36,8 @@ interface Prop {
   vx: number; vy: number; vz: number; wx: number; wy: number; wz: number;
   state: number; fuse: number; stack: number; on: boolean; roadwork: boolean; age: number;
   m: THREE.Matrix4;
+  /** place in the list, and the tile it is filed under */
+  n: number; cell: number;
 }
 
 const G = 22;
@@ -64,8 +68,17 @@ export class Furniture {
   // ------------------------------------------------------------ placing
 
   private put(kind: Breakable, x: number, z: number, h: number, y = 0, stack = 0, roadwork = false): void {
-    const p: Prop = { kind, shape: SHAPES[kind], x0: x, y0: y, z0: z, h0: h, x, y, z, rx: 0, ry: h, rz: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, state: REST, fuse: 0, stack, on: !roadwork, roadwork, age: 0, m: new THREE.Matrix4() };
-    this.pose(p); this.props.push(p);
+    const p: Prop = { kind, shape: SHAPES[kind], x0: x, y0: y, z0: z, h0: h, x, y, z, rx: 0, ry: h, rz: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, state: REST, fuse: 0, stack, on: !roadwork, roadwork, age: 0, m: new THREE.Matrix4(), n: this.props.length, cell: -1 };
+    this.pose(p); this.props.push(p); this.file(p);
+  }
+
+  /** Standing props by tile, so a chaser only asks about the ones beside it. Things already knocked over keep their old card. */
+  private cells: Prop[][] = Array.from({ length: COLS * ROWS }, () => []);
+  private cellOf(x: number, z: number): number { return clamp(this.map.row(z), 0, ROWS - 1) * COLS + clamp(this.map.col(x), 0, COLS - 1); }
+  private file(p: Prop): void {
+    const c = this.cellOf(p.x, p.z); if (c === p.cell) return;
+    if (p.cell >= 0) { const old = this.cells[p.cell]; old.splice(old.indexOf(p), 1); }
+    p.cell = c; this.cells[c].push(p);
   }
 
   private clear(x: number, z: number, r: number): boolean {
@@ -137,7 +150,7 @@ export class Furniture {
   reset(roadwork = false): void {
     this.live.length = 0; this.look = 0;
     for (const p of this.props) {
-      p.x = p.x0; p.y = p.y0; p.z = p.z0; p.rx = p.rz = 0; p.ry = p.h0; p.vx = p.vy = p.vz = p.wx = p.wy = p.wz = 0; p.state = REST; p.on = !p.roadwork || roadwork; this.pose(p);
+      p.x = p.x0; p.y = p.y0; p.z = p.z0; p.rx = p.rz = 0; p.ry = p.h0; p.vx = p.vy = p.vz = p.wx = p.wy = p.wz = 0; p.state = REST; p.on = !p.roadwork || roadwork; this.pose(p); this.file(p);
     }
   }
   roadwork(on: boolean): void { for (const p of this.props) if (p.roadwork) p.on = on; }
@@ -171,16 +184,22 @@ export class Furniture {
   }
 
   private strike(ctx: GameCtx, x: number, z: number, r: number, vx: number, vz: number): void {
-    for (const p of this.props) {
+    const { struck } = this, far = WIDEST + r + 0.15, a = this.cellOf(x - far, z - far), b = this.cellOf(x + far, z + far), wide = (b % COLS) - (a % COLS);
+    struck.length = 0;
+    for (let row = a; row <= b; row += COLS) for (let c = row; c <= row + wide; c++) for (const p of this.cells[c]) {
       if (p.state !== REST || !p.on || p.y > 1.4) continue;
       const dx = p.x - x, dz = p.z - z, rr = p.shape.r + r + 0.15;
-      if (dx * dx + dz * dz < rr * rr) this.launch(ctx, p, dx, dz, vx, vz, 0.9, true);
+      if (dx * dx + dz * dz < rr * rr) struck.push(p);
     }
+    if (struck.length > 1) struck.sort((p, q) => p.n - q.n);
+    for (const p of struck) if (p.state === REST) this.launch(ctx, p, p.x - x, p.z - z, vx, vz, 0.9, true); // one may have set off the next
   }
+
+  private struck: Prop[] = [];
 
   private slideTo(p: Prop, x: number, z: number): void {
     if (this.map.tileAt(x, z) < 0) return;
-    p.x = x; p.z = z; this.pose(p);
+    p.x = x; p.z = z; this.pose(p); this.file(p);
   }
 
   private launch(ctx: GameCtx, p: Prop, dx: number, dz: number, vx: number, vz: number, k: number, loud: boolean): void {
@@ -255,7 +274,7 @@ export class Furniture {
       const c = carried[i]; if (Math.abs(c.x - cx) > 62) continue;
       this.held.makeRotationZ(c.roll).setPosition(c.x, c.y, c.z); this.held.toArray(u.instanceMatrix.array as Float32Array, u.count++ * 16);
     }
-    for (const m of this.meshes.values()) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }
+    for (const m of this.meshes.values()) { m.visible = m.count > 0; if (m.count) sendFirst(m.instanceMatrix, m.count); }
   }
   get count(): number { return this.props.length; }
 }
