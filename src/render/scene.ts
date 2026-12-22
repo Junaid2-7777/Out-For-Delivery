@@ -180,7 +180,7 @@ export class Stage {
     const [a, b, c] = PUNCH, t = this.punchT;
     this.print.set('uPunch', t < b ? 1 : Math.max(0, 1 - (t - b) / c)); this.print.set('uPunchR', 0.2 * (t < a ? 1.5 - 0.5 * (t / a) : 1 + (t - a) * 0.5));
     this.wipeT += dt; const w = Math.min(1, this.wipeT / (this.calm ? 0.1 : WIPE));
-    this.print.set('uFade', this.calm ? 0 : Math.max(this.fade, w < 1 ? 1 - w : 0)); this.print.set('uVeil', this.calm && w < 1 ? 1 - w : 0);
+    this.print.set('uFade', this.calm ? 0 : Math.max(this.fade, w < 1 ? Math.pow(1 - w, 1.6) : 0)); this.print.set('uVeil', this.calm && w < 1 ? 1 - w : 0);
   }
 
   render(focus: THREE.Vector3, player: THREE.Vector3, dt: number, time: number): void {

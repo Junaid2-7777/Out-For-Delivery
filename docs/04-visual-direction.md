@@ -48,6 +48,32 @@ bars in the margin.
 | Beacon blue | the cop, and nothing else |
 | Danger red | hits, brake lights, the uncle's rage |
 
+## Press effects
+
+All of these live in the one print pass or the shared material: no extra draw
+calls, and next to nothing while idle.
+
+- **Paper plates.** The rider stands on a slipped cream disc, each chaser on a
+  tint of its own ink. Blur a frame to grey and he must still be the first thing
+  you find, by day, dusk and night.
+- **Plate slip.** A crash moves the violet plate one way and the pink the other,
+  and bare paper shows where they pulled away. Never red, green or blue fringes.
+- **Press punch.** A perfect drop (pink) or a wrecked chaser (marigold) crushes
+  everything outside a torn star to two inks and rays, for under half a second.
+  One every three seconds at most.
+- **Heat ink.** Each new flame rolls a hotter shadow ink out from the rider,
+  violet to crimson. Lit colours never change, so the route stays readable. At
+  heat five, hot dots throb in the margins.
+- **District tint.** The shadow ink leans plum in the market, green in the
+  colony, teal at the beach and umber on the maidan.
+- **Monsoon.** One 25 second burst after nightfall: puddles, lamps dragged into
+  long dots, rings and carved rain at twelve drawings a second. Looks only; grip
+  never changes. Off on the low tier.
+- **Wipe.** A run opens behind a halftone front in 0.26 seconds. The swap has
+  already happened, so it never delays a restart.
+- **Reduced motion** drops the punch, the ink wave and most of the rain, and
+  turns the wipe into a 0.1 second fade.
+
 ## Interface
 
 Printed paper on top of a printed city: a delivery slip with a torn edge, rubber

@@ -165,6 +165,9 @@ post:        one EffectPass: bloom (mipmap blur, intensity 0.6, threshold 0.9),
   texels. The sun draws a coarse copy of each rig and prop, stored after the full
   one in the same buffer (`render/models-lod.ts`). Ground and walls read the
   shadow at the centre of each halftone dot, so dots are round and never crawl.
+- **Shader branches:** no `fwidth` and no plain `texture2D` inside an optional
+  effect. Either one makes Direct3D run the branch on every frame; removing them
+  took the idle print effects from 3 to 5 ms down to about 1 ms.
 - **Warm-up:** `Stage.warm()` draws one of everything behind the loader.
 - **Lost GPU or no WebGL 2:** `render/notice.ts` says so in plain words. After a
   lost context the run pauses and the picture comes back by itself.
