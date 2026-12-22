@@ -28,11 +28,11 @@ const D = {
   wakeSpeed: 8, wakeRange: 32,
   openAt: 2.2, openerTime: 10,
   snatch: 2.9, // how far the rival can reach for the bag, from the side
-  grab: [0.36, 0.7], // how much of the ring one police ram fills, early and late in a shift
-  late: [70, 60], // from this second, over this many, the law stops being patient
+  grab: [0.36, 0.75], // how much of the ring one police ram fills, early and late in a shift
+  late: [55, 45], // from this second, over this many, the law stops being patient
   shake: [0.4, 0.7], // how much of the bust ring a drift kick of each tier knocks off
   specialAt: 58, specialFor: 16, specialGap: 13, specialPay: 150, specialStep: 50,
-  specialEvery: 26, comboFrom: 3, crewMax: 5, // at heat 5: seconds from one start to the next, the first double act, bikes in one crew
+  specialEvery: 22, comboFrom: 3, crewMax: 5, // at heat 5: seconds from one start to the next, the first double act, bikes in one crew
   quiet: 3, stirGap: 1.5, strays: 3, // seconds without anything happening before the street makes its own fun
 };
 
@@ -774,7 +774,7 @@ export class Director implements System {
   }
 
   private steal(ctx: GameCtx, a: Agent): void {
-    ctx.run.order!.stolenBy = a.id; a.hasOrder = true; a.carryT = D.carry; a.setPhase('flee', 0); a.homeX = a.x; a.homeZ = a.z;
+    ctx.run.order!.stolenBy = a.id; a.hasOrder = true; a.carryT = ctx.run.first ? CFG.order.first.carry : D.carry; a.took = a.carryT; a.setPhase('flee', 0); a.homeX = a.x; a.homeZ = a.z;
     ctx.bus.emit('orderStolen', { chaser: a });
   }
 
@@ -867,7 +867,7 @@ export class Director implements System {
     const pfx = Math.sin(p.h), pfz = Math.cos(p.h), c = hit.speed, ram = p.ramMul;
     const mine = pvx * hit.nx + pvz * hit.nz, theirs = -(avx * hit.nx + avz * hit.nz);
     if (a.state === 'wrecked') { if (c > 4 && a.hitCd <= 0) { a.hitCd = 0.4; ctx.bus.emit('impact', { x: hit.x, z: hit.z, strength: Math.min(c, 5), with: 'chaser', nx: -hit.nx, nz: -hit.nz, heavy: false }); } return; }
-    if (a.hasOrder && a.carryT < D.carry - 0.8 && c > 1) { this.recover(ctx, a); if (c * ram < 8.5) a.stun(1.5, 9 * a.side); }
+    if (a.hasOrder && a.carryT < a.took - 0.8 && c > 1) { this.recover(ctx, a); if (c * ram < 8.5) a.stun(1.5, 9 * a.side); }
     else if (this.canSteal(ctx, a) && Math.abs(pfx * hit.nx + pfz * hit.nz) < 0.86) { this.steal(ctx, a); a.hitCd = 0.8; }
     if (a.hitCd > 0 || c < 2.2) return;
     a.hitCd = 0.3;
@@ -912,7 +912,7 @@ export class Director implements System {
     a.stun(0.8, 11 * a.side); a.vx *= 0.7; a.vz *= 0.7; a.hop(3);
   }
 
-  /** 0 until seventy seconds, 1 a minute later. */
+  /** How late in the shift it is, 0 to 1; see D.late. */
   private late(ctx: GameCtx): number { return clamp((ctx.run.time - D.late[0]) / D.late[1], 0, 1); }
   /** Newcomers get a slower ring, but not for ever. */
   private mercy(ctx: GameCtx): number { return lerp(this.patience, 1, this.late(ctx)); }
@@ -942,7 +942,7 @@ export class Director implements System {
 }
 
 /** Reused every decision: kind, seat, heat it joins at. */
-const WANTS: [Solo, 0 | 1, number][] = [['cop', 0, 2], ['uncle', 0, 3], ['cop', 1, 4], ['rival', 0, 3], ['uncle', 1, 5]];
+const WANTS: [Solo, 0 | 1, number][] = [['cop', 0, 2], ['uncle', 0, 3], ['cop', 1, 4], ['rival', 0, 3], ['uncle', 1, 4.5]];
 
 /** Type guard for tools and tests that want to look inside. */
 export const isAgent = (c: Chaser): c is Agent => c instanceof Agent;

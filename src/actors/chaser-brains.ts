@@ -150,7 +150,7 @@ export function uncleThink(ctx: GameCtx, a: Agent, s: Sense, d: number, dt: numb
       return;
     case 'over': // too much car, not enough brakes
       a.tx = a.x + Math.sin(a.h) * 10; a.tz = a.z + Math.cos(a.h) * 10; a.want = 11;
-      if (a.phaseT <= 0) { a.setPhase('none', 0); a.cool = lerp(2.4, 1.1, overtime(ctx)); a.dazed = lerp(2, 0.8, overtime(ctx)); }
+      if (a.phaseT <= 0) { a.setPhase('none', 0); a.cool = lerp(2.4, 0.8, overtime(ctx)); a.dazed = lerp(2, 0.8, overtime(ctx)); }
       return;
     case 'pass': { // brake_check: get in front, then stand on the brakes
       const ux = Math.sin(p.h), uz = Math.cos(p.h), along = (a.x - p.x) * ux + (a.z - p.z) * uz;

@@ -22,6 +22,8 @@ const VERY_FIRST: Omit<OrderSpec, 'id'> = { customer: 'Ammini Teacher', dish: 'M
 export class Orders implements System {
   private near = false; private saved = false; private thief: Spot = { id: 'thief', name: '', zone: 'street', x: 0, z: 0, doorX: 0, doorZ: 0 };
   private lastDrop = '';
+  /** Visits to each district, carried from shift to shift, so the jobs keep opening up new parts of the city. */
+  private seen = new Map<string, number>();
   /** Its own stream, one per order, so a run's jobs never depend on how it was ridden. */
   private rng = new Rng(1);
   private count = 0;
@@ -29,6 +31,7 @@ export class Orders implements System {
 
   reset(ctx: GameCtx): void {
     ctx.run.order = null; this.lastDrop = ''; this.near = false;
+    if (ctx.run.mode === 'daily') this.seen.clear(); // the daily starts everyone level
     this.count = 0; this.reseed(ctx);
     if (ctx.run.phase === 'title') return;
     const lesson = ctx.run.first ? ctx.map.drops.find((d) => d.id === 'd_college') : undefined;
@@ -40,13 +43,14 @@ export class Orders implements System {
 
   private make(ctx: GameCtx, spec: OrderSpec, pickup: Spot, drop: Spot): void {
     const d = this.pathLength(pickup, drop), cold = spec.traits.includes('cold');
-    const limit = Math.max(O.minTime, O.slack + d * O.secondsPerMetre) * (cold ? 0.8 : 1);
+    const limit = Math.max(O.minTime, O.slack + d * O.secondsPerMetre) * (cold ? 0.8 : 1) * (ctx.run.first ? O.first.time : 1);
     const order: ActiveOrder = {
       spec, pickup, drop, phase: 'toPickup', timeLimit: limit, timeLeft: limit, condition: 100,
       baseFare: Math.round((O.baseFare + d * O.farePerMetre) / 5) * 5,
       stopTimer: 0, stolenBy: null, honkedAtDrop: false, bites: 0, hits: 0, nearMisses: 0,
     };
     ctx.run.order = order; this.near = this.saved = false; this.lastDrop = drop.id;
+    for (const s of [pickup, drop]) this.seen.set(s.zone, (this.seen.get(s.zone) ?? 0) + 1);
     ctx.bus.emit('orderNew', { order });
   }
 
@@ -62,7 +66,15 @@ export class Orders implements System {
     const picks = [...ctx.map.pickups].filter((s) => dist(s.x, s.z, p.x, p.z) > 35).sort((a, b) => dist(a.x, a.z, p.x, p.z) - dist(b.x, b.z, p.x, p.z));
     const pickup = picks[this.rng.chance(0.7) ? 0 : 1] ?? ctx.map.pickups[0];
     const drops = ctx.map.drops.filter((d) => d.id !== this.lastDrop && this.pathLength(pickup, d) > 80 && this.pathLength(pickup, d) < 90 + 60 * (1 + step * 0.4));
-    this.make(ctx, spec, pickup, this.rng.pick(drops.length ? drops : ctx.map.drops.filter((d) => this.pathLength(pickup, d) > 60)));
+    this.make(ctx, spec, pickup, this.fresh(drops.length ? drops : ctx.map.drops.filter((d) => this.pathLength(pickup, d) > 60)));
+  }
+
+  /** Draws one drop, favouring the districts that have had the fewest visits. */
+  private fresh(list: Spot[]): Spot {
+    const w = list.map((d) => 1 / (1 + (this.seen.get(d.zone) ?? 0)) ** 2);
+    let left = this.rng.next() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < list.length; i++) if ((left -= w[i]) <= 0) return list[i];
+    return list[list.length - 1];
   }
 
   private collect(ctx: GameCtx, o: ActiveOrder): void {
@@ -84,7 +96,7 @@ export class Orders implements System {
   damage(ctx: GameCtx, amount: number): void {
     const o = ctx.run.order;
     if (!o || o.phase !== 'toDrop' || o.stolenBy !== null || o.condition <= 0) return;
-    let a = amount * (o.spec.traits.includes('fragile') ? O.fragile : 1);
+    let a = amount * (o.spec.traits.includes('fragile') ? O.fragile : 1) * (ctx.run.first ? O.first.damage : 1);
     // One knock too many leaves the bag hanging by a handle, once per order: a last chance instead of a surprise.
     if (!this.saved && o.condition - a <= 0) { this.saved = true; a = Math.max(0, o.condition - O.thread); ctx.bus.emit('popup', { text: 'Bag hanging by one handle', tone: 'bad' }); }
     // The opening order gets battered but never lost: the first customer always answers the door.

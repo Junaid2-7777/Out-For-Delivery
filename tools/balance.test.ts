@@ -11,7 +11,7 @@ const med = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s.
 const f1 = (n: number) => n.toFixed(1);
 
 function report(who: 'human' | 'robot', N: number): string {
-  const rows: string[] = [], cause: Record<string, number> = {}, hurt: Record<string, number> = {}, wreckBy: Record<string, number> = {}, fails: Record<string, number> = {};
+  const zones: Set<string>[] = [], rows: string[] = [], cause: Record<string, number> = {}, hurt: Record<string, number> = {}, wreckBy: Record<string, number> = {}, fails: Record<string, number> = {};
   const col: Record<string, number[]> = {}, put = (k: string, v: number) => (col[k] ??= []).push(v);
   const real = Math.random;
   for (let i = FROM; i < FROM + N; i++) {
@@ -21,6 +21,9 @@ function report(who: 'human' | 'robot', N: number): string {
     g.onOffer = (c) => { if (who === 'robot') g.pick(c[0]); else pickT = 1.2; }; g.onSummary = () => { done = true; };
     // FIRST=1 rides as somebody's first ever shift; otherwise they have done a few.
     g.store.data.runs = process.env.FIRST ? 0 : 6;
+    // Longest ride to a pickup, and the districts the jobs led to.
+    const been = new Set<string>(); zones.push(been); let empty = 0, asked = 0;
+    bus.on('orderNew', (e) => { asked = ctx.run.time; been.add(e.order.pickup.zone); been.add(e.order.drop.zone); }); bus.on('orderPickup', () => { empty = Math.max(empty, ctx.run.time - asked); });
     g.street.build(ctx); g.start('shift'); g.autopilot = who === 'robot';
     const pilot = new HumanPilot(g, i + 1, (i % 5) / 4);
     let flag: string | null = null, hot = 0, hotWrecks = 0, dogT = 0, stuck = 0, stuckMax = 0, walls = 0, over = 0, frames = 0, lastBeat = 0, gapBeat = 0;
@@ -55,13 +58,13 @@ function report(who: 'human' | 'robot', N: number): string {
     }
     const r = ctx.run, s = r.stats; cause[how] = (cause[how] ?? 0) + 1;
     put('time', r.time); put('del', r.deliveries); put('rs', r.earnings); put('near', s.nearMisses); put('bites', s.bites); put('mult', s.bestMultiplier); put('stuckMax', stuckMax); put('wallsPerMin', walls / r.time * 60);
-    put('overlapPct', 100 * over / Math.max(1, frames)); put('hot', hot); put('hotWrecks', hotWrecks); put('quiet', gapBeat); put('dull', dull); put('steals', steals); put('back', back);
+    put('overlapPct', 100 * over / Math.max(1, frames)); put('hot', hot); put('hotWrecks', hotWrecks); put('quiet', gapBeat); put('dull', dull); put('steals', steals); put('back', back); put('empty', empty); put('zones', been.size);
     for (const k of ['near', 'dog', 'bite', 'drop', 'hit']) if (at[k] !== undefined) put(`first_${k}`, at[k]);
-    rows.push(`${r.time.toFixed(0)}s ${how} del=${r.deliveries} fail=${r.failures} rs=${r.earnings} heat=${f1(r.heat)} near=${s.nearMisses} wreck=${s.wrecks} bites=${s.bites} mult=${f1(s.bestMultiplier)} dogT=${f1(dogT)} stuck=${f1(stuckMax)} walls=${walls} dull=${f1(dull)}${dullAt} most=${most} steals=${steals}/${back} first ${Object.entries(at).map(([k, v]) => `${k}=${f1(v)}`).join(' ')} | ${specials.join(', ')}`);
+    rows.push(`${r.time.toFixed(0)}s ${how} del=${r.deliveries} fail=${r.failures} rs=${r.earnings} heat=${f1(r.heat)} near=${s.nearMisses} wreck=${s.wrecks} bites=${s.bites} mult=${f1(s.bestMultiplier)} dogT=${f1(dogT)} stuck=${f1(stuckMax)} walls=${walls} empty=${f1(empty)} dull=${f1(dull)}${dullAt} most=${most} steals=${steals}/${back} first ${Object.entries(at).map(([k, v]) => `${k}=${f1(v)}`).join(' ')} | ${specials.join(', ')}`);
   }
   Math.random = real;
   const sum = (k: string) => (col[k] ?? []).reduce((a, b) => a + b, 0);
-  return `== ${who}\n${rows.join('\n')}\nMEDIAN ${Object.entries(col).filter(([k]) => k !== 'hot' && k !== 'hotWrecks' && k !== 'steals' && k !== 'back').map(([k, v]) => `${k}=${f1(med(v))}`).join(' ')}\nMEAN bites=${f1(sum('bites') / N)} del=${f1(sum('del') / N)}  one wreck per ${f1(sum('hot') / Math.max(1, sum('hotWrecks')))}s at heat 3+  steals=${sum('steals')} recovered=${sum('back')}  no delivery: ${col.del.filter((d) => !d).length}/${N}\nENDS ${JSON.stringify(cause)} SEGMENTS ${JSON.stringify(hurt)} FAILS ${JSON.stringify(fails)} WRECKS ${JSON.stringify(wreckBy)}\n`;
+  return `== ${who}\n${rows.join('\n')}\nMEDIAN ${Object.entries(col).filter(([k]) => k !== 'hot' && k !== 'hotWrecks' && k !== 'steals' && k !== 'back').map(([k, v]) => `${k}=${f1(med(v))}`).join(' ')}\nMEAN bites=${f1(sum('bites') / N)} del=${f1(sum('del') / N)}  one wreck per ${f1(sum('hot') / Math.max(1, sum('hotWrecks')))}s at heat 3+  steals=${sum('steals')} recovered=${sum('back')}  no delivery: ${col.del.filter((d) => !d).length}/${N}\nENDS ${JSON.stringify(cause)} SEGMENTS ${JSON.stringify(hurt)} FAILS ${JSON.stringify(fails)} WRECKS ${JSON.stringify(wreckBy)}\nDISTRICTS ${zones.map((z) => [...z].map((k) => k.slice(0, 4)).join('+')).join(' | ')}  all together ${new Set(zones.flatMap((z) => [...z])).size}\n`;
 }
 
 it('balance', () => {

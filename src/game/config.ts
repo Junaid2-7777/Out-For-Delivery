@@ -39,7 +39,7 @@ export const CFG = {
     boostAdd: [4, 6.5],
     boostTime: [0.45, 0.7],
     heavyHit: 18.5, // closing speed that costs a segment against walls: only a boosted, square hit
-    heavyTraffic: 23, // and against vehicles: only a near head-on
+    heavyTraffic: 22, // and against vehicles: only a near head-on
     invuln: 1.2,
   },
 
@@ -72,6 +72,7 @@ export const CFG = {
     fragile: 1.6, // times the damage
     thread: 20, // condition left by the knock that would have ruined it, once per order
     bite: 3, hurt: 8, knock: 0.8, // condition per m/s over 6
+    first: { time: 1.35, damage: 0.55, carry: 30 }, // somebody's first ever shift: more time, a tougher bag, longer to catch the thief
   },
 
   score: {
@@ -95,7 +96,7 @@ export const CFG = {
   },
 
   heat: {
-    perSecond: 0.024,
+    perSecond: 0.03,
     delivery: 0.42,
     redLight: 0.3,
     vehicleHit: 0.08,
