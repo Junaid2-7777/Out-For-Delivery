@@ -124,17 +124,18 @@ so no delivery is a commute.
 | **Chakkar Maidan** | The fair: big wheel, big top, carousel, helter-skelter | Open dust and a stunt lane over three retired autos |
 | **Mela Bazaar, mill lines, fisher lanes** | A second market street, saw-tooth sheds and more back lanes | The links between the new districts, with alleys through the sheds |
 
-**Kickers.** Ten ramps throw the scooter, always along the way their arrows
+**Kickers.** Eleven ramps throw the scooter, always along the way their arrows
 point. Air time over 0.6 s pays a Big air multiplier. Coming down short over
 water is a splash: 15 damage to the parcel, half the speed, and you are back on
 the last dry spot, rolling. It never ends a run.
 
-**Alleys** are 3.5 m wide between their walls. Scooters and dogs fit; the
-uncle's car does not.
+**Alleys** are 4.7 m wide between their walls. Scooters and dogs take them
+freely; traffic never does and the uncle's car goes round.
 
 Every district has its own pickup counters and doorsteps; the lists are
 `pickups` and `drops` in `map.ts`. Tests check that all of them can be reached,
-that no road ends in a wall, and that every order stays short.
+that no road ends in a wall, that every order stays short, and that nothing
+solid stands on the line the route arrows follow.
 
 **Ambient traffic** follows the road lanes on rails: cars, auto-rickshaws, a
 bus and the odd cyclist. Traffic is an obstacle for you and a weapon against

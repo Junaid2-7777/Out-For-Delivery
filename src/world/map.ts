@@ -70,7 +70,7 @@ export const LAYOUT: readonly string[] = [
   '~~~q##qqqqqqq#==###n###v#n#.ffffffffffffff.##', // 35
   '~~~q~~~j~~~qq#==###n###v#n#.ffaaffffffaaff.##', // 36
   '~~~q~~~j~~~qq.==.......u....ffaaffaaffaaff.##', // 37
-  '~~~jjwjjjwjqq#==#n####nv###.ffffffaaffffff.##', // 38
+  '~~jjjwjjjwjqq#==#n####nv###.ffffffaaffffff.##', // 38
   '~~~q~~~j~~~qq#==#n####nv###.ffffffffffffff.##', // 39
   '~~~qqqqqqqqqq.==.......u...................##', // 40
   '~~~~~~~~~~~~~################################', // 41
@@ -92,7 +92,7 @@ const PLACE: Partial<Record<ZoneId, string>> = { market: 'The Market', colony: '
 
 const SOLID = new Set(['#', '~', 'v', 'w', 'k', 'a']);
 /** Half the clear width of an alley: a scooter or a police bike fits, a car does not. */
-export const ALLEY = 1.75;
+export const ALLEY = 2.35;
 export const isSolidChar = (c: string) => SOLID.has(c);
 /** 1 for every solid tile. Asked thousands of times a second by routes, sight lines and collisions, so it is a flat array. */
 const WALL = Uint8Array.from({ length: COLS * ROWS }, (_, i) => (SOLID.has(LAYOUT[(i / COLS) | 0][i % COLS]) ? 1 : 0));
@@ -212,7 +212,7 @@ export class WorldMap {
   readonly ramps: readonly Ramp[] = [
     ramp(colX(4) + 3.6, rowZ(38), 1, 0), ramp(colX(6) - 3.6, rowZ(38), -1, 0), ramp(colX(8) + 3.6, rowZ(38), 1, 0), ramp(colX(10) - 3.6, rowZ(38), -1, 0),
     ramp(colX(39) - 5, rowZ(18) + 3.6, 0, 1), ramp(colX(39) - 5, rowZ(20) - 3.6, 0, -1),
-    ramp(colX(33) - 4, rowZ(26), 1, 0, 1.9), ramp(177, rowZ(39), 1, 0), ramp(191, rowZ(39), -1, 0), ramp(colX(2), rowZ(31), 0, -1, 1.1),
+    ramp(colX(33) - 4, rowZ(26), 1, 0, 1.9), ramp(177, rowZ(39), 1, 0), ramp(191, rowZ(39), -1, 0), ramp(colX(2), rowZ(31), 0, -1, 1.1), ramp(190, rowZ(26), -1, 0, 1.9),
   ];
 
   readonly dogs: DogTerritory[] = [
