@@ -41,6 +41,11 @@ const SPEC = {
   shard: { shape: S.shard, mode: FACE, life: 0.7, size: 0.26, ink: PAPER, rim: INK, gravity: 16, drag: 0.8, spin: 14, curve: 'fall' },
   splat: { shape: S.splat, mode: FLAT, life: 40, size: 1, ink: INK, rim: INK, curve: 'hold' },
   splatClay: { shape: S.splat, mode: FLAT, life: 14, size: 1, ink: C(0xb9543c), rim: INK, curve: 'hold' },
+  drop: { shape: S.puff, mode: FACE, life: 0.75, size: 0.24, ink: C(COLOURS.seaLight), rim: INK, gravity: 20, drag: 0.4, curve: 'fall' },
+  dropPaper: { shape: S.puff, mode: FACE, life: 0.8, size: 0.17, ink: PAPER, rim: C(COLOURS.sea), gravity: 20, drag: 0.4, curve: 'fall' },
+  ringSea: { shape: S.ring, mode: FLAT, life: 0.8, size: 1, ink: C(COLOURS.seaLight), rim: INK, curve: 'grow' },
+  ringWave: { shape: S.ring, mode: FLAT, life: 1.05, size: 1, ink: PAPER, rim: PAPER, curve: 'grow' },
+  crown: { shape: S.star, mode: FACE, life: 0.36, size: 1, ink: C(COLOURS.seaLight), rim: INK, curve: 'hold' },
   paw: { shape: S.paw, mode: FLAT, life: 5, size: 0.17, ink: DUSTDK, rim: INK, curve: 'hold', aim: true },
 } satisfies Record<string, Spec>;
 
@@ -70,7 +75,7 @@ export class Fx {
   private props: { kind: GroundItem['kind']; mesh: THREE.InstancedMesh }[];
   private seen = new Map<number, number>(); private stale: number[] = [];
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private v = new THREE.Vector3(); private s = new THREE.Vector3();
-  private smokeD = 0; private sparkT = 0; private flameT = 0; private wreckT = 0; private dustT = 0; private lx = 0; private lz = 0; private wasHot = 0;
+  private smokeD = 0; private sparkT = 0; private flameT = 0; private wreckT = 0; private dustT = 0; private lx = 0; private lz = 0; private wasHot = 0; private wasUp = false; private streakT = 0;
 
   constructor(private ctx: GameCtx) {
     this.ground.mesh.renderOrder = 2;
@@ -126,6 +131,21 @@ export class Fx {
     bus.on('land', (e) => {
       G.emit(SPEC.ring, e.x, 0.05, e.z, 0, 0, 0, 1.2 + e.strength * 0.16);
       for (let i = 0; i < 6; i++) { const a = i * 1.047 + rnd(-0.2, 0.2); A.emit(SPEC.smoke, e.x, 0.2, e.z, Math.sin(a) * 5, 0.2, Math.cos(a) * 5, 0.5); }
+    });
+    // Comes right after the landing itself, and only off a kicker: the longer the flight, the bigger the print it leaves.
+    bus.on('bigAir', (e) => {
+      const p = ctx.player, k = clamp((e.seconds - 0.5) / 1.2, 0.15, 1), n = Math.round(9 + k * 9), sp = p.speed || 1, fx = p.vx / sp, fz = p.vz / sp;
+      G.emit(SPEC.rays, e.x, 0.05, e.z, p.vx * 0.3, 0, p.vz * 0.3, 2.6 + k * 2.6); G.emit(SPEC.ringMust, e.x, 0.05, e.z, p.vx * 0.3, 0, p.vz * 0.3, 2.2 + k * 2.4);
+      if (k > 0.45) G.emit(SPEC.ringPink, e.x, 0.05, e.z, p.vx * 0.5, 0, p.vz * 0.5, 1.6 + k * 1.6);
+      for (let i = 0; i < n; i++) { // a crown of dust, open at the front so the road ahead stays clear
+        const a = (i / n) * 6.283, s = Math.sin(a), c = Math.cos(a), v = s * fx + c * fz > 0.6 ? 3.5 : 6 + k * 5; A.emit(SPEC.dust, e.x + s * 0.7, 0.2, e.z + c * 0.7, s * v + p.vx * 0.25, 0.4, c * v + p.vz * 0.25, 0.7 + k * 0.7);
+      }
+      for (let i = 0; i < 4 + k * 8; i++) { const o = i % 2 ? 1 : -1; this.lines.emit(i % 3 ? SPEC.sparkHot : SPEC.spark, e.x, 0.3, e.z, p.vx * 0.5 - fz * o * rnd(4, 11), 0, p.vz * 0.5 + fx * o * rnd(4, 11), 1 + k * 0.6); }
+    });
+    bus.on('splash', (e) => {
+      A.emit(SPEC.crown, e.x, 0.9, e.z, 0, 0, 0, 2.1);
+      G.emit(SPEC.ringSea, e.x, 0.05, e.z, 0, 0, 0, 3.4); G.emit(SPEC.ringWave, e.x, 0.05, e.z, 0, 0, 0, 5.4); G.emit(SPEC.ringSea, e.x, 0.05, e.z, 0, 0, 0, 7.2, 0, 1.3);
+      for (let i = 0; i < 26; i++) { const a = i * 0.2417 + rnd(-0.1, 0.1), v = i % 2 ? rnd(4, 6.5) : rnd(1.5, 3.5); A.emit(i % 3 ? SPEC.drop : SPEC.dropPaper, e.x, 0.3, e.z, Math.sin(a) * v, rnd(6, 11), Math.cos(a) * v, rnd(0.8, 1.7)); }
     });
     bus.on('propBreak', (e) => this.smash(e.x, e.z, e.vx, e.vz, e.kind));
     bus.on('playerHurt', () => { const p = ctx.player; for (let i = 0; i < 8; i++) A.emit(SPEC.shard, p.x, 1, p.z, rnd(-6, 6) + p.vx * 0.3, rnd(4, 9), rnd(-6, 6) + p.vz * 0.3, 1.1); this.chunk(p.x, p.z, p.vx, p.vz, PINK, INK, 5, 0.3); });
@@ -191,7 +211,7 @@ export class Fx {
 
   /** Once per rendered frame. px, pz, ph are the interpolated player pose. dt is scaled by slow motion. */
   update(ctx: GameCtx, px: number, pz: number, ph: number, dt: number): void {
-    this.ground.begin(); this.airMarks.begin(); this.plates(ctx, px, pz);
+    this.ground.begin(); this.airMarks.begin(); this.plates(ctx, px, pz); this.aloft(ctx, px, pz, ph);
     if (dt > 0) { this.player(ctx, px, pz, ph, dt); this.chasers(ctx, dt); this.moveDebris(dt); this.moveTyre(dt); }
     this.items(ctx, dt);
     this.decals.update(dt); this.lines.update(dt); this.air.update(dt);
@@ -210,6 +230,13 @@ export class Fx {
     if (ctx.run.phase !== 'summary') { const r = 2.75 / (1 + Math.max(0, p.y) * 0.25); this.ground.add(S.plate, FLAT, px - 0.25, 0.05, pz - 0.25, 0, r, r, 0, PAPER, INK, 0.78 * lit); }
   }
 
+  /** Under the wheels of a jump, stretched along it, so you can read where it will come down. */
+  private aloft(ctx: GameCtx, x: number, z: number, h: number): void {
+    const p = ctx.player, under = ctx.map.groundY(x, z), high = p.y - under; if (p.grounded || high < 0.25) return;
+    const t = clamp(high / 3.2, 0, 1), back = 0.2 + t * 0.8;
+    this.ground.add(S.aloft, FLAT, x - Math.sin(h) * back, under + 0.05, z - Math.cos(h) * back, h, 0.72 + t * 0.35, 1.5 + t * 1.5 + p.speed * 0.02, 0, INK, INK, t);
+  }
+
   private player(ctx: GameCtx, x: number, z: number, h: number, dt: number): void {
     const p = ctx.player, fx = Math.sin(h), fz = Math.cos(h), slip = Math.abs(p.slip), surf = ctx.map.surface(x, z), loose = surf === 'dust' || surf === 'sand', A = this.air;
     this.sparkT -= dt;
@@ -217,6 +244,16 @@ export class Fx {
     if (!p.alive && p.speed > 2 && !loose) load = 0.8;
     const kind = loose ? RUT : RUBBER;
     this.skids.lay(0, x + fx * WHEEL, z + fz * WHEEL, 0.15, load * 0.8, kind, 0.24); this.skids.lay(1, x - fx * WHEEL, z - fz * WHEEL, 0.25, load, kind, 0.24);
+
+    // Off a kicker. A hop over a speed breaker stays too low for any of this.
+    const up = !p.grounded && p.y > 0.7;
+    if (up && !this.wasUp && p.vy > 0) {
+      const bx = x - fx * 1.2, bz = z - fz * 1.2;
+      for (let i = 0; i < 10; i++) { const o = i % 2 ? 1 : -1; A.emit(i % 3 ? SPEC.dust : SPEC.smoke, bx - fz * o * 0.5, p.y * 0.6, bz + fx * o * 0.5, -fx * rnd(1, 5) - fz * o * rnd(2, 6), rnd(0.2, 1.4), -fz * rnd(1, 5) + fx * o * rnd(2, 6), rnd(0.7, 1.35)); }
+      for (let i = 0; i < 6; i++) this.lines.emit(i % 2 ? SPEC.spark : SPEC.sparkHot, bx, p.y, bz, -fx * rnd(5, 12) + rnd(-3, 3), 0, -fz * rnd(5, 12) + rnd(-3, 3), 1.2);
+    }
+    this.wasUp = up;
+    if (up && (this.streakT -= dt) <= 0) { this.streakT = 0.05; const o = rnd(0.5, 1.5) * (Math.random() < 0.5 ? 1 : -1); this.lines.emit(SPEC.whip, x - fz * o - fx, p.y + 0.4, z + fx * o - fz, p.vx * 0.25, 0, p.vz * 0.25, 0.7); }
 
     const moved = Math.hypot(x - this.lx, z - this.lz); this.lx = x; this.lz = z;
     const rx = x - fx * WHEEL, rz = z - fz * WHEEL;

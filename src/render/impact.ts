@@ -38,7 +38,7 @@ const LOOKS: Record<Blow, Look> = {
   // The last of a late-shift special: a wide marigold crown with pink under it.
   special: { a: [INK, PINK, MARI, MARI, PINK, INK, PAPER], b: [MARI, INK, PINK, INK, PINK, MARI, PAPER], star: [22, 0.24, 0.48, 0.35], ray: [44, 0.36, 0.55], pull: 1, near: [0.46, 0.4], slip: 0.028 },
   // Caught: everything points inward. Beacon blue is the cop's.
-  bust: { a: [BLUE, INK, PAPER, PAPER, INK, INK, BLUE], b: [INK, 0x17103a, BLUE, BLUE, PAPER, INK, PAPER], star: [13, 0.4, 0.17, 0.4], ray: [30, 0.42, 0.42], pull: 1, near: [0.42, 0.37], slip: 0.02 },
+  bust: { a: [BLUE, INK, PAPER, PAPER, INK, INK, BLUE], b: [INK, 0x17103a, BLUE, BLUE, PAPER, INK, PAPER], star: [18, 0.4, 0.27, 0.12], ray: [30, 0.42, 0.42], pull: 1, near: [0.42, 0.37], slip: 0.02 },
   // The end: the biggest, black and paper, with the rider's pink slipped out from under him.
   final: { a: [INK, 0x17103a, PAPER, PAPER, PINK, INK, PAPER], b: [PAPER, INK, INK, INK, PINK, PAPER, PINK], star: [13, 0.2, 0.62, 1], ray: [70, 0.42, 0.7], pull: 1.5, near: [0.38, 0.33], slip: 0.036 },
 };
@@ -94,11 +94,11 @@ export class Impact {
     }
     const t = this.t, second = t >= a, out = Math.max(0, (t - a - b) / LET_GO), L = this.look, u = this.u;
     if (out >= 1) { this.clear(); return false; }
-    const p = this.v.copy(this.at).project(cam);
+    const p = this.v.copy(this.at).project(cam), tall = cam.aspect < 1 ? 0.8 : 1; // a tall window stands farther back to begin with
     if (Math.abs(p.x) > 0.98 || Math.abs(p.y) > 0.98 || p.z > 1) { this.clear(); return false; }
     this.cover = 1 - out; this.flag();
     // Pulled in hard, then let go fast at first so the road ahead is back almost at once.
-    this.near = out > 0 ? 1 - (1 - L.near[1]) * (1 - out) ** 3 : L.near[second ? 1 : 0];
+    this.near = out > 0 ? 1 - (1 - L.near[1] * tall) * (1 - out) ** 3 : L.near[second ? 1 : 0] * tall;
     u.uBlow.value = this.cover; u.uBlowAt.value.set(p.x / 2 + 0.5, p.y / 2 + 0.5);
     const drawing = second ? 1 : 0;
     if (drawing !== this.drawn) {

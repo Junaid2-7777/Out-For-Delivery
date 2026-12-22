@@ -1,5 +1,5 @@
 /** The effects' shape sheet. Ids are shared by fx.ts. p runs -1..1 across the mark, vT is its age 0..1. */
-export const S = { puff: 0, star: 1, dash: 2, ring: 3, splat: 4, jaws: 5, slip: 6, shard: 7, flame: 8, oil: 9, paw: 10, rays: 11, plate: 12 } as const;
+export const S = { puff: 0, star: 1, dash: 2, ring: 3, splat: 4, jaws: 5, slip: 6, shard: 7, flame: 8, oil: 9, paw: 10, rays: 11, plate: 12, aloft: 13 } as const;
 
 export const FX_SHAPES = /* glsl */ `
 void draw(int id, vec2 p, out vec3 col, out float a) {
@@ -68,6 +68,9 @@ void draw(int id, vec2 p, out vec3 col, out float a) {
     float d = dots(vW.xz, 0.42), aa = max(fwidth(d), 0.02);
     a = smoothstep(d - aa, d + aa, tone * 1.5 - 0.06) * vT;
     float ring = cov(abs(m - vSize.x * 0.6) - 0.07) * vRim.r; col = mix(vInk, INK, ring * 0.6);
+  } else if (id == 13) { // what an airborne scooter leaves on the ground: a stretched ink shape that opens into dots the higher it goes. vT is height 0..1
+    float m = length(p * vec2(1.0, 1.0 + 0.25 * p.y)), d = dots(vW.xz, 0.34), aa = max(fwidth(d), 0.02), tone = 1.0 - smoothstep(0.45, 1.0, m);
+    a = smoothstep(d - aa, d + aa, tone * mix(1.7, 1.12, vT) - 0.05) * 0.9;
   } else { // radial action lines
     float k = 18.0, u = an / 6.2832 * k + sd, in0 = 0.35 + 0.6 * vT + 0.2 * h1(floor(mod(u, k)));
     a = cov((tri(u + 0.5)) - 0.34 * smoothstep(0.0, 0.8, r - in0 + 0.1) ) * step(in0, r) * cov(r - 0.98);

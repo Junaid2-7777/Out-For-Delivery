@@ -28,13 +28,13 @@ export class ChaseCamera {
   private lookX = 0; private lookZ = 0;
   private dist: number = C.distance;
   private t = 0;
-  private kickX = 0; private kickZ = 0;
+  private kickX = 0; private kickZ = 0; private air = 0;
 
   addTrauma(v: number): void { this.trauma = clamp(this.trauma + v, 0, 1); }
   kick(x: number, z: number): void { this.kickX += x; this.kickZ += z; }
 
   snap(ctx: GameCtx): void {
-    this.lookX = this.lookZ = 0; this.trauma = 0; this.kickX = this.kickZ = 0;
+    this.lookX = this.lookZ = 0; this.trauma = this.air = 0; this.kickX = this.kickZ = 0;
     this.lookZ = C.southBias; this.focus.set(ctx.player.x, 0, ctx.player.z + C.southBias);
     this.pitch = C.pitch; this.yaw = 0;
     // Out of the introduction or the title the camera drops the last few metres into place.
@@ -75,8 +75,10 @@ export class ChaseCamera {
     this.focus.x += (x + this.lookX * own - this.focus.x) * f;
     this.focus.z += (z + this.lookZ * own - this.focus.z) * f;
 
+    // A real jump gets a little more sky around it, and the landing drops the view back.
+    const air = !calm && !p.grounded && p.y > 0.7 && !cut ? Math.min(1, p.y / 2) : 0; this.air += (air - this.air) * damp(air > this.air ? 5 : 9, dt);
     const speedT = calm ? 0 : clamp((p.speed - 10) / 14, 0, 1);
-    const want = cut ? cut.dist : C.distance + speedT * C.speedZoom + near * 3 + this.zoom;
+    const want = cut ? cut.dist : C.distance + speedT * C.speedZoom + near * 3 + this.zoom + this.air * 3.5;
     this.dist += (want - this.dist) * damp(cut ? 4.5 : 2.2, dt);
     this.pitch += ((cut?.pitch ?? C.pitch) - this.pitch) * damp(4.5, dt); this.yaw += ((cut?.yaw ?? 0) - this.yaw) * damp(cut ? 3 : 6, dt);
     const aspectFix = fit(this.cam.aspect);

@@ -267,7 +267,7 @@ export class PrintEffect extends Effect {
         q = vec2(dot(q, uBlowAxis.xy) / uBlowAxis.z, dot(q, vec2(-uBlowAxis.y, uBlowAxis.x)));
         float k = (atan(q.y, q.x) / 6.28318 + 0.5) * uBlowStar.x, n = mod(floor(k), uBlowStar.x), lean = 0.5 + (hash(vec2(n, uBlowSeed)) - 0.5) * 0.7 * uBlowStar.w, f = fract(k);
         float up = f < lean ? f / lean : (1.0 - f) / (1.0 - lean), tip = uBlowStar.z * mix(1.0, 0.5 + 0.8 * hash(vec2(n, uBlowSeed + 3.0)), uBlowStar.w);
-        if (uBlowStar.y > uBlowStar.z) up *= up * up; // turned inward: a round shackle with thin teeth
+        if (uBlowStar.y > uBlowStar.z) up = max(0.0, up - 0.35) / 0.65; // turned inward: a round trap with teeth
         return step(length(q), s / mix(1.0 / uBlowStar.y, 1.0 / tip, up));
       }
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
