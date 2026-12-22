@@ -11,6 +11,8 @@ import { Voices, type Line, type Who } from './voice';
 
 /** A sound that never stops, only gets louder and quieter. */
 interface Loop { g: GainNode; pan: StereoPannerNode }
+/** The last node of a running sound. While it is silent it is unplugged, and the browser stops working out everything behind it. */
+interface Plug { node: AudioNode; to: AudioNode; in: boolean; off: number }
 
 /** Sounds with dozens of parts, printed early so that the worst moment of a run is not also its worst frame. */
 const big = (f: (s: Sfx, o: AudioNode, t: number) => void): Make => (k, o, t) => f(new Sfx(k), o, t);
@@ -44,7 +46,7 @@ export class GameAudio {
   private menu: MenuSound | null = null; private idling = false;
   private aloft = false; private asleep = false; private newBest = false; /** the summary's paperwork: 0 nothing seen yet, 1 the portrait is up, 2 the till has rung */ private shown = 2; private voices!: Voices; private ambBus!: GainNode; private voxBus!: GainNode; private voxTo!: BiquadFilterNode;
   private sea!: Loop; private rain!: Loop; private murmur: Loop | null = null; private clack!: Loop;
-  private zone = ''; private zoneT = 0; private chain = 0; private talkEnd = 0; private talkRank = 0; private dipTo = 1; private dipEnd = 0; private chatT = 5; private chaiT = 8; private bellT = 14; private bugT = 0; private gullT = 6; private boomT = 5; private trainNear = false; private last = new Map<AudioParam, number>();
+  private zone = ''; private zoneT = 0; private chain = 0; private talkEnd = 0; private talkRank = 0; private dipTo = 1; private dipEnd = 0; private chatT = 5; private chaiT = 8; private bellT = 14; private bugT = 0; private gullT = 6; private boomT = 5; private trainNear = false; private last = new Map<AudioParam, number>(); private plugs = new Map<AudioParam, Plug>(); private parkT = 0;
 
   constructor(private ctx: GameCtx) {
     this.wire();
@@ -83,8 +85,11 @@ export class GameAudio {
   setTrain(level: number, pan: number): void { this.trainLevel = clamp(level, 0, 1); this.trainPan = clamp(pan, -1, 1); }
 
   private loop(src: AudioNode, dest: AudioNode): Loop {
-    const g = this.ac!.createGain(), pan = this.ac!.createStereoPanner(); g.gain.value = 0; src.connect(g).connect(pan).connect(dest); return { g, pan };
+    const g = this.ac!.createGain(), pan = this.ac!.createStereoPanner(); g.gain.value = 0; src.connect(g).connect(pan); this.plug(g, pan, dest); return { g, pan };
   }
+  /** `g` starts at zero, so its sound starts unplugged; set() plugs it in. */
+  private plug(g: GainNode, node: AudioNode, to: AudioNode): void { this.plugs.set(g.gain, { node, to, in: false, off: 0 }); }
+  private park(t: number): void { for (const [a, p] of this.plugs) if (p.in && p.off < t && this.last.get(a) === 0) { p.node.disconnect(); p.in = false; } }
   private osc(type: OscillatorType, f: number): OscillatorNode { const o = this.ac!.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; }
   private gain(v: number): GainNode { const g = this.ac!.createGain(); g.gain.value = v; return g; }
   private filter(type: BiquadFilterType, f: number, q = 0.7): BiquadFilterNode { const b = this.ac!.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; }
@@ -106,15 +111,15 @@ export class GameAudio {
     this.engA = this.osc('sawtooth', 60); this.engB = this.osc('square', 30); this.engLfo = this.osc('square', 15);
     const ga = this.gain(0.46), gb = this.gain(0.16), lg = this.gain(0.2), dirt = saturator(ac, 1.7), body = this.filter('highpass', 105, 0.6); // no sub: that belongs to the bass
     this.engA.connect(ga).connect(dirt); this.engB.connect(gb).connect(dirt); this.engLfo.connect(lg).connect(this.engAm.gain);
-    dirt.connect(this.engLp).connect(this.engAm).connect(body).connect(this.eng).connect(this.worldBus);
+    dirt.connect(this.engLp).connect(this.engAm).connect(body).connect(this.eng); this.plug(this.eng, this.eng, this.worldBus);
     this.exhF = this.filter('bandpass', 900, 1.4); this.exh = this.gain(0.2); noise.connect(this.exhF).connect(this.exh).connect(this.engAm);
-    this.whine = this.osc('sawtooth', 700); this.whineG = this.gain(0); this.whine.connect(this.filterTo('bandpass', 1900, 3, this.whineG)); this.whineG.connect(this.worldBus);
-    this.windG = this.gain(0); noise.connect(this.filterTo('bandpass', 520, 0.6, this.windG)); this.windG.connect(this.worldBus);
+    this.whine = this.osc('sawtooth', 700); this.whineG = this.gain(0); this.whine.connect(this.filterTo('bandpass', 1900, 3, this.whineG)); this.plug(this.whineG, this.whineG, this.worldBus);
+    this.windG = this.gain(0); noise.connect(this.filterTo('bandpass', 520, 0.6, this.windG)); this.plug(this.windG, this.windG, this.worldBus);
 
-    this.skidF = this.filter('bandpass', 1500, 3.2); this.skid = this.gain(0); noise.connect(this.skidF).connect(this.skid).connect(this.worldBus);
-    this.sing = this.osc('triangle', 780); this.singG = this.gain(0); this.sing.connect(this.singG).connect(this.worldBus);
+    this.skidF = this.filter('bandpass', 1500, 3.2); this.skid = this.gain(0); noise.connect(this.skidF).connect(this.skid); this.plug(this.skid, this.skid, this.worldBus);
+    this.sing = this.osc('triangle', 780); this.singG = this.gain(0); this.sing.connect(this.singG); this.plug(this.singG, this.singG, this.worldBus);
     const flutter = this.osc('sine', 27), fg = this.gain(24); flutter.connect(fg).connect(this.sing.frequency);
-    this.chargeO = this.osc('triangle', 440); this.chargeG = this.gain(0); this.chargeO.connect(this.chargeG).connect(this.worldBus);
+    this.chargeO = this.osc('triangle', 440); this.chargeG = this.gain(0); this.chargeO.connect(this.chargeG); this.plug(this.chargeG, this.chargeG, this.worldBus);
 
     const s = this.osc('square', 760), wail = this.osc('triangle', 0.62), wg = this.gain(270), sl = this.filter('lowpass', 1300, 0.8); wail.connect(wg).connect(s.frequency); s.connect(sl); this.siren = this.loop(sl, this.worldBus);
     const gr = this.osc('sawtooth', 74), gl = this.osc('sine', 23), gm = this.gain(0.5), gd = this.gain(0.5), gf = this.filter('lowpass', 520, 4); gl.connect(gd).connect(gm.gain); gr.connect(gf).connect(gm); this.growl = this.loop(gm, this.worldBus);
@@ -271,7 +276,8 @@ export class GameAudio {
   /** Aims a parameter, and leaves the clock alone when it is already there. */
   private set = (a: AudioParam, v: number, k = 0.03): void => {
     const was = this.last.get(a); if (was !== undefined && Math.abs(v - was) <= Math.abs(was) * 0.003) return;
-    this.last.set(a, v); a.setTargetAtTime(v, this.ac!.currentTime, k);
+    const t = this.ac!.currentTime, p = this.plugs.get(a); if (p) { if (v > 0 && !p.in) { p.node.connect(p.to); p.in = true; } p.off = t + k * 9 + 0.1; } // nine time constants down it is far under hearing
+    this.last.set(a, v); a.setTargetAtTime(v, t, k);
   };
 
   /** Once per rendered frame. timeScale lets slow motion bend the pitch. */
@@ -334,6 +340,7 @@ export class GameAudio {
       const b = v.kind === 'bus' ? 185 : v.kind === 'tempo' ? 262 : v.kind === 'auto' ? 440 : v.kind === 'bike' ? 494 : v.kind === 'cyclist' ? 0 : 349 + (v.id % 3) * 26, o = this.at(v.x, v.z, 0.8);
       if (b) { this.fx.honk(o, this.t, b, 0.09); if (v.id % 2) this.fx.honk(o, this.t + 0.2, b, 0.12); } else { this.fx.bell(o, this.t, 100, 0.25, 0.2); this.fx.bell(o, this.t + 0.12, 100, 0.25, 0.3); }
     }
+    if (t > this.parkT) { this.parkT = t + 0.5; this.park(t); }
     if (this.gate.size > 120) for (const [k, v] of this.gate) if (v < t - 5) this.gate.delete(k);
   }
 
