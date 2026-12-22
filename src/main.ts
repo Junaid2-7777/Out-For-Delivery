@@ -22,6 +22,16 @@ import { COLOURS } from './game/config';
 import type { Debrief, ModeId } from './types';
 import { clamp, damp } from './game/math';
 
+/** Prints the riding HUD once behind the loader, all but clear: its first paint builds the browser's own shaders, which cost Start two long frames. Returns the undo. */
+function proofHud(): () => void {
+  const hud = document.querySelector<HTMLElement>('#ui .hud'); if (!hud) return () => {};
+  const { hidden, style } = hud, veil = { visibility: 'visible', opacity: '.01', transition: 'none', animation: 'none' }, all = document.createElement('style');
+  // Every paper lies in its place at once, also those that only slide in later.
+  all.textContent = '#ui .hud * { opacity: 1 !important; visibility: visible !important; transform: none !important; translate: none !important; transition: none !important; animation: none !important; }';
+  document.head.append(all); hud.hidden = false; for (const [k, v] of Object.entries(veil)) style.setProperty(k, v, 'important');
+  return () => { all.remove(); hud.hidden = hidden; for (const k of Object.keys(veil)) style.removeProperty(k); };
+}
+
 async function boot(): Promise<void> {
   if (!hasWebGL2()) { showNotice('This press needs WebGL 2', 'Out for Delivery draws its city with your graphics chip, and this browser is not letting it. Turn on hardware acceleration in the browser settings, or open the game in a recent Chrome, Edge, Firefox or Safari.', 'Try again'); return; }
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
@@ -95,7 +105,9 @@ async function boot(): Promise<void> {
 
   title(); red.update(ctx, rig.cam, 0); city.settle(red.focus, rig.cam); // the town round the menu is hung before the loader lifts
   const ppos = new THREE.Vector3();
+  const inked = proofHud();
   await warmUp(stage, rig.cam, Object.fromEntries(Object.entries(SPECS).map(([k, v]) => [k, v.colours])), (k) => { if (k < 1) ui.loading(0.85 + 0.15 * k); });
+  inked();
   // Only now, so the warm-up has drawn everything the shot hides.
   red.dress({ rider: views.player.root, traffic: views.group, town: city.group, clear: [game.street.group, markers.group, fx.group] });
   stage.onLost = () => pause(true);
