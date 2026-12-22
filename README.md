@@ -3,7 +3,7 @@
 > You ride for Sijjy. The food is hot, the promise is ten minutes, and the whole
 > city wants a piece of you.
 
-![A chase through the city](docs/media/chase.webp)
+![Dogs and a traffic cop chase the scooter](docs/media/chase.gif)
 
 **You are a delivery rider. Everyone is chasing you. Get dinner there anyway.**
 
@@ -19,9 +19,11 @@ restarts at once. Built from scratch during LARPATHON on 22 December 2026.
 
 | | |
 |---|---|
-| ![Title screen](docs/media/title.webp) | ![Drifting out of a junction, with the order card and shift goals](docs/media/hook.webp) |
-| ![Dogs and traffic close in on the main road](docs/media/near.webp) | ![Traffic takes out a chaser](docs/media/run.webp) |
-| ![Down the market lane after dark](docs/media/wreck.webp) | ![Night](docs/media/night.webp) |
+| ![The start menu prints itself in and changes modes](docs/media/menu.gif) | ![A crash becomes a single printed frame](docs/media/impact.gif) |
+| ![Jumping the harbour ramps](docs/media/jump.gif) | ![A chase at night in the monsoon](docs/media/monsoon.gif) |
+| ![A live AI line turns over to show how it was written](docs/media/proof.gif) | ![The end of a run, with whoever caught you](docs/media/ending.gif) |
+
+<img src="docs/media/phone.gif" width="280" alt="The game on a phone, with thumb controls">
 
 ## Play it locally
 
