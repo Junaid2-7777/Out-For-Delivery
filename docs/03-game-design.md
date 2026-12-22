@@ -94,7 +94,8 @@ points into, on the side of the held key (or the more open side), and 40% of a
 square hit becomes speed along the wall. Bars return to centre in 50 ms.
 
 Only near head-on hits cost a scooter segment: closing at 23 m/s with a
-vehicle, or 18.5 m/s with a wall, which needs a boost.
+vehicle, or 18.5 m/s with a wall, which needs a boost. For 0.8 s after a big-air landing
+a wall is only a bump.
 
 Live values are in `src/game/config.ts`, which wins over this table. Top speed
 is now 18 m/s, 26 with nitro.

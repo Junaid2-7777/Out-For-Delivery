@@ -39,6 +39,8 @@ export class Scooter implements Body {
   private gripT = 0;
   /** in the air off a kicker rather than a speed breaker: floats longer and lands softer */
   private kicked = false; private airT = 0;
+  /** seconds left after a big landing in which a wall is only a bump: nobody can steer out of that in time */
+  private landT = 0;
   /** last dry ground before a jump, for whoever falls short of the far bank */
   private dryX = 0; private dryZ = 0; private dryH = 0;
   /** seconds left of being led along whatever is in the way, and the heading that gets out */
@@ -52,7 +54,7 @@ export class Scooter implements Body {
     this.x = this.px = x; this.z = this.pz = z; this.h = this.ph = h;
     this.y = this.py = this.vy = 0;
     this.vx = Math.sin(h) * speed; this.vz = Math.cos(h) * speed;
-    this.steer = this.slip = this.lean = this.nitro = this.invuln = this.slowed = this.driftTime = this.gripT = this.boost = this.boostAdd = this.charge = this.leadT = this.spin = 0;
+    this.steer = this.slip = this.lean = this.nitro = this.invuln = this.slowed = this.driftTime = this.gripT = this.boost = this.boostAdd = this.charge = this.leadT = this.spin = this.landT = 0;
     this.turnMul = this.ramMul = 1;
     this.drifting = false; this.alive = true; this.grounded = true; this.kicked = false;
     this.dryX = x; this.dryZ = z; this.dryH = h;
@@ -64,6 +66,7 @@ export class Scooter implements Body {
     this.nitro = Math.max(0, this.nitro - dt);
     this.slowed = Math.max(0, this.slowed - dt);
     this.boost = Math.max(0, this.boost - dt);
+    this.landT = Math.max(0, this.landT - dt);
 
     const surface = ctx.map.surface(this.x, this.z);
     const loose = surface === 'dust' ? S.dustGrip : surface === 'sand' ? S.sandGrip : 1;
@@ -147,6 +150,7 @@ export class Scooter implements Body {
         const strength = -this.vy * (this.kicked ? S.softLanding : 1), air = this.kicked ? this.airT : 0;
         this.y = floor; this.vy = 0; this.grounded = true; this.kicked = false;
         ctx.bus.emit('land', { x: this.x, z: this.z, strength });
+        if (air > 0.6) this.landT = 0.8;
         if (air > 0.6 && this.alive) ctx.bus.emit('bigAir', { seconds: air, x: this.x, z: this.z });
       }
     } else if (floor > 0 || this.y > 0) {
@@ -172,7 +176,8 @@ export class Scooter implements Body {
     const hit = collideWorld(ctx.map, this, S.wallBounce, S.wallKeep);
     if (hit) {
       if (hit.speed > 3.5) {
-        ctx.bus.emit('impact', { x: hit.x, z: hit.z, strength: hit.speed, with: 'wall', nx: hit.nx, nz: hit.nz, heavy: hit.speed > S.heavyHit });
+        const strength = this.landT > 0 ? Math.min(hit.speed, 6) : hit.speed;
+        ctx.bus.emit('impact', { x: hit.x, z: hit.z, strength, with: 'wall', nx: hit.nx, nz: hit.nz, heavy: strength > S.heavyHit });
       } else if (this.speed > 5) ctx.bus.emit('scrape', { x: hit.x, z: hit.z, strength: this.speed });
       this.deflect(ctx, hit.nx, hit.nz, hit.speed);
     }

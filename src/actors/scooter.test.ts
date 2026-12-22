@@ -51,6 +51,17 @@ describe('scooter', () => {
     expect(seen).toEqual(['splash']); expect(c.map.drivable(c.player.x, c.player.z)).toBe(true);
   });
 
+  it('takes a wall straight after a big landing as a bump', () => {
+    const hits = [0, 0.8].map((landT) => {
+      const c = world(); let hit: { strength: number; heavy: boolean } | null = null;
+      c.bus.on('impact', (e) => { hit ??= e; });
+      c.player.place(c.map.spawn.x, c.map.spawn.z, Math.PI / 2, 24); Object.assign(c.player, { landT });
+      for (let n = 0; n < 90 && !hit; n++) { c.player.vx = 24; c.player.step(c, none, DT); }
+      return hit!;
+    });
+    expect(hits[0]).toMatchObject({ heavy: true }); expect(hits[1]).toMatchObject({ heavy: false, strength: 6 });
+  });
+
   it('never ends a step inside a building or with a broken number', () => {
     for (let seed = 1; seed <= 12; seed++) {
       const c = world(), r = new Rng(seed); let ctl = none;
@@ -82,8 +93,8 @@ describe('map', () => {
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
       if (map.solid(c, r)) continue;
       const out = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => !map.solid(c + a, r + b));
-      // the only stubs are the ones a kicker turns into a way across the water
-      if (out.length < 2) expect(map.ramps.some((k) => map.col(k.x) === c && map.row(k.z) === r), `${c},${r}`).toBe(true);
+      // the only stubs are the ones a kicker turns into a way across the water, and the pier end it lands towards
+      if (out.length < 2) expect(map.ramps.some((k) => Math.abs(map.col(k.x) - c) < 3 && map.row(k.z) === r), `${c},${r}`).toBe(true);
     }
   });
 
