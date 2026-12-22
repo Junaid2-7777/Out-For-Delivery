@@ -3,6 +3,7 @@ import type { ShiftWriter } from '../ai/writer';
 import type { FlowField } from '../world/flow';
 import { CFG } from '../game/config';
 import { clamp, dist } from '../game/math';
+import { Rng } from '../game/rng';
 
 const O = CFG.order;
 
@@ -17,12 +18,16 @@ const FIRST: Omit<OrderSpec, 'id'>[] = [
 export class Orders implements System {
   private near = false;
   private lastDrop = '';
+  /** Its own stream, one per order, so a run's jobs never depend on how it was ridden. */
+  private rng = new Rng(1);
+  private count = 0;
   constructor(private writer: ShiftWriter, private route: FlowField) {}
 
   reset(ctx: GameCtx): void {
     ctx.run.order = null; this.lastDrop = ''; this.near = false;
+    this.count = 0; this.reseed(ctx);
     if (ctx.run.phase === 'title') return;
-    const spec: OrderSpec = { id: 'first', ...FIRST[ctx.rng.int(0, FIRST.length - 1)] };
+    const spec: OrderSpec = { id: 'first', ...FIRST[this.rng.int(0, FIRST.length - 1)] };
     const pickup = ctx.map.pickups[0], drop = ctx.map.drops[0];
     this.make(ctx, spec, pickup, drop);
     this.collect(ctx, ctx.run.order!);
@@ -42,13 +47,17 @@ export class Orders implements System {
 
   private pathLength(a: Spot, b: Spot): number { return Math.abs(a.x - b.x) + Math.abs(a.z - b.z); }
 
-  /** Next order: pickup close to the player, drop a good ride away. */
+  private reseed(ctx: GameCtx): void { this.rng = new Rng(ctx.run.seed ^ Math.imul(++this.count, 0x9e3779b1)); }
+
+  /** Next order: pickup close to the player, drop a good ride away. The daily picks by order number, so everyone gets the same jobs. */
   next(ctx: GameCtx): void {
-    const p = ctx.player, spec = this.writer.nextOrder(ctx);
+    this.reseed(ctx);
+    const daily = ctx.run.mode === 'daily', last = daily ? ctx.map.drops.find((d) => d.id === this.lastDrop) : null;
+    const p = last ?? ctx.player, spec = this.writer.nextOrder(ctx), step = daily ? this.count - 2 : ctx.run.deliveries;
     const picks = [...ctx.map.pickups].filter((s) => dist(s.x, s.z, p.x, p.z) > 35).sort((a, b) => dist(a.x, a.z, p.x, p.z) - dist(b.x, b.z, p.x, p.z));
-    const pickup = picks[ctx.rng.chance(0.7) ? 0 : 1] ?? ctx.map.pickups[0];
-    const drops = ctx.map.drops.filter((d) => d.id !== this.lastDrop && this.pathLength(pickup, d) > 80 && this.pathLength(pickup, d) < 90 + 60 * (1 + ctx.run.deliveries * 0.4));
-    this.make(ctx, spec, pickup, ctx.rng.pick(drops.length ? drops : ctx.map.drops.filter((d) => this.pathLength(pickup, d) > 60)));
+    const pickup = picks[this.rng.chance(0.7) ? 0 : 1] ?? ctx.map.pickups[0];
+    const drops = ctx.map.drops.filter((d) => d.id !== this.lastDrop && this.pathLength(pickup, d) > 80 && this.pathLength(pickup, d) < 90 + 60 * (1 + step * 0.4));
+    this.make(ctx, spec, pickup, this.rng.pick(drops.length ? drops : ctx.map.drops.filter((d) => this.pathLength(pickup, d) > 60)));
   }
 
   private collect(ctx: GameCtx, o: ActiveOrder): void {
@@ -81,6 +90,7 @@ export class Orders implements System {
     }
     o.timeLeft -= dt;
     if (o.spec.traits.includes('spill') && p.driftTime > 0.9) this.damage(ctx, 14 * dt);
+    if (o.lost) { this.finish(ctx, 'stolen'); return; }
     if (o.stolenBy !== null) return;
     const d = dist(p.x, p.z, o.drop.x, o.drop.z);
     if (!this.near && this.route.metres(p.x, p.z) < O.nearAt) { this.near = true; ctx.bus.emit('orderNear', { order: o, distance: d }); }

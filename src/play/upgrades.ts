@@ -1,5 +1,6 @@
 import type { GameCtx, System, UpgradeId } from '../types';
 import { CFG } from '../game/config';
+import { Rng } from '../game/rng';
 
 const U = CFG.upgrades;
 
@@ -27,10 +28,11 @@ export class Upgrades implements System {
 
   offer(ctx: GameCtx): UpgradeId[] {
     const have = new Set(ctx.run.upgrades); if (ctx.run.active) have.add(ctx.run.active.id);
-    const all = (Object.keys(UPGRADE_INFO) as UpgradeId[]).filter((u) => !have.has(u));
+    // Drawn from the seed and the drop number alone, so the daily deals everyone the same cards.
+    const rng = new Rng(ctx.run.seed ^ Math.imul(ctx.run.results.length + 1, 0x85ebca6b));
     // The first pick always shows the three clearest verbs.
-    if (ctx.run.deliveries <= 1 && have.size === 0) return ctx.rng.shuffle(['nitro', 'biscuits', 'oil'] as UpgradeId[]);
-    return ctx.rng.shuffle(all).slice(0, 3);
+    if (ctx.run.deliveries <= 1 && have.size === 0) return rng.shuffle(['nitro', 'biscuits', 'oil'] as UpgradeId[]);
+    return rng.shuffle(Object.keys(UPGRADE_INFO) as UpgradeId[]).filter((u) => !have.has(u)).slice(0, 3);
   }
 
   take(ctx: GameCtx, id: UpgradeId): void {

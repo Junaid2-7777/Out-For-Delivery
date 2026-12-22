@@ -151,13 +151,22 @@ export class Game {
     this.ctx.bus.emit('runStart', { mode });
   }
 
+  /** A run left with R or from the pause screen still counts towards the personal best. */
+  private bankBest(): void {
+    const r = this.ctx.run, best = this.store.data.best, key = this.store.bestKey(r.mode);
+    if (r.mode === 'free' || !['playing', 'paused', 'picking'].includes(r.phase) || r.earnings <= (best[key] ?? 0)) return;
+    best[key] = r.earnings; this.store.save();
+  }
+
   private setup(mode: ModeId): void {
+    this.bankBest();
     const { ctx } = this, seed = mode === 'daily' ? daySeed() : (Math.random() * 2 ** 31) | 0;
     ctx.rng = new Rng(seed); ctx.time = 0; ctx.run = freshRun(mode, seed);
     const s = ctx.map.spawn; ctx.player.place(s.x, s.z, s.h, 9);
     this.hitStop = this.slowT = this.endT = this.slowReady = 0; this.offerT = -1; this.acc = 0; this.summary = null; this.patched = false;
     this.lastHeat = Math.floor(ctx.run.heat);
-    this.director.grudges = this.store.data.grudges;
+    // Personal grudges would make the daily a different city for everyone.
+    this.director.grudges = mode === 'daily' ? [] : this.store.data.grudges;
     this.upgrades.reset(ctx); this.scoring.reset(); this.traffic.reset(ctx); this.street.reset(ctx); this.director.reset(ctx);
   }
 

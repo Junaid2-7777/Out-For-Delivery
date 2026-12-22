@@ -119,6 +119,8 @@ export interface ActiveOrder {
   baseFare: number;
   stopTimer: number; // cash orders: seconds stopped inside the ring
   stolenBy: number | null; // chaser id
+  /** the thief got away with it; the order ends as stolen on the next step */
+  lost?: boolean;
   honkedAtDrop: boolean;
   bites: number;
   hits: number;

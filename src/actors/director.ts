@@ -187,8 +187,8 @@ export class Director implements System {
       const o = ctx.run.order;
       if (!o || o.stolenBy !== a.id) { a.hasOrder = false; if (a.phase === 'flee') a.setPhase('leave', 0); }
       else if ((a.carryT -= dt) <= 0) {
-        // Gone. Orders cancels anything this late on its next step.
-        o.stolenBy = null; o.timeLeft = -100; a.hasOrder = false; a.setPhase('leave', 0);
+        // Gone. Orders ends it as stolen on its next step.
+        o.lost = true; a.hasOrder = false; a.setPhase('leave', 0);
       }
     }
   }
