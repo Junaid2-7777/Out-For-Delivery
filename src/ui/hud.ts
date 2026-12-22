@@ -4,18 +4,20 @@ import type { ActiveOrder, Chaser, ChaserKind, GameCtx, OrderResult, Review, Upg
 import type { Store } from '../save/store';
 import type { FlowField } from '../world/flow';
 import { UPGRADE_INFO } from '../play/upgrades';
-import { KIND_COLOUR, KIND_ICON, PORTRAIT, UPGRADE_ART, bagIcon, flame, scooterIcon, stars } from './art';
+import { KIND_COLOUR, KIND_ICON, UPGRADE_ART, bagIcon, flame, scooterIcon, stars } from './art';
 import { sMarkSmall } from './brand';
+import { Callouts, worth } from './callout';
+import './callout.css';
 import { OUT, SPRING, type Refs, bump, cssVar, digits, el, flag, isCalm, isCoarse, num, play, refs, text } from './dom';
 import { goalDone, goalsCard } from './cards';
 import type { Progress } from '../play/progress-run';
-import { KIND_WORDS, STAMP_WORDS, TRAIT_WORDS, esc, money } from './words';
+import { BUMP_WORDS, HEAT_WORDS, STAMP_WORDS, TRAIT_WORDS, esc, money } from './words';
 
 const v3 = new THREE.Vector3();
 const RING = 2 * Math.PI * 27;
 const MAX_ARROWS = 7;
 
-interface Slip { root: HTMLElement; k: Refs; order: ActiveOrder }
+interface Slip { root: HTMLElement; k: Refs; order: ActiveOrder; pay: number; tell: number }
 interface Arrow { root: HTMLElement; tip: HTMLElement; icon: HTMLElement; kind: ChaserKind | null; on: boolean; x: number; y: number }
 
 export class Hud {
@@ -25,28 +27,24 @@ export class Hud {
   private pips: Element[] = [];
   private arrows: Arrow[] = [];
   private shown = 0; private eventT = 0; private whoT = 0; private hurtT = 0; private w = 1; private h = 1; private rem = 16;
-  private hint = -1; private hintT = 0; private steerT = 0; private driftT = 0; private aim = { x: 0, z: 0 };
+  private calls: Callouts; private side = 1; private bx = 0; private by = 0; private mute = 0; private payT = 0; private endT = 0; private word = -1;
   private near: (Chaser | null)[] = new Array(MAX_ARROWS).fill(null); private nearD = new Float32Array(MAX_ARROWS);
   private hpEls: HTMLElement[] = []; private passiveCount = -1; private heldId: UpgradeId | null = null;
-  private cause = ''; private goalsWait = false; private kicked = false; private kickT = 0; private mx = 0; private my = 0;
+  private cause = ''; private goalsWait = false; private kickT = 0; private sx = 0; private sy = 0;
   private boxes: DOMRect[] = []; private boxT = 0;
 
   constructor(private ctx: GameCtx, private store: Store, private progress: Progress) {
     this.root = el(`<div class="hud" hidden>
       <div class="slips" data-k="slips"></div>
-      <div class="heat" data-k="heat"><div class="flames" data-k="flames">${[0, 1, 2, 3, 4].map((i) => `<i>${flame(i)}</i>`).join('')}</div><div class="who" data-k="who"></div></div>
-      <div class="cash"><div class="cash-tag" data-k="cash"><small>Rs</small><b data-k="earn">0</b></div><div class="gain" data-k="gain"></div><div class="banked" data-k="banked"></div><div class="tobest" data-k="tobest"></div></div>
-      <div class="ride" data-k="ride"><div class="row">${scooterIcon}<div class="hp" data-k="hp"></div></div><div class="row" data-k="bagrow">${bagIcon}<div class="bag"><i data-k="bag"></i></div></div></div>
+      <div class="heat" data-k="heat"><div class="flames" data-k="flames">${[0, 1, 2, 3, 4].map((i) => `<i>${flame(i)}</i>`).join('')}</div><div class="heat-word" data-k="heatWord"></div><div class="who off" data-k="who"></div></div>
+      <div class="cash" data-k="till"><div class="cash-tag" data-k="cash"><small>Rs</small><b data-k="earn">0</b></div><div class="gain" data-k="gain"></div><div class="banked" data-k="banked"></div><div class="tobest" data-k="tobest"></div></div>
+      <div class="ride" data-k="ride"><div class="row">${scooterIcon}<div class="hp" data-k="hp"></div></div><div class="row" data-k="bagrow">${bagIcon}<div class="bag"><i data-k="bag"></i></div></div><b class="last-hit">One more hit!</b></div>
       <div class="kit"><div class="passives" data-k="passives"></div><div class="held" data-k="held" hidden>
         <svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="27"/><circle data-k="charge" cx="32" cy="32" r="27" stroke-dasharray="${RING}"/></svg><div class="held-art" data-k="heldArt"></div><kbd>E</kbd><span data-k="heldName"></span></div></div>
       <div class="arrows" data-k="arrows"></div>
-      <div class="mult" data-k="mult"><div class="mult-disc" data-k="disc"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27"/><circle data-k="hold" cx="32" cy="32" r="27" stroke-dasharray="${RING}"/></svg><b data-k="multN">x1.0</b></div><div class="event" data-k="event"></div><div class="kick" data-k="kick"></div></div>
+      <div class="mult" data-k="mult"><div class="mult-disc" data-k="disc"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27"/><circle data-k="hold" cx="32" cy="32" r="27" stroke-dasharray="${RING}"/></svg><small>Pay</small><b data-k="multN">x1.0</b></div><div class="event" data-k="event"></div><div class="kick" data-k="kick"></div></div>
       <div class="fly" data-k="fly"></div>
       <div class="pull" data-k="pull"><b>PULL AWAY!</b><i><u data-k="bust"></u></i></div>
-      <div class="hint" data-k="hint"></div>
-      <div class="pop" data-k="pop"></div>
-      <div class="nemesis" data-k="nemesis"></div>
-      <div class="goal-pop" data-k="goals"></div>
       <div class="reviews-pop" data-k="reviews"></div>
       <div class="slam" data-k="slam"></div>
     </div>`);
@@ -57,44 +55,41 @@ export class Hud {
       k.arrows.append(a);
       this.arrows.push({ root: a, tip: a.children[0] as HTMLElement, icon: a.children[1] as HTMLElement, kind: null, on: false, x: 0, y: 0 });
     }
+    this.calls = new Callouts(ctx, store, () => this.riding, (s) => this.who(s));
+    k.heat.append(this.calls.late); k.slam.before(this.calls.stage); k.reviews.before(this.calls.strips);
     this.wire();
   }
+  private get riding(): boolean { return this.ctx.run.phase !== 'title' && !this.root.hidden; }
 
   resize(w: number, h: number, rem: number): void { this.w = w; this.h = h; this.rem = rem; this.boxT = 0; }
 
   private wire(): void {
     const { bus } = this.ctx, k = this.k;
-    const riding = () => this.ctx.run.phase !== 'title' && !this.root.hidden;
+    const riding = () => this.riding;
     bus.on('orderNew', (e) => { if (riding()) this.newSlip(e.order); });
-    bus.on('orderPickup', (e) => { if (this.slip?.order === e.order) { flag(this.slip.root, 'dropping', true); play(this.slip.k.dest, [{ transform: 'translateX(-1rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240, OUT); } });
+    bus.on('orderPickup', (e) => { if (this.slip?.order === e.order) { flag(this.slip.root, 'dropping', true); this.tell(this.slip); play(k.bagrow, [{ transform: 'translateY(-3.5rem) scale(1.7) rotate(-14deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 380, SPRING, 80); play(this.slip.k.dest, [{ transform: 'translateX(-1rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240, OUT); } });
     bus.on('orderDamage', () => { if (riding()) play(k.bagrow, [{ transform: 'translateX(-.5rem)' }, { transform: 'translateX(.35rem)' }, { transform: 'none' }], 220); });
     bus.on('orderDone', (e) => { if (riding()) this.done(e.result); });
     bus.on('heat', (e) => {
       if (!riding()) return;
       const p = this.pips[Math.max(0, e.level - 1)];
       if (p) play(p, [{ transform: 'scale(1.9) rotate(-12deg)' }, { transform: 'scale(1)' }], 350);
-      if (e.up && e.level === 5) this.who('Everyone is after you');
     });
-    bus.on('chaserSpawn', (e) => {
-      if (!riding() || this.ctx.run.phase === 'ending') return;
-      if (e.announced) this.nemesis(e.chaser, e.announced);
-      else this.who(`${e.chaser.name || KIND_WORDS[e.chaser.kind]} joined`);
-    });
-    bus.on('chaserWake', (e) => { if (riding() && e.chaser.kind === 'dogs') this.who(`${e.chaser.name} woke up`); });
     bus.on('multiplier', (e) => {
       if (!riding()) return;
-      this.event(e.reason, e.delta, e.delta >= 0 ? 'good' : 'bad');
+      this.event(e.delta < 0 ? BUMP_WORDS[e.reason] ?? e.reason : e.reason, e.delta, e.delta >= 0 ? 'good' : 'bad');
       bump(k.disc, e.delta >= 0 ? 1.3 : 0.7);
     });
     bus.on('bank', (e) => { if (riding()) this.bank(e.tier, e.bonus); });
-    bus.on('popup', (e) => { if (riding()) this.pop(e.text, e.tone); });
+    // The label moves off the wreck it is about.
+    bus.on('chaserWreck', (e) => { const p = this.ctx.player; if (Math.hypot(e.x - p.x, e.z - p.z) < 14) this.side = e.x > p.x ? -1 : 1; });
     bus.on('driftBoost', (e) => {
       if (!riding()) return;
-      this.kicked = true; this.kickT = 0.65;
+      this.kickT = 0.65;
       text(k.kick, e.tier > 1 ? 'Big kick!' : 'Kick!'); flag(k.kick, 'max', e.tier > 1);
       k.kick.animate([{ transform: 'translateX(-1rem) skewX(-14deg) scale(.5)', opacity: 0 }, { transform: `skewX(-14deg) scale(${e.tier > 1 ? 1.25 : 1.05})`, opacity: 1, offset: 0.16 }, { transform: 'skewX(-14deg)', opacity: 1, offset: 0.7 }, { transform: 'translateX(1.6rem) skewX(-24deg)', opacity: 0 }], { duration: 620, easing: 'ease-out' });
     });
-    this.progress.onGoal = (g) => { if (riding()) { this.slideIn(goalDone(g), 2600); bus.emit('uiBlip', { kind: 'ok' }); } };
+    this.progress.onGoal = (g) => { if (riding()) { this.calls.paper(() => goalDone(g), 2.6); bus.emit('uiBlip', { kind: 'ok' }); } };
     bus.on('playerHurt', (e) => {
       if (!riding()) return;
       this.hurtT = 1; const lost = this.hpEls[e.hp];
@@ -114,12 +109,11 @@ export class Hud {
   /** The run has already begun when this is called, so the first order is read from it. */
   show(): void {
     const { run } = this.ctx, k = this.k;
-    k.slips.textContent = ''; k.reviews.textContent = ''; k.nemesis.textContent = ''; text(k.event, ''); text(k.who, ''); k.gain.textContent = ''; k.slam.textContent = ''; k.goals.textContent = ''; k.banked.textContent = ''; k.pop.textContent = ''; text(k.fly, '');
-    this.slip = null; this.shown = run.earnings; this.eventT = this.whoT = this.hurtT = 0; this.cause = '';
+    k.slips.textContent = ''; k.reviews.textContent = ''; text(k.event, ''); text(k.who, ''); k.gain.textContent = ''; k.slam.textContent = ''; k.banked.textContent = ''; k.fly.textContent = '';
+    this.slip = null; this.shown = run.earnings; this.eventT = this.whoT = this.hurtT = this.mute = this.payT = this.endT = 0; this.cause = ''; this.word = -1; this.calls.reset();
     this.passiveCount = -1; this.heldId = null; k.held.hidden = true;
-    this.hint = this.store.data.seenIntro || run.mode === 'free' ? -1 : 0; this.hintT = this.steerT = this.driftT = 0; this.paintHint();
     // A first-time rider has enough to read, so the goals wait for the first drop.
-    this.goalsWait = !this.store.data.seenIntro; this.kicked = false; if (!this.goalsWait) this.showGoals();
+    this.goalsWait = !this.store.data.seenIntro; if (!this.goalsWait) this.showGoals();
     digits(k.earn, run.earnings, money); flag(this.root, 'over', false);
     this.root.hidden = false;
     if (run.order) this.newSlip(run.order);
@@ -127,32 +121,25 @@ export class Hud {
     play(k.ride, [{ transform: 'translateY(6rem)' }, { transform: 'none' }], 340, SPRING, 120);
     play(k.cash, [{ transform: 'translateX(9rem)' }, { transform: 'none' }], 340, SPRING, 90);
   }
-  private showGoals(): void { this.goalsWait = false; if (this.progress.goals.length) this.slideIn(goalsCard(this.progress.goals), 3000); }
-  /** One paper card at a time on the right edge. */
-  private slideIn(n: HTMLElement, stay: number): void {
-    this.k.goals.replaceChildren(n);
-    play(n, [{ transform: 'translateX(112%) rotate(5deg)' }, { transform: 'none' }], 320, SPRING);
-    const s = n.querySelector('.stamp'); if (s) play(s, [{ transform: 'rotate(-26deg) scale(2.8)', opacity: 0 }, { transform: 'rotate(-9deg)', opacity: 1 }], 200, 'cubic-bezier(.5,0,.9,.6)', 260);
-    n.animate([{ transform: 'none', opacity: 1 }, { transform: isCalm() ? 'none' : 'translateX(115%)', opacity: 0 }], { duration: 220, delay: stay, fill: 'forwards', easing: 'ease-in' }).onfinish = () => n.remove();
-  }
+  private showGoals(): void { this.goalsWait = false; if (this.progress.goals.length) this.calls.paper(() => goalsCard(this.progress.goals), 3); }
 
-  /** The multiplier leaves the scooter, lands on the price tag and pays. */
+  /** What a banked multiplier buys on top of the cash. */
   private bank(tier: 1 | 2 | 3, bonus: number): void {
-    const { k } = this, f = k.fly;
-    text(f, `x${this.ctx.run.multiplier.toFixed(1)}`);
-    const from = `translate(${this.mx.toFixed(0)}px,${this.my.toFixed(0)}px)`, to = `translate(${(this.w - this.rem * 7).toFixed(0)}px,${(this.rem * 1.6).toFixed(0)}px)`;
-    if (!isCalm()) f.animate([{ transform: `${from} scale(1)`, opacity: 1 }, { transform: `${from} scale(1.45)`, opacity: 1, offset: 0.25 }, { transform: `${to} scale(.7)`, opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.5,0,.7,1)' });
-    const b = el(`<span class="t${tier}">${['', 'Multiplier bonus', 'Kit refilled', 'Scooter fixed'][tier]} <b>+Rs ${bonus}</b></span>`);
+    const { k } = this, b = el(`<span class="t${tier}">${['', 'Pay streak bonus', 'Kit refilled', 'Scooter fixed'][tier]} <b>+Rs ${bonus}</b></span>`);
     k.banked.replaceChildren(b);
-    b.animate([{ transform: 'translateY(-.8rem) scale(.7)', opacity: 0 }, { transform: 'none', opacity: 1, offset: 0.08 }, { transform: 'none', opacity: 1, offset: 0.9 }, { opacity: 0 }], { duration: 2400, delay: 460, fill: 'both', easing: 'ease-out' }).onfinish = () => b.remove();
+    b.animate([{ transform: 'translateY(-.8rem) scale(.7)', opacity: 0 }, { transform: 'none', opacity: 1, offset: 0.08 }, { transform: 'none', opacity: 1, offset: 0.9 }, { opacity: 0 }], { duration: 2400, delay: 700, fill: 'both', easing: 'ease-out' }).onfinish = () => b.remove();
     if (tier >= 2 && !k.held.hidden) play(k.held, [{ transform: 'scale(1.35) rotate(10deg)' }, { transform: 'none' }], 360, SPRING, 460);
     if (tier >= 3) play(k.ride, [{ transform: 'scale(1.14) rotate(-3deg)' }, { transform: 'none' }], 360, SPRING, 460);
   }
 
-  private pop(s: string, tone: 'good' | 'bad' | 'info'): void {
-    const n = el(`<span class="${tone}">${esc(s)}</span>`);
-    this.k.pop.replaceChildren(n);
-    n.animate([{ transform: 'translateY(2.4rem) rotate(-4deg)', opacity: 0 }, { transform: 'rotate(-1deg)', opacity: 1, offset: 0.09 }, { transform: 'rotate(-1deg)', opacity: 1, offset: 0.9 }, { opacity: 0 }], { duration: 2400, easing: 'ease-out' }).onfinish = () => n.remove();
+  /** The sum prints behind the scooter, then flies into the price tag and pays. */
+  private sum(r: OrderResult): void {
+    const f = this.k.fly, up = Math.cos(this.ctx.player.h) < 0, m = r.multiplier > 1.04;
+    f.innerHTML = m ? `Rs ${money(r.pay / r.multiplier)} <em>x${r.multiplier.toFixed(1)}</em> = <b>Rs ${money(r.pay)}</b>` : `<b>Rs ${money(r.pay)}</b>`;
+    const x = Math.max(this.rem * 11, Math.min(this.w - this.rem * 11, this.sx)), y = this.sy + this.rem * (up ? 5.5 : -7.5);
+    const from = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translateX(-50%)`, to = `translate(${(this.w - this.rem * (isCoarse() ? 9 : 6)).toFixed(0)}px,${(this.rem * 1.8).toFixed(0)}px) translateX(-50%)`;
+    this.payT = isCalm() ? 0 : 0.72;
+    if (!isCalm()) f.animate([{ transform: `${from} scale(.4) rotate(-6deg)`, opacity: 0 }, { transform: `${from} scale(1.1)`, opacity: 1, offset: 0.16 }, { transform: `${from} scale(1)`, opacity: 1, offset: 0.58, easing: 'cubic-bezier(.6,0,.8,.6)' }, { transform: `${to} scale(.45)`, opacity: 1 }], { duration: 760 });
   }
 
   hide(): void { this.root.hidden = true; }
@@ -162,20 +149,24 @@ export class Hud {
     const s = o.spec;
     const root = el(`<div class="slip paper"><div class="paper-in">
       <div class="slip-top">${sMarkSmall()}<span class="todo"><em class="t-pick">Pick up from</em><em class="t-drop">Deliver to</em><em class="t-thief">Stolen! Ram the thief</em></span><span class="metres"><b data-k="m">0</b> m</span></div>
-      <div class="slip-main"><div class="dest" data-k="dest"></div><div class="time" data-k="time"><b data-k="sec">0</b><small data-k="tl">sec</small></div></div>
-      <div class="dish">${esc(s.dish)}</div><div class="cust">${esc(s.customer)}</div><div class="note">${esc(s.note)}</div>
-      ${s.traits.length ? `<div class="traits">${s.traits.map((t) => `<span class="trait"><b>${TRAIT_WORDS[t][0]}</b>${TRAIT_WORDS[t][1]}</span>`).join('')}</div>` : ''}
+      <div class="slip-main"><div class="dest" data-k="dest"></div><div class="time" data-k="time"><b data-k="sec">0</b><small data-k="tl">sec</small><em>Clock starts at pickup</em></div></div>
+      <div class="told"><div class="note">\u201c${esc(s.note)}\u201d</div><div class="cust">${esc(s.customer)}, ${esc(s.dish)}${s.source === 'live' ? ' <i class="src live">live</i>' : ''}</div></div>
+      <div class="foot"><span class="pays" data-k="pays">Pays Rs <b data-k="pay">0</b></span>${s.traits.map((t) => `<span class="trait"><b>${TRAIT_WORDS[t][0]}</b><i>${TRAIT_WORDS[t][1]}</i></span>`).join('')}</div>
     </div></div>`);
     this.k.slips.append(root);
-    this.slip = { root, k: refs(root), order: o };
-    flag(root, 'dropping', o.phase === 'toDrop'); this.underSlip(root);
+    const s2 = (this.slip = { root, k: refs(root), order: o, pay: worth(o, this.ctx.run), tell: 0 });
+    flag(root, 'dropping', o.phase === 'toDrop'); if (o.phase === 'toDrop') this.tell(s2); else this.underSlip(root);
     play(root, [{ transform: 'translateX(-115%) rotate(-7deg)' }, { transform: 'none' }], 350);
   }
 
+  /** The customer's joke gets the whole slip once, with the food in hand. Then it folds down to what a rider needs. */
+  private tell(s: Slip): void { s.tell = 3.2; flag(s.root, 'telling', true); this.underSlip(s.root); }
+
   private done(r: OrderResult): void {
     const s = this.slip;
+    this.mute = 0.6; this.eventT = 0;
     if (s) {
-      this.slip = null;
+      this.slip = null; flag(s.root, 'telling', false);
       const good = r.outcome === 'perfect' || r.outcome === 'good';
       const st = el(`<div class="stamp thump ${good ? 'pink' : 'red'}"><span>${STAMP_WORDS[r.outcome]}</span></div>`);
       s.root.append(st); s.root.classList.add('stamped');
@@ -185,19 +176,19 @@ export class Hud {
       out.onfinish = () => s.root.remove();
     }
     if (r.pay > 0) {
-      const g = el(`<span>+Rs ${money(r.pay)}${r.multiplier > 1.04 ? ` <em>x${r.multiplier.toFixed(1)}</em>` : ''}</span>`);
+      this.sum(r); const g = el(`<span>+Rs ${money(r.pay)}</span>`);
       this.k.gain.replaceChildren(g);
-      g.animate([{ transform: 'translateY(1.4rem) scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1, offset: 0.12 }, { transform: 'none', opacity: 1, offset: 0.85 }, { transform: 'translateY(-1.2rem)', opacity: 0 }], { duration: 2200, fill: 'forwards', easing: 'ease-out' });
+      g.animate([{ transform: 'translateY(1.4rem) scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1, offset: 0.12 }, { transform: 'none', opacity: 1, offset: 0.85 }, { transform: 'translateY(-1.2rem)', opacity: 0 }], { duration: 2200, delay: 720, fill: 'both', easing: 'ease-out' });
     }
-    if (!this.store.data.seenIntro) { this.store.data.seenIntro = true; this.store.save(); this.hint = -1; this.paintHint(); }
+    if (!this.store.data.seenIntro) { this.store.data.seenIntro = true; this.store.save(); }
     if (r.review) this.review(r.review);
   }
 
   /** The review sits just under the slip, however long the note was. */
-  private underSlip(slip: HTMLElement | null): void { this.root.style.setProperty('--rt', `${(slip?.offsetHeight ?? 220) + this.rem * 2.6}px`); }
+  private underSlip(slip: HTMLElement | null): void { this.boxT = 0; this.root.style.setProperty('--rt', `${(slip?.offsetHeight ?? 220) + this.rem * 2.6}px`); }
 
   private review(r: Review): void {
-    const c = el(`<div class="review paper"><div class="paper-in">${stars(r.stars)}<p>${esc(r.text)}</p><footer>${esc(r.customer)}</footer></div></div>`);
+    const c = el(`<div class="review paper"><div class="paper-in">${stars(r.stars)}<p>${esc(r.text)}</p><footer>${esc(r.customer)}${r.source === 'live' ? ' <i class="src live">live</i>' : ''}</footer></div></div>`);
     this.underSlip(this.k.slips.lastElementChild as HTMLElement | null);
     this.k.reviews.replaceChildren(c);
     play(c, [{ transform: 'translate(-110%, 1rem) rotate(-12deg)' }, { transform: 'rotate(-1.500deg)' }], 340, SPRING, 380);
@@ -205,17 +196,7 @@ export class Hud {
     out.onfinish = () => c.remove();
   }
 
-  private nemesis(c: Chaser, line: string): void {
-    const old = this.store.nemesis(c.kind), met = (old?.meetings ?? 0) + 1;
-    const n = el(`<div class="nem"><div class="nem-face ink" style="--kc:${KIND_COLOUR[c.kind]}">${PORTRAIT[c.kind]}</div><div class="nem-txt"><small>${met > 1 ? `${KIND_WORDS[c.kind]}, meeting no. ${met}` : KIND_WORDS[c.kind]}</small><h3>${esc(c.name)} ${met > 1 ? (c.kind === 'dogs' ? 'are back' : 'is back') : ''}</h3><p>\u201c${esc(line)}\u201d${old?.source === 'live' && old.line === line ? ' <i class="src live">live AI</i>' : ''}</p>${old ? `<em>Last time: ${old.lastOutcome}</em>` : ''}</div></div>`);
-    this.whoT = 0; this.k.goals.textContent = ''; this.k.nemesis.replaceChildren(n);
-    play(n, [{ transform: 'translateX(110%) skewX(-12deg)' }, { transform: 'translateX(-1.4rem) skewX(3deg)', offset: 0.7 }, { transform: 'none' }], 380, OUT);
-    play(n.firstElementChild!.firstElementChild!, [{ transform: 'scale(2.1) rotate(-12deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220, 'cubic-bezier(.5,0,.9,.6)', 240);
-    const out = n.animate([{ transform: 'none', opacity: 1 }, { transform: isCalm() ? 'none' : 'translateX(115%)', opacity: 0 }], { duration: 240, delay: 3200, fill: 'forwards', easing: 'ease-in' });
-    out.onfinish = () => n.remove();
-  }
-
-  private who(s: string): void { text(this.k.who, s); this.whoT = 2.6; play(this.k.who, [{ transform: 'translateY(-.6rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220, OUT); }
+  private who(s: string): void { text(this.k.who, s); this.whoT = 2.6; this.boxT = 0; play(this.k.who, [{ transform: 'translateY(-.6rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220, OUT); }
 
   private event(s: string, delta: number, tone: 'good' | 'bad' | 'info'): void {
     const e = this.k.event;
@@ -224,21 +205,19 @@ export class Hud {
     play(e, [{ transform: 'translateX(-.8rem) scale(.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200);
   }
 
-  repaintHint(): void { this.paintHint(); }
-  private paintHint(): void {
-    const h = this.k.hint, c = isCoarse();
-    const s = this.hint === 0 ? (c ? 'Slide your <mark>left thumb</mark> to steer' : '<kbd>A</kbd><kbd>D</kbd> to steer') : this.hint === 1 ? (c ? 'Hold <mark>drift</mark> through the corner' : 'Hold <kbd class="wide">SPACE</kbd> to drift') : this.hint === 2 ? 'Now <mark>let go</mark> for a kick' : this.hint === 3 ? 'Ride through the <mark>pink ring</mark>' : '';
-    h.innerHTML = s; h.hidden = !s;
-    if (s) play(h, [{ transform: 'translateX(-50%) translateY(2rem)', opacity: 0 }, { transform: 'translateX(-50%)', opacity: 1 }], 300);
-  }
+  /** Lessons live in their own module now; the shell still calls this when a finger lands. */
+  repaintHint(): void {}
 
   update(camera: THREE.PerspectiveCamera, route: FlowField, dt: number): void {
     const { ctx, k } = this, r = ctx.run, p = ctx.player, playing = r.phase === 'playing';
     // Heat
     for (let i = 0; i < 5; i++) cssVar(this.pips[i] as HTMLElement, '--f', Math.max(0, Math.min(1, r.heat - i)));
+    const lv = Math.min(5, Math.floor(r.heat));
+    if (lv !== this.word) { this.word = lv; text(k.heatWord, HEAT_WORDS[lv]); k.heatWord.dataset.lv = String(lv); }
     this.whoT -= dt; flag(k.who, 'off', this.whoT <= 0);
     // Earnings roll up like a meter
-    if (this.shown !== r.earnings) {
+    this.payT -= dt; this.mute -= dt; flag(k.arrows, 'dim', this.mute > 0);
+    if (this.shown !== r.earnings && this.payT <= 0) {
       const d = r.earnings - this.shown;
       this.shown = Math.abs(d) < 1 ? r.earnings : this.shown + d * Math.min(1, dt * 7);
       if (digits(k.earn, Math.round(this.shown), money) && this.shown === r.earnings) bump(k.cash, 1.12);
@@ -250,7 +229,7 @@ export class Hud {
     // Scooter and bag
     if (this.hpEls.length !== r.maxHp) { k.hp.innerHTML = '<i></i>'.repeat(r.maxHp); this.hpEls = [...k.hp.children] as HTMLElement[]; }
     for (let i = 0; i < this.hpEls.length; i++) flag(this.hpEls[i], 'gone', i >= r.scooterHp);
-    flag(k.ride, 'low', r.scooterHp === 1);
+    flag(k.ride, 'low', r.scooterHp === 1 && playing);
     const carrying = r.order?.phase === 'toDrop';
     flag(k.bagrow, 'none', !carrying); cssVar(k.bag, '--v', carrying ? r.order!.condition / 100 : 0); flag(k.bag, 'low', carrying && r.order!.condition < 45);
     // Kit
@@ -261,12 +240,15 @@ export class Hud {
     // Slip
     const s = this.slip;
     if (s) {
+      if (s.tell > 0 && playing && (s.tell -= dt) <= 0) { flag(s.root, 'telling', false); this.underSlip(s.root); }
       const o = s.order, thief = o.stolenBy !== null, t = o.phase === 'toPickup' ? o.pickup : o.drop;
       let who: Chaser | null = null;
       if (thief) for (const c of ctx.chasers) if (c.id === o.stolenBy) who = c;
       text(s.k.dest, who ? who.name : t.name);
       const m = route.metres(p.x, p.z);
       num(s.k.m, who ? Math.round(Math.hypot(who.x - p.x, who.z - p.z)) : m > 1e6 ? Math.round(Math.hypot(t.x - p.x, t.z - p.z)) : Math.round(m / 10) * 10, String);
+      const pay = worth(o, r); s.pay = Math.abs(pay - s.pay) < 1 ? pay : s.pay + (pay - s.pay) * Math.min(1, dt * 6);
+      digits(s.k.pay, Math.round(s.pay), money); flag(s.k.pays, 'up', r.multiplier > 1.04);
       const left = Math.ceil(o.timeLeft);
       if (digits(s.k.sec, left, (n) => String(Math.abs(n))) && left <= 10 && left > 0 && carrying && !isCalm()) bump(s.k.sec, 1.18);
       text(s.k.tl, left <= 0 ? 'sec late' : 'sec');
@@ -277,53 +259,43 @@ export class Hud {
     // Beside the scooter
     v3.set(p.x, p.y + 1, p.z).project(camera);
     const sx = (v3.x * 0.5 + 0.5) * this.w, sy = (-v3.y * 0.5 + 0.5) * this.h;
-    this.eventT -= dt;
+    this.sx = sx; this.sy = sy; this.eventT -= dt;
     const showMult = playing && r.multiplier > 1.04;
-    flag(k.disc, 'off', !showMult); flag(k.event, 'off', this.eventT <= 0 || !playing);
+    flag(k.disc, 'off', !showMult); flag(k.event, 'off', this.eventT <= 0 || !playing || this.mute > 0);
     this.kickT -= dt;
     if (showMult || this.eventT > 0 || this.kickT > 0) {
-      // A tall phone has no room ahead of the rider, so the multiplier rides pillion.
-      if (this.w < 700) { this.mx = sx + this.rem * (sx > this.w - this.rem * 7.5 ? -6.6 : 2.4); this.my = sy + this.rem * 0.6; }
-      else { this.mx = Math.min(this.w - 260, sx + this.rem * 3.2); this.my = Math.max(80, sy - this.rem * 5.2); }
-      k.mult.style.transform = `translate3d(${this.mx.toFixed(1)}px,${this.my.toFixed(1)}px,0)`;
+      // Behind the scooter, never on the road ahead. It changes sides only when the ride clearly does.
+      const ux = Math.sin(p.h), R = this.rem;
+      if (Math.abs(ux) > 0.45) this.side = ux > 0 ? -1 : 1;
+      if (sx > this.w - R * 13) this.side = -1; else if (sx < R * 13) this.side = 1;
+      const tx = this.side * R * (this.w < 700 ? 2.6 : 3.4), ty = R * (Math.cos(p.h) < -0.4 ? 1.2 : -3.6), e = Math.sign(this.bx) === this.side ? Math.min(1, dt * 9) : 1;
+      this.bx += (tx - this.bx) * e; this.by += (ty - this.by) * e;
+      flag(k.mult, 'left', this.side < 0);
+      k.mult.style.transform = `translate3d(${(sx + this.bx).toFixed(1)}px,${(sy + this.by).toFixed(1)}px,0)${this.side < 0 ? ' translateX(-100%)' : ''}`;
+      flag(k.disc, 'x2', r.multiplier >= 2 && r.multiplier < 3); flag(k.disc, 'x3', r.multiplier >= 3);
       digits(k.multN, Math.round(r.multiplier * 10), (n) => `x${(n / 10).toFixed(1)}`);
       cssVar(k.hold, '--c', r.upgrades.includes('thermal') ? 1 : r.multiplierHold);
     }
     const bust = playing && r.bust > 0.02;
-    flag(k.pull, 'on', bust); flag(k.hint, 'mute', bust);
+    flag(k.pull, 'on', bust);
     if (bust) { cssVar(k.bust, '--v', r.bust); k.pull.style.transform = `translate3d(${sx.toFixed(1)}px,${(sy + this.rem * 3.6).toFixed(1)}px,0) translateX(-50%)`; }
-    if (isCoarse()) this.measure(dt);
+    if (playing) this.calls.step(dt); this.measure(dt);
     this.pointers(camera, playing, sx, sy, route);
-    if (this.hint >= 0 && playing) this.teach(route, dt);
     flag(this.root, 'over', r.phase === 'ending' || r.phase === 'summary');
-    if (r.phase === 'ending' && this.cause && !k.slam.firstChild) {
+    // The crash plays clean for a moment before the stamp lands under it.
+    if (r.phase === 'ending' && this.cause && !k.slam.firstChild && (this.endT += dt) > 0.45) {
       const w = el(`<div class="stamp huge red"><span>${{ busted: 'Busted', wrecked: 'Wrecked', deactivated: 'Deactivated', quit: 'Clocked out' }[this.cause] ?? ''}</span></div>`);
       k.slam.append(w); play(w, [{ transform: 'rotate(-14deg) scale(3)', opacity: 0 }, { transform: 'rotate(-5deg) scale(1)', opacity: 1 }], 220, 'cubic-bezier(.5,0,.9,.6)');
     }
   }
-  get hurt(): number { return this.root.hidden ? 0 : this.hurtT; }
+  /** On the last segment the red edge never quite leaves. */
+  get hurt(): number { const r = this.ctx.run; return this.root.hidden ? 0 : Math.max(this.hurtT, r.scooterHp === 1 && r.phase === 'playing' ? 0.3 : 0); }
 
-  private teach(route: FlowField, dt: number): void {
-    const p = this.ctx.player, was = this.hint; this.hintT += dt;
-    if (Math.abs(p.steer) > 0.3) this.steerT += dt;
-    if (p.drifting) this.driftT += dt;
-    if (this.hint === 0 && (this.steerT > 0.35 || this.hintT > 8)) this.hint = 1;
-    else if (this.hint === 1) {
-      // Wait for a corner before asking for a drift.
-      let turn = this.hintT > 2.5 && this.steerT > 0.8;
-      if (!turn && route.next(p.x, p.z, this.aim, 4)) turn = Math.abs(Math.sin(p.h - Math.atan2(this.aim.x - p.x, this.aim.z - p.z))) > 0.4;
-      flag(this.k.hint, 'wait', !turn);
-      if (this.driftT > 0.3 || this.hintT > 11) this.hint = 2;
-    } else if (this.hint === 2 && (this.kicked || this.hintT > 7)) this.hint = 3;
-    else if (this.hint === 3 && this.hintT > 14) this.hint = -1;
-    if (was !== this.hint) { this.hintT = 0; flag(this.k.hint, 'wait', false); this.paintHint(); }
-  }
-
-  /** Everything printed or pressed on a touch screen, measured twice a second. */
+  /** Everything printed or pressed on the sheet, measured once a second and whenever the slip folds. */
   private measure(dt: number): void {
     if ((this.boxT -= dt) > 0) return;
-    this.boxT = 0.5; this.boxes = [];
-    for (const e of this.root.parentElement!.querySelectorAll('.slip, .who:not(.off), .flames, .cash-tag, .ride, .passives, .hint, .t-drift, .t-brake, .t-horn, .t-pause, .held')) { const b = e.getBoundingClientRect(); if (b.width) this.boxes.push(b); }
+    this.boxT = 1; this.boxes = [];
+    for (const e of this.root.parentElement!.querySelectorAll('.slip, .heat-word, .who:not(.off), .late-chip, .flames, .cash-tag, .ride, .passives, .mini, .nem, .goals, .t-drift, .t-brake, .t-horn, .t-pause, .held')) { const b = e.getBoundingClientRect(); if (b.width) this.boxes.push(new DOMRect(b.left, b.top, b.width, b.height)); }
     // On a tall phone the printed rows and the notch above them are one block.
     if (this.w < 700) this.boxes.push(new DOMRect(0, 0, this.w, this.boxes.reduce((n, b) => (b.top < this.h * 0.2 ? Math.max(n, b.bottom) : n), 0)));
   }
@@ -379,18 +351,7 @@ export class Hud {
     const lx = ux > 0 ? (this.w - pad - sx) / ux : ux < 0 ? (pad - sx) / ux : 1e9, ly = uy > 0 ? (this.h - pad - sy) / uy : uy < 0 ? (pad - sy) / uy : 1e9;
     const s = Math.max(0, Math.min(lx, ly));
     let ax = sx + ux * s, ay = sy + uy * s;
-    if (isCoarse()) [ax, ay] = this.clear(ax, ay);
-    else {
-    // Slide along the edge until clear of the printed corners.
-    const top = this.slip ? this.slip.root.offsetHeight + R * 3.4 : 0;
-    if (ax < R * 22 && ay < top) { if (ax > R * 11) ax = R * 22; else ay = top; }
-    const cy = isCoarse() ? (this.w < 701 ? R * 18 : R * 10.8) : R * 8.5, low = isCoarse() ? R * 9 : R * 21.5;
-    if (ax > this.w - R * 13 && ay < cy) { if (ax < this.w - R * 6) ax = this.w - R * 13; else ay = cy; }
-    if (Math.abs(ax - this.w / 2) < R * 10 && ay < R * 6) ay = R * 8.2;
-    if (ax < R * 17 && ay > this.h - R * 8.5) { if (ax > R * 8) ax = R * 17; else ay = this.h - R * 8.5; }
-    if (ax > this.w - R * 13 && ay > this.h - low) { if (ax < this.w - R * 6) ax = this.w - R * 13; else ay = this.h - low; }
-    if (this.hint >= 0 && Math.abs(ax - this.w / 2) < R * 10 && ay > this.h - R * 7) ay = this.h - R * 7;
-    }
+    [ax, ay] = this.clear(ax, ay);
     // Marks that would pile up fan out along their edge.
     const flat = ay < R * 9 || ay > this.h - R * 9;
     for (const b of this.arrows) {

@@ -12,6 +12,18 @@ export const TRAIT_WORDS: Record<Trait, [string, string]> = {
 
 export const KIND_WORDS: Record<ChaserKind, string> = { dogs: 'Street dogs', cop: 'Traffic cop', uncle: 'Angry uncle', rival: 'Fatafat rider' };
 
+export const KIND_SHORT: Record<ChaserKind, string> = { dogs: 'Dogs', cop: 'Cop', uncle: 'Uncle', rival: 'Rival' };
+/** What they do, then how to beat them. */
+export const KIND_LINE: Record<ChaserKind, string> = {
+  dogs: 'They bite the food. <mark>Outrun them!</mark>', cop: 'Stop near him and it is over. <mark>Keep moving!</mark>',
+  uncle: 'He rams you. <mark>Dodge, let him crash!</mark>', rival: 'He steals the bag. <mark>Ram him back!</mark>',
+};
+/** One word per lit flame. */
+export const HEAT_WORDS = ['Calm', 'Noticed', 'Wanted', 'Hunted', 'Everyone', 'Even the cows'];
+export const HIT_WORDS: Record<string, string> = { wall: 'Wall', vehicle: 'Traffic', cow: 'Cow' };
+/** Reasons that shrink the multiplier are said as what they cost. */
+export const BUMP_WORDS: Record<string, string> = { Ouch: 'Bump! Pay', Bitten: 'Bite! Pay', Wrecked: 'Crash! Pay' };
+
 export const TACTIC_WORDS: Record<Tactic, string> = {
   roadblock_favourite: 'Will block your favourite road', wait_at_favourite: 'Will wait where you like to ride', early_backup: 'Will call backup sooner', cut_through_market: 'Will cut through the market',
   split_flank: 'Will come from both sides', ambush_lane: 'Will hide in the next lane', long_leash: 'Will chase you further from home', bigger_pack: 'Will bring friends',

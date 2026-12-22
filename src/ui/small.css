@@ -45,11 +45,11 @@
 @media (min-width: 701px) and (min-height: 501px) {
   .ofd.coarse { --u: 1.15rem; }
   .coarse .ride { left: auto; right: calc(.8rem + var(--sr)); top: calc(4.6rem + var(--st)); } .coarse .passives { right: calc(.8rem + var(--sr)); top: calc(10.6rem + var(--st)); }
-  .coarse .gain, .coarse .banked, .coarse .tobest { position: relative; top: 5.6rem; left: 3.4rem; } .coarse .nemesis { top: calc(13rem + var(--st)); } .coarse .goal-pop, .coarse .nemesis:not(:empty) + .goal-pop { top: calc(13rem + var(--st)); }
-  .coarse .hint, .coarse .pop { bottom: calc(15rem + var(--sb)); } .coarse .hint:not([hidden]) ~ .pop { bottom: calc(19rem + var(--sb)); }
+  .coarse .gain, .coarse .banked, .coarse .tobest { position: relative; top: 5.6rem; left: 3.4rem; } .coarse .strips { top: calc(13rem + var(--st)); }
+  .coarse .stage { bottom: calc(15rem + var(--sb)); }
 }
 @media (min-width: 701px) and (max-width: 1000px) and (min-height: 501px) {
-  .coarse .slips { width: 16.5rem; } .slip .note { font-size: .95rem; } .heat { left: calc(18.4rem + var(--sl)); margin: 0; width: auto; justify-items: start; } .flames { gap: .2rem; } .flames svg { width: 1.8rem; }
+  .coarse .slips { width: 16.5rem; } .note { font-size: 1.2rem; } .heat { left: calc(18.4rem + var(--sl)); margin: 0; width: auto; justify-items: start; } .flames { gap: .2rem; } .flames svg { width: 1.8rem; }
   .title { padding: calc(1.6rem + var(--st)) 2.4rem 0; } .t-logo { width: min(100%, 52dvh); margin: 0; } .tagline { font-size: 2.2rem; } .t-main { flex-direction: column; align-items: stretch; width: 100%; } .t-main .loyal { width: 100%; } .tickets { flex-direction: column; width: 100%; gap: .9rem; } .ticket { width: 100%; height: 5.4rem; } .strip { left: 2.4rem; right: 2.4rem; justify-content: flex-end; } .title .ly-row { max-width: 26rem; }
   .garage { left: 50%; translate: -50% -50%; width: 36rem; } .tiles { grid-template-columns: 1fr 1fr; } .hand { gap: 1rem; } .card { width: 12.5rem; height: 21rem; } .plate { height: 10.4rem; } .plate > svg { width: 8rem; height: 8rem; } .picker { padding-bottom: 12dvh; }
 }
@@ -75,21 +75,14 @@
   /* row one: heat, money, pause. row two: the slip and the scooter. The road below stays clear. */
   .heat { top: calc(.85rem + var(--st)); left: .7rem; margin: 0; width: auto; justify-items: start; } .flames { gap: .12rem; } .flames svg { width: 1.45rem; }
   .cash-tag { padding: .42rem .7rem .2rem 1.35rem; } .cash-tag b { font-size: 1.95rem; } .cash-tag small { font-size: 1rem; }
-  .coarse .slips, .slips { left: .7rem; top: calc(4rem + var(--st)); width: calc(100vw - 10.2rem); } .slip .note, .slip .cust { display: none; } .slip-top { font-size: 1rem; padding: .25rem .6rem .2rem .4rem; } .slip-main { padding: .45rem .6rem 0; } .dest { font-size: 1.3rem; } .time { width: 3.1rem; padding-left: .3rem; } .time b { font-size: 2.2rem; padding-top: .2rem; } .dish { padding: .15rem .6rem 0; font-size: 1.05rem; } .slip .paper-in { padding-bottom: .7rem; } .traits { padding: .25rem .6rem 0; gap: .2rem .5rem; } .stamp.thump { font-size: 2rem; }
+  .coarse .slips, .slips { left: .7rem; top: calc(4rem + var(--st)); width: calc(100vw - 10.2rem); } .slip-top { font-size: 1rem; padding: .25rem .6rem .2rem .4rem; } .slip-main { padding: .45rem .6rem 0; } .dest { font-size: 1.3rem; } .time { width: 3.1rem; padding-left: .3rem; } .time b { font-size: 2.2rem; padding-top: .2rem; } .told { padding: .35rem .6rem 0; } .note { font-size: 1.15rem; line-height: 1.12; } .slip .paper-in { padding-bottom: .7rem; } .foot { padding: .3rem .6rem 0; gap: .25rem .4rem; } .stamp.thump { font-size: 2rem; }
   .coarse .ride, .ride { left: auto; right: .7rem; top: calc(4rem + var(--st)); bottom: auto; padding: .45rem .55rem; gap: .3rem; transform-origin: 100% 0; } .row { gap: .4rem; } .row > svg { width: 2rem; height: 1.45rem; } .hp, .bag { width: 5rem; } .hp i { height: .95rem; } .bag { height: .7rem; }
   .coarse .passives { right: .7rem; top: calc(8.6rem + var(--st)); max-width: 8.4rem; }
   .gain, .banked, .tobest { position: relative; left: 3.5rem; top: 5.4rem; } .gain { font-size: 1.4rem; } .tobest:not(.got) { display: none; }
-  .who { position: absolute; left: 0; top: 11.2rem; }
   .reviews-pop { left: .7rem; width: 14rem; top: calc(var(--rt, 10rem) + 2.2rem + var(--st)); } .review p { font-size: 1rem; }
-  .nemesis { top: calc(max(9.7rem, var(--rt, 0rem)) + 2.1rem + var(--st)); } .nem { width: 21.5rem; } .nem .nem-face { width: 7rem; padding: .5rem .3rem 0 1.4rem; } .nem h3 { font-size: 1.6rem; } .nem-txt { padding: .5rem 0 .4rem .7rem; } .nem p { font-size: 1rem; line-height: 1.15; }
-  .goal-pop, .nemesis:not(:empty) + .goal-pop { width: 18.5rem; top: calc(max(9.7rem, var(--rt, 0rem)) + 2.1rem + var(--st)); right: .7rem; } .goal-ln { font-size: 1.05rem; }
-  .hint { bottom: calc(10.9rem + var(--sb)); white-space: nowrap; font-size: 1.3rem; } .pop { bottom: calc(10.9rem + var(--sb)); } .hint:not([hidden]) ~ .pop, .hud:has(.held:not([hidden])) .pop { bottom: calc(14.6rem + var(--sb)); } .pop span { font-size: 1.2rem; }
-  .mult { display: block; } .mult-disc { width: 3.7rem; height: 3.7rem; } .mult-disc b { font-size: 1.4rem; line-height: 3.7rem; } .event { position: absolute; top: 4rem; right: 0; font-size: 1.05rem; } .kick { left: auto; right: 0; top: 6rem; }
+  .mult-disc { width: 3.7rem; height: 3.7rem; } .mult-disc small { top: .4rem; font-size: .85rem; } .mult-disc b { font-size: 1.5rem; top: 1.35rem; } .event { font-size: 1.05rem; }
   .pull b { font-size: 2.2rem; }
-  .hud:has(.held:not([hidden])) .hint { bottom: calc(14.4rem + var(--sb)); } .hud:has(.held:not([hidden])) .hint:not([hidden]) ~ .pop { bottom: calc(17.8rem + var(--sb)); } .cash { z-index: 4; }
-  /* one paper at a time under the slip */
-  .nemesis:not(:empty) ~ .reviews-pop, .goal-pop:not(:empty) ~ .reviews-pop, .nemesis:not(:empty) + .goal-pop, .hud:has(.nemesis:not(:empty), .reviews-pop:not(:empty), .goal-pop:not(:empty)) .who { opacity: 0; }
-
+  .cash { z-index: 4; }
   .picker { padding-bottom: calc(2rem + var(--sb)); } .picker h2 { font-size: 1.8rem; } .hand { gap: .5rem; padding: 0 .6rem; } .card { width: calc((100vw - 2.2rem) / 3); height: 18.5rem; } .card-in { padding: .4rem; } .plate { height: 6.8rem; } .plate > svg { width: 5.4rem; height: 5.4rem; } .card b { font-size: 1.25rem; } .card .line { font-size: 1rem; }
   .sheet { width: min(21rem, 90vw); }
   .ofd .summary { display: flex; flex-direction: column; } .col { flex: none; } .c-mid { order: -1; } .c-receipt { order: 3; margin-top: 2rem; } .c-right { margin-top: 1.6rem; }
@@ -111,17 +104,14 @@
   .garage { left: 50%; translate: -50% -50%; width: min(47rem, calc(100vw - 1.4rem - var(--sl) - var(--sr))); max-width: none; } .garage .paper-in { padding: .6rem 1.1rem .8rem; max-height: calc(100dvh - .8rem); overflow: hidden auto; touch-action: pan-y; } .garage header { min-height: 2.7rem; align-items: center; } .garage h2 { font-size: 1.8rem; } .garage header p { font-size: 1rem; } .garage h3 { margin-top: .5rem; font-size: 1.2rem; } .tiles { gap: .4rem; margin-top: .35rem; } .tile { min-height: 3.7rem; padding: .25rem .45rem .15rem !important; } .tile .prize { width: 2.6rem; height: 2.6rem; } .tile .prize svg { height: 2.9rem; } .tile b { font-size: 1.05rem; } .tile > span { font-size: .9rem; } .garage .big { margin-top: .5rem; position: absolute; right: 1.1rem; top: 0; font-size: 1.3rem !important; }
   .sheet { width: min(42rem, 92vw); transform: none; } .sheet .paper-in { display: grid; grid-template: auto auto 1fr / 1fr 15rem; gap: 0 2rem; padding: 1.1rem 1.6rem 1.6rem; } .sheet h1 { font-size: 3.4rem; } .sheet .menu { grid-area: 1 / 2 / 4 / 3; margin: 0; } .sheet .p-goals { grid-area: 3 / 1; margin: .5rem -.8rem 0; }
 
-  .coarse .slips, .slips { width: 14rem; } .slip .note, .slip .cust { display: none; } .slip-top { font-size: 1rem; padding: .25rem .6rem .2rem .4rem; } .slip-main { padding: .4rem .6rem 0; } .dest { font-size: 1.3rem; } .time { width: 3.1rem; padding-left: .3rem; } .time b { font-size: 2.2rem; padding-top: .2rem; } .dish { padding: .15rem .6rem 0; font-size: 1.05rem; } .slip .paper-in { padding-bottom: .7rem; } .traits { padding: .25rem .6rem 0; gap: .2rem .5rem; } .stamp.thump { font-size: 2rem; }
+  .coarse .slips, .slips { width: 14rem; } .slip-top { font-size: 1rem; padding: .25rem .6rem .2rem .4rem; } .slip-main { padding: .4rem .6rem 0; } .dest { font-size: 1.3rem; } .time { width: 3.1rem; padding-left: .3rem; } .time b { font-size: 2.2rem; padding-top: .2rem; } .told { padding: .35rem .6rem 0; } .note { font-size: 1.15rem; line-height: 1.12; } .slip .paper-in { padding-bottom: .7rem; } .foot { padding: .3rem .6rem 0; gap: .25rem .4rem; } .stamp.thump { font-size: 2rem; }
   .coarse .ride, .ride { left: calc(15.6rem + var(--sl)); top: calc(.7rem + var(--st)); bottom: auto; padding: .4rem .55rem; gap: .25rem; } .row { gap: .4rem; } .row > svg { width: 1.9rem; height: 1.3rem; } .hp, .bag { width: 4.6rem; } .hp i { height: .9rem; } .bag { height: .65rem; }
   .heat { left: calc(24rem + var(--sl)); margin: 0; width: auto; top: calc(.8rem + var(--st)); justify-items: start; } .flames { gap: .15rem; } .flames svg { width: 1.5rem; }
   .cash-tag { padding: .42rem .7rem .2rem 1.35rem; } .cash-tag b { font-size: 1.95rem; } .cash-tag small { font-size: 1rem; } .tobest:not(.got) { display: none; } .gain { font-size: 1.3rem; }
   .coarse .passives { left: calc(15.6rem + var(--sl)); right: auto; top: calc(4.7rem + var(--st)); justify-content: flex-start; }
   .reviews-pop { left: calc(.7rem + var(--sl)); width: 15rem; top: calc(var(--rt, 9rem) - 1.3rem); } .review p { font-size: 1rem; line-height: 1.2; } .review .paper-in { padding: .5rem .8rem .7rem; }
-  .nemesis { top: calc(4.4rem + var(--st)); } .nem { width: 22rem; padding-right: calc(1rem + var(--sr)); } .nem .nem-face { width: 6.4rem; padding: .4rem .3rem 0 1.4rem; } .nem h3 { font-size: 1.5rem; } .nem-txt { padding: .4rem 0 .3rem .7rem; } .nem p { font-size: 1rem; line-height: 1.1; margin-top: .1rem; }
-  .goal-pop, .nemesis:not(:empty) + .goal-pop { width: 17rem; top: calc(4.4rem + var(--st)); right: calc(7.4rem + var(--sr)); } .goal-ln { font-size: 1.05rem; padding: .15rem .8rem .05rem; }
-  .hint, .pop { bottom: calc(1rem + var(--sb)); font-size: 1.25rem; white-space: nowrap; } .hint { padding: .4rem .8rem .3rem; } .pop span { font-size: 1.2rem; } .hint:not([hidden]) ~ .pop { bottom: calc(4rem + var(--sb)); }
-  .nemesis:not(:empty) + .goal-pop { opacity: 0; } .cash { z-index: 4; }
-  .mult-disc { width: 3.6rem; height: 3.6rem; } .mult-disc b { font-size: 1.35rem; line-height: 3.6rem; } .event { font-size: 1.1rem; } .stamp.huge { font-size: 5.6rem; }
+  .cash { z-index: 4; }
+  .mult-disc { width: 3.6rem; height: 3.6rem; } .mult-disc small { top: .38rem; font-size: .85rem; } .mult-disc b { font-size: 1.45rem; top: 1.3rem; } .event { font-size: 1.1rem; } .stamp.huge { font-size: 5.6rem; }
   .picker { padding-bottom: calc(1rem + var(--sb)); gap: 1.1rem; } .picker h2 { font-size: 1.5rem; } .hand { gap: 1rem; } .card { width: 14rem; height: 17rem; } .plate { height: 7.4rem; } .plate > svg { width: 6.4rem; height: 6.4rem; } .card b { font-size: 1.5rem; margin: .5rem 0 .2rem; } .card .line { font-size: 1.05rem; margin-top: .35rem; }
   .again { padding-top: .7rem; padding-bottom: calc(.6rem + var(--sb)); } .again .big { min-height: 3rem; }
 }
