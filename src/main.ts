@@ -131,7 +131,7 @@ async function boot(): Promise<void> {
     views.update(ctx, a, vis);
     ppos.copy(views.player.root.position);
     rig.zoom += ((ctx.run.phase === 'summary' ? -14 : ctx.run.phase === 'ending' ? -20 : ctx.run.phase === 'title' ? 6 : 0) - rig.zoom) * damp(2.5, real);
-    rig.update(ctx, ppos.x, ppos.z, ctx.run.phase === 'paused' ? 0 : real);
+    rig.update(ctx, ppos.x, ppos.z, ctx.run.phase === 'paused' ? 0 : real, views.player.root.rotation.y);
     rig.plain = red.active; rig.shift(0, real);
     red.update(ctx, rig.cam, real);
     city.stream(red.active ? red.focus : rig.focus, rig.cam, p.vx, p.vz);

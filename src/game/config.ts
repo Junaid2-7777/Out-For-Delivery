@@ -48,9 +48,11 @@ export const CFG = {
     pitch: 1.0, // radians below horizontal
     distance: 50,
     lookAhead: 0.62, // seconds of velocity
+    lookSide: 0.22, // sideways it barely leans: the picture is already turning
     lookSouth: 0.78, // riding down the screen, where the frame is shorter
     southBias: 1.5, // metres
-    turnRate: 10, // how briskly the picture turns to keep the way ahead at the top
+    turnCalm: 4.8, // how briskly the picture answers small corrections
+    turnRate: 10.5, // and a real corner, to keep the way ahead at the top
     turnMax: 5.5, // rad/s it never turns faster than, however hard the rider is spun
     lookSmooth: 3.2,
     smooth: 5.5,
