@@ -3,7 +3,7 @@ import type { GameCtx } from '../types';
 import type { WorldMap } from '../world/map';
 import { Buildings } from './city-buildings';
 import { Rides, districtSteps, waterPatches } from './city-districts';
-import { Layers, SignAtlas, WordAtlas, glowMaterial, leafMaterial } from './city-geo';
+import { Layers, SignAtlas, WordAtlas, glowMaterial, leafMaterial, type Geo } from './city-geo';
 import { buildGround } from './city-ground';
 import { Beam, Birds, makeClouds, makeSea } from './city-life';
 import { LIGHT, Signals, propSteps } from './city-props';
@@ -33,20 +33,22 @@ export class City {
    */
   static async build(map: WorldMap, progress: (share: number) => void = () => {}): Promise<City> {
     const L = new Layers(), signs = new SignAtlas(), words = new WordAtlas(), b = new Buildings(map, L, signs, true);
-    let t = performance.now();
-    for (const [steps, share] of [[b.raise(), 0.5], [buildGround(map, L, words), 0.65], [propSteps(map, L, b, signs), 0.8], [districtSteps(map, L, signs), 0.95]] as const) {
+    let t = performance.now(); const floor = new Map<number, Geo>();
+    for (const [steps, share] of [[b.raise(), 0.5], [buildGround(map, L, words), 0.65], [propSteps(map, L, b, signs), 0.8], [districtSteps(map, L, signs), 0.93], [L.ground.split(110, floor), 0.97]] as const) {
       for (const _ of steps) if (performance.now() - t > BREATH) { await breathe(); t = performance.now(); }
       progress(share);
     }
     const city = new City(new Signals(map, L), map), { blocks } = city, solid = printMaterial({ cutout: true }), leaf = leafMaterial(), glow = glowMaterial(signs.texture);
     // A hair off white, so the ground never shares a material with instanced props: every swap between the two makes three.js look its program up again.
     const ground = printMaterial({ color: 0xfffffd });
-    for (const g of L.ground.split(110)) blocks.add([g], ground, false);
+    await breathe();
+    for (const g of floor.values()) blocks.add([g], ground, false);
     await breathe();
     L.solid.forEach((s, i) => blocks.add([s, L.detail[i]], solid, true)); // one mesh a block; the sun is shown only the solid part
     for (const g of L.leaf) blocks.add([g], leaf, true);
     for (const g of L.glow) blocks.add([g], glow, false);
-    blocks.add([L.decal], printMaterial({ map: words.texture, transparent: true }), false);
+    // Forty triangles of lettering in all: always there, and the title looks for it before the first block is hung.
+    const lettering = new THREE.Mesh(L.decal.build(), printMaterial({ map: words.texture, transparent: true })); lettering.receiveShadow = true; lettering.matrixAutoUpdate = false; city.still.add(lettering);
     progress(1);
     return city;
   }

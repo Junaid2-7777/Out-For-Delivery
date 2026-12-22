@@ -134,15 +134,15 @@ export class Geo {
     const v = (i: number): V => [a.getX(i) * scale, a.getY(i) * scale, a.getZ(i) * scale];
     for (let i = 0; i < a.count; i += 3) { if (c) col.setRGB(c.getX(i), c.getY(i), c.getZ(i)); else col.setRGB(0.8, 0.8, 0.8); this.tri(v(i), v(i + 1), v(i + 2), col); }
   }
-  /** Splits by triangle centre into square cells, so big flat things can be culled too. */
-  split(cell: number): Geo[] {
-    const out = new Map<string, Geo>(), { p, n, c } = this;
+  /** Splits by triangle centre into square cells, so big flat things can be culled too. Works in steps; the cells land in the map given. */
+  *split(cell: number, out: Map<number, Geo>): Generator<void> {
+    const { p, n, c } = this;
     for (let i = 0; i < p.length; i += 9) {
-      const k = `${Math.floor((p[i] + p[i + 3] + p[i + 6]) / 3 / cell + 0.5)},${Math.floor((p[i + 2] + p[i + 5] + p[i + 8]) / 3 / cell + 0.5)}`;
+      if (i % 36000 === 0) yield;
+      const k = Math.floor((p[i] + p[i + 3] + p[i + 6]) / 3 / cell + 0.5) * 1000 + Math.floor((p[i + 2] + p[i + 5] + p[i + 8]) / 3 / cell + 0.5);
       let g = out.get(k); if (!g) out.set(k, (g = new Geo()));
       for (let j = i; j < i + 9; j++) { g.p.push(p[j]); g.n.push(n[j]); g.c.push(c[j]); }
     }
-    return [...out.values()];
   }
   /** Grows a box to hold everything drawn so far. */
   bounds(b: THREE.Box3): void {

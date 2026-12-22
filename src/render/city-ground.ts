@@ -14,13 +14,13 @@ const MARKET = ink(0xdba184), COLONY = ink(0xb3bfae), PLAZA = ink(0xe0c9b4), WAL
 /** Everything that lies flat: roads, paint, paving, dust, sand, and the sheet the town is printed on. */
 export function* buildGround(map: WorldMap, L: Layers, words: WordAtlas): Generator<void> {
   const g = L.ground;
-  tiles(map, g); yield; roads(map, g); yield; breakers(map, L); maidan(g); yield; beach(g); yield; junctions(map, L, words); yield; sheet(L, words);
+  yield* tiles(map, g); yield; roads(map, g); yield; breakers(map, L); maidan(g); yield; beach(g); yield; junctions(map, L, words); yield; sheet(L, words);
 }
 
-function tiles(map: WorldMap, g: Geo): void {
+function* tiles(map: WorldMap, g: Geo): Generator<void> {
   const rng = cityRng(1);
   const base = (ch: string): Ink => districtInk(ch) ?? (ch === 'm' ? MARKET : ch === 'c' ? COLONY : ch === 'p' ? PLAZA : ch === 'g' ? ink(C.dust) : ch === 's' ? ink(C.sand) : ch === 'u' ? ROUGH : ch === '#' || ch === 'v' ? WALK : ASPHALT);
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+  for (let r = 0; r < ROWS; r++, yield) for (let c = 0; c < COLS; c++) {
     const ch = map.char(c, r), x0 = c * TILE - HALF_W, z0 = r * TILE - HALF_H, x1 = x0 + TILE, z1 = z0 + TILE;
     if (ch === '~' || ch === 'w' || ch === 'k') continue;
     if (!isPaper(c, r)) g.flat(x0, z0, x1, z1, Y.base, base(ch));

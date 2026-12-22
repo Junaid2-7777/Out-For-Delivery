@@ -6,7 +6,7 @@ const NEAR = 62, FAR = 105;
 /** Seconds of travel to look ahead. */
 const AHEAD = 1.6;
 /** Metres round the view that count as seen: a roof just out of frame still drops its shadow into it. */
-const RIM = 14, ROOF = 22;
+const RIM = 20, ROOF = 22;
 /** Milliseconds a frame for packing blocks nobody can see yet. */
 const SLICE = 4;
 
