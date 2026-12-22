@@ -88,6 +88,7 @@ export class RedLight {
   /** Call after the ride's own camera has been placed: that is where the crane is going. */
   update(ctx: GameCtx, cam: THREE.PerspectiveCamera, dt: number): boolean {
     if (!this.active) return false;
+    dt = Math.min(dt, 1 / 30); // a slow frame pauses the crane, it never makes it jump
     const calm = ctx.settings.reducedMotion;
     if (this.out >= 0) {
       this.rush += (this.push - this.rush) * damp(6, dt); this.out += (dt * this.rush) / this.span;

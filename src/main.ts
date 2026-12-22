@@ -96,6 +96,8 @@ async function boot(): Promise<void> {
   title(); red.update(ctx, rig.cam, 0); city.settle(red.focus, rig.cam); // the town round the menu is hung before the loader lifts
   const ppos = new THREE.Vector3();
   await warmUp(stage, rig.cam, Object.fromEntries(Object.entries(SPECS).map(([k, v]) => [k, v.colours])), (k) => { if (k < 1) ui.loading(0.85 + 0.15 * k); });
+  // Only now, so the warm-up has drawn everything the shot hides.
+  red.dress({ rider: views.player.root, traffic: views.group, town: city.group, clear: [game.street.group, markers.group, fx.group] });
   stage.onLost = () => pause(true);
   ui.loading(1); performance.mark('menu');
   game.writer.condition(); // asks for today's notice now, so the title can print it when it lands
