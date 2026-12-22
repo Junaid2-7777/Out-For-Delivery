@@ -122,8 +122,8 @@ const BUILD: Record<KitKey, (p: Parts) => void> = {
     b.slab(K.cream, 0.84, 0.7, 0.84, [0, 1.02, -0.82], { r: 0.1, b: 0.055, top: [1.04, 1.04] });
     b.slab(K.pink, 0.94, 0.14, 0.94, [0, 1.54, -0.82], { r: 0.13, b: 0.03 });
     b.slab(K.offwhite, 0.88, 0.05, 0.88, [0, 1.67, -0.82], { r: 0.11, b: 0.025 });
-    b.mark(K.pink, 0.84, [0, 1.72, -0.82], [0, Math.PI, 0]);
-    b.mark(K.pink, 0.5, [0, 1.3, -1.25], [-X, Math.PI, 0]);
+    b.mark(K.pink, 0.88, [0, 1.72, -0.82], [0, Math.PI, 0], INK, K.marigold);
+    b.mark(K.pink, 0.5, [0, 1.3, -1.25], [-X, Math.PI, 0], INK);
   },
   rival(p) {
     scooter(p, K.rival, 0xd99a10, INK, INK, true);

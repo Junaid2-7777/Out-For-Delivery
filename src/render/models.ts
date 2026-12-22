@@ -72,11 +72,13 @@ const skins = new Map<string, Base>();
 function base(key: KitKey): Base {
   const found = bases.get(key);
   if (found) return found;
-  const bones = BONES[baseKind(key)], fromFile = bones.some(([n]) => glb.has(`${key}__${n}`)), code = fromFile ? null : buildKit(key);
+  const bones = BONES[baseKind(key)], fromFile = bones.some(([n]) => glb.has(`${key}__${n}`));
+  // The parcel carries the brand mark, which changed after the kit was baked, so it is always sculpted from code.
+  const code = !fromFile || key === 'player' ? buildKit(key) : null;
   const parts: [THREE.BufferGeometry, number][] = [];
   let n = 0;
   bones.forEach(([name], i) => {
-    const g = code ? code[name].raw() : glb.get(`${key}__${name}`);
+    const g = code && (!fromFile || name === 'box') ? code[name].raw() : glb.get(`${key}__${name}`);
     if (g?.attributes.position.count) { parts.push([g, i]); n += g.attributes.position.count; }
   });
   let pos = new Float32Array(n * 3), si = new Uint8Array(n * 4), o = 0;

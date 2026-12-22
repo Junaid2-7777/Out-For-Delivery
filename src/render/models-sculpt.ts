@@ -123,10 +123,12 @@ export class Sculpt {
     g.computeVertexNormals(); if (g.attributes.normal.getY(0) < 0) { const k = g.index!.array; for (let i = 0; i < k.length; i += 3) { const q = k[i]; k[i] = k[i + 1]; k[i + 1] = q; } }
     return this.add(ink, g, at, rot, 0.3);
   }
-  /** The Sijjy S: a fat two-bowl squiggle in a unit square, scaled by `s`. */
-  mark(ink: Ink, s: number, at: V3, rot?: V3): this {
-    const [hx, hz, r] = markHead(s), head: [number, number][] = [[hx - r * 0.45, hz], [hx + r * 0.45, hz]];
-    return this.ribbon(ink, markSpine(s), 0.2 * s, at, rot).ribbon(ink, head, r * 1.7, at, rot);
+  /** The Sijjy rider: the S is his body, the round disc his helmet, with an amber visor when `head` differs. In a unit square, scaled by `s`. */
+  mark(ink: Ink, s: number, at: V3, rot?: V3, head: Ink = ink, visor?: Ink): this {
+    const [hx, hz, r] = markHead(s), t = 0.03, disc = (i: Ink, x: number, z: number, q: number, y: number, n: number) => this.add(i, new THREE.CylinderGeometry(q, q, y, n).translate(x, y / 2, z), at, rot, 0.5);
+    this.ribbon(ink, markSpine(s), 0.2 * s, at, rot); disc(head, hx, hz, r * 1.12, t, 14);
+    if (visor !== undefined) disc(visor, hx + r * 0.5, hz + r * 0.05, r * 0.42, t * 1.6, 8);
+    return this;
   }
 
   get triangles(): number { return this.pos.length / 9; }
