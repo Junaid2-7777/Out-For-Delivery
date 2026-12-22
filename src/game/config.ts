@@ -85,7 +85,7 @@ export const CFG = {
   },
 
   heat: {
-    perSecond: 0.021,
+    perSecond: 0.024,
     delivery: 0.42,
     redLight: 0.3,
     vehicleHit: 0.08,

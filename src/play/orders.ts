@@ -66,7 +66,8 @@ export class Orders implements System {
     const o = ctx.run.order;
     if (!o || o.phase !== 'toDrop' || o.stolenBy !== null || o.condition <= 0) return;
     const a = amount * (o.spec.traits.includes('fragile') ? 2 : 1);
-    o.condition = Math.max(0, o.condition - a);
+    // The opening order gets battered but never lost: the first customer always answers the door.
+    o.condition = Math.max(o.spec.id === 'first' ? 8 : 0, o.condition - a);
     ctx.bus.emit('orderDamage', { amount: a, condition: o.condition });
     if (o.condition <= 0) this.finish(ctx, 'ruined');
   }

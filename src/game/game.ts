@@ -120,6 +120,8 @@ export class Game {
   hurt(by: Chaser | null): void {
     const { run: r, player: p, bus } = this.ctx;
     if (p.invuln > 0 || r.phase !== 'playing' || r.mode === 'free') return;
+    // Everyone gets one delivery: the last segment holds for the first minute until something has been handed over.
+    if (!r.deliveries && r.scooterHp === 1 && r.time < 60) { p.invuln = CFG.scooter.invuln; return; }
     r.scooterHp--; p.invuln = CFG.scooter.invuln;
     this.scoring.halve(this.ctx, 'Wrecked');
     this.orders.damage(this.ctx, 18);

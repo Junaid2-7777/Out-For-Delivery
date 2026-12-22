@@ -21,7 +21,7 @@ function report(who: 'human' | 'robot', N: number): string {
     g.onOffer = (c) => { if (who === 'robot') g.pick(c[0]); else pickT = 1.2; }; g.onSummary = () => { done = true; };
     g.street.build(ctx); g.start('shift'); g.autopilot = who === 'robot';
     const pilot = new HumanPilot(g, i + 1, (i % 5) / 4);
-    let flag: string | null = null, hot = 0, hotWrecks = 0, dogT = 0, stuck = 0, stuckMax = 0, walls = 0, lastBeat = 0, gapBeat = 0;
+    let flag: string | null = null, hot = 0, hotWrecks = 0, dogT = 0, stuck = 0, stuckMax = 0, walls = 0, over = 0, frames = 0, lastBeat = 0, gapBeat = 0;
     const beat = () => { gapBeat = Math.max(gapBeat, ctx.run.time - lastBeat); lastBeat = ctx.run.time; };
     bus.on('nearMiss', () => first('near')); bus.on('bite', () => first('bite')); bus.on('orderDone', (e) => { if (e.result.delivered) first('drop'); else { const k = `${e.result.outcome}:${e.result.condition <= 0 ? 'smashed' : ctx.run.order === null && e.result.lateBy > 90 ? 'stolen' : 'time'}`; fails[k] = (fails[k] ?? 0) + 1; } });
     bus.on('playerHurt', (e) => { first('hit'); flag = e.by ?? 'none'; });
@@ -36,12 +36,17 @@ function report(who: 'human' | 'robot', N: number): string {
       if (ctx.run.phase !== 'playing') continue;
       if (ctx.run.heat >= 3) hot += DT;
       const p = ctx.player;
+      if (f % 30 === 0) { // pairs of vehicles drawn inside each other, on screen
+        frames++; const vs = ctx.vehicles.filter((v) => Math.abs(v.x - p.x) < 45 && Math.abs(v.z - p.z) < 32);
+        const pts = (v: (typeof vs)[number]) => [-1, 0, 1].map((k) => [v.x + Math.sin(v.h) * v.halfLen * k, v.z + Math.cos(v.h) * v.halfLen * k]);
+        for (let a = 0; a < vs.length; a++) for (let b = a + 1; b < vs.length; b++) if (pts(vs[a]).some(([x, z]) => pts(vs[b]).some(([X, Z]) => Math.hypot(x - X, z - Z) < (vs[a].r + vs[b].r) * 0.75))) { over++; break; }
+      }
       if (ctx.chasers.some((c) => c.kind === 'dogs' && c.state === 'chase' && Math.hypot(c.x - p.x, c.z - p.z) < 9)) { dogT += DT; first('dog'); }
       if (p.speed < 3) { stuck += DT; stuckMax = Math.max(stuckMax, stuck); } else stuck = 0;
     }
     const r = ctx.run, s = r.stats; cause[how] = (cause[how] ?? 0) + 1;
     put('time', r.time); put('del', r.deliveries); put('rs', r.earnings); put('near', s.nearMisses); put('bites', s.bites); put('mult', s.bestMultiplier); put('stuckMax', stuckMax); put('wallsPerMin', walls / r.time * 60);
-    put('hot', hot); put('hotWrecks', hotWrecks); put('quiet', gapBeat);
+    put('overlapPct', 100 * over / Math.max(1, frames)); put('hot', hot); put('hotWrecks', hotWrecks); put('quiet', gapBeat);
     for (const k of ['near', 'dog', 'bite', 'drop', 'hit']) if (at[k] !== undefined) put(`first_${k}`, at[k]);
     rows.push(`${r.time.toFixed(0)}s ${how} del=${r.deliveries} fail=${r.failures} rs=${r.earnings} heat=${f1(r.heat)} near=${s.nearMisses} wreck=${s.wrecks} bites=${s.bites} mult=${f1(s.bestMultiplier)} dogT=${f1(dogT)} stuck=${f1(stuckMax)} walls=${walls} first ${Object.entries(at).map(([k, v]) => `${k}=${f1(v)}`).join(' ')}`);
   }

@@ -276,7 +276,7 @@ export class Director implements System {
     const gx = p.x - fz * side * 1.7 + fx * 0.4, gz = p.z + fx * side * 1.7 + fz * 0.4, gd = Math.hypot(gx - a.x, gz - a.z);
     const near = clamp(1 - gd / 3, 0, 1);
     a.tx = gx + fx * (1 + near * 6); a.tz = gz + fz * (1 + near * 6);
-    a.want = gd < 0.6 ? 0 : Math.min(9, gd * 4); a.alert = 1;
+    a.want = gd < 0.5 ? 0 : Math.min(12, p.speed + gd * 5); a.alert = 1;
   }
 
   /** Nobody grinds in a corner: back off, turn, and if that fails, step out of trouble. */
@@ -681,9 +681,11 @@ export class Director implements System {
     else if (this.canSteal(ctx, a) && Math.abs(pfx * hit.nx + pfz * hit.nz) < 0.86) { this.steal(ctx, a); a.hitCd = 0.8; }
     if (a.hitCd > 0 || c < 2.2) return;
     a.hitCd = 0.3;
-    const heavy = a.kind === 'uncle' && (a.phase === 'ram' || a.phase === 'over' || a.phase === 'slam') && c > 6.5 && (theirs > 3 || a.phase === 'slam');
+    const charge = a.kind === 'uncle' && (a.phase === 'ram' || a.phase === 'over' || a.phase === 'slam') && c > 5.5 && (theirs > 2 || a.phase === 'slam');
+    // From heat 4 the police stop asking nicely.
+    const heavy = charge || (a.kind === 'cop' && !a.parked && a.state === 'chase' && ctx.run.heat >= 4 && c > 6 && theirs > 2.5);
     const won = !heavy && !a.parked && mine * ram > theirs + 2 && c * ram > (a.kind === 'uncle' ? 15 : 8.5);
-    if (heavy) { a.setPhase('over', 0.7); a.dazed = 2; }
+    if (charge) { a.setPhase('over', 0.7); a.dazed = 2; }
     ctx.bus.emit('impact', { x: hit.x, z: hit.z, strength: won ? Math.min(c, 6.8) : c, with: 'chaser', nx: -hit.nx, nz: -hit.nz, heavy: heavy || (a.parked && c > CFG.scooter.heavyHit) });
     if (won || (a.parked && c > 7)) this.wreck(ctx, a, 'player');
   }

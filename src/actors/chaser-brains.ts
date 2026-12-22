@@ -100,8 +100,8 @@ export function dodge(ctx: GameCtx, a: Agent): void {
   if (ctx.map.drivable(x, z)) { a.tx = x; a.tz = z; }
 }
 
-/** 0 for the first minute, 1 from two minutes on: a long shift gets steadily less forgiving. */
-export function overtime(ctx: GameCtx): number { return ctx.run.mode === 'free' ? 0 : clamp((ctx.run.time - 40) / 60, 0, 1); }
+/** 0 for the first half minute, 1 from a minute and a half on: a long shift gets steadily less forgiving. */
+export function overtime(ctx: GameCtx): number { return ctx.run.mode === 'free' ? 0 : clamp((ctx.run.time - 35) / 50, 0, 1); }
 
 /** Speed that settles into the 14 to 20 m ring while others are pressing. */
 function standOff(ctx: GameCtx, d: number, top: number): number {
@@ -145,7 +145,7 @@ export function uncleThink(ctx: GameCtx, a: Agent, s: Sense, d: number, dt: numb
       }
       return;
     case 'ram':
-      a.tx = a.lockX; a.tz = a.lockZ; a.want = 26;
+      a.tx = a.lockX; a.tz = a.lockZ; a.want = 26 + 2 * overtime(ctx);
       if (a.phaseT <= 0) a.setPhase('over', 0.7);
       return;
     case 'over': // too much car, not enough brakes

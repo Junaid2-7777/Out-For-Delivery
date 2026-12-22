@@ -225,9 +225,10 @@ export class Fx {
       this.flameT -= dt;
       while (this.flameT <= 0) { this.flameT += 0.03; const o = rnd(-0.12, 0.12); this.lines.emit(SPEC.flame, x - fx * 1.7 - fz * o, 0.55, z - fz * 1.7 + fx * o, p.vx * 0.72, 0, p.vz * 0.72, (p.nitro > 0 ? 1.25 : 0.8) * rnd(0.8, 1.15)); }
     }
-    if (!p.alive || (ctx.run.scooterHp === 1 && ctx.run.phase === 'playing')) {
+    // A bust leaves the scooter whole; a wreck smokes thinly enough to see the wheel spin.
+    if (ctx.run.ended === 'wrecked' || (ctx.run.scooterHp === 1 && ctx.run.phase === 'playing')) {
       this.wreckT -= dt;
-      if (this.wreckT <= 0) { this.wreckT = p.alive ? 0.2 : 0.09; A.emit(SPEC.soot, x + rnd(-0.2, 0.2), 1, z + rnd(-0.2, 0.2), rnd(0.2, 1.2), 2.4, rnd(-0.6, 0.6), p.alive ? 0.7 : 1.3); }
+      if (this.wreckT <= 0) { this.wreckT = 0.2; A.emit(SPEC.soot, x + rnd(-0.2, 0.2), 1, z + rnd(-0.2, 0.2), rnd(0.2, 1.2), 2.4, rnd(-0.6, 0.6), p.alive ? 0.7 : 0.8); }
     }
   }
 
