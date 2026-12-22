@@ -139,9 +139,9 @@ export class Callouts {
     this.side.push({ prio: 3, hold: 2.4, ttl: 4, enter: (n) => this.slide(n), make: () => this.plate(kind, `${name}!`, `Survive ${Math.round(seconds)} s for <mark>Rs ${money(reward)}</mark>`, rest ? `<em>${esc(rest)}</em>` : '') });
   }
 
-  /** `quiet` holds new plates back while something bigger has the floor. */
-  step(dt: number, quiet: boolean): void {
-    this.news.step(dt, quiet || (this.small && this.side.busy)); this.side.step(dt, quiet);
+  /** `quiet` holds everything back while something bigger has the floor, `mum` only the news. */
+  step(dt: number, quiet: boolean, mum: boolean): void {
+    this.news.step(dt, quiet || mum || (this.small && this.side.busy)); this.side.step(dt, quiet);
     if (this.until) {
       const left = Math.max(0, this.until - this.ctx.run.time);
       num(this.late.children[2], Math.ceil(left), (n) => `${n} s, Rs ${(this.late.children[2] as HTMLElement).dataset.pay}`);

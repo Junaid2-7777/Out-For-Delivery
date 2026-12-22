@@ -21,7 +21,7 @@
 /* the fold-out under it: pay, traits, the customer's line, the review */
 .hd-note { left: calc(var(--p) * 26); top: calc(var(--p) * 59); min-width: calc(var(--p) * 200); max-width: calc(var(--p) * 330); background: var(--paper); padding: calc(var(--p) * 9) calc(var(--p) * 14) calc(var(--p) * 6); font: 600 max(16px, calc(var(--p) * 20))/1.15 Khand, sans-serif; transform-origin: 0 0; transform: scaleY(0); opacity: 0; transition: transform .18s, opacity .18s; } .hd-note.up { transform: none; opacity: 1; }
 .hd-note p + p, .hd-note q + p { margin-top: .22em; } .hd-note p > b:not(.hd-tag) { font: 700 1.25em/1 var(--say); } .hd-tag { display: inline-block; font-weight: 700; background: var(--ink); color: var(--cream); padding: .12em .4em 0; margin-right: .15em; }
-.hd-note q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; quotes: none; font: 400 .95em/1.25 Kalam, cursive; } .hd-from { display: flex; align-items: center; gap: .5em; } .hd-from .stars { width: 5em; flex: none; } .hd-from span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hd-note .src { margin: .2em 0; }
+.hd-note q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; quotes: none; font: 400 .95em/1.25 Kalam, cursive; } .hd-from { display: flex; align-items: center; gap: .5em; } .hd-from .stars { width: 5em; flex: none; } .hd-from span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hd-note .src { margin-left: .4em; vertical-align: .1em; }
 .hud .src.live, .hd-note .src.live { background: var(--ink); color: var(--cream); border-color: var(--ink); opacity: 1; }
 .hud:has(.slip.soon, .slip.late) .hd-note { top: calc(var(--p) * 68); }
 
@@ -67,15 +67,18 @@
 
 /* ---------------------------------------------------------------- a phone on its side */
 .land .slip, .land .hd-note { left: var(--sl); } .land .hd-note { max-width: 260px; font-size: 16px; } .land .cash { right: calc(44px + var(--p) * 8 + var(--sr)); } .land .mult { right: calc(44px + var(--p) * 8 + var(--sr)); }
-.land .ride { left: 50%; margin-left: calc(var(--p) * -122); transform-origin: 50% 100%; bottom: var(--sb); } .land .ride.wake { scale: 1; } .land .hd-lost { left: 50%; margin-left: calc(var(--p) * -100); }
+.land .ride { left: 50%; translate: -50% 115%; transform-origin: 50% 100%; bottom: var(--sb); } .land .ride.up { translate: -50% 0; } .land .ride.wake { scale: 1; } .land .hd-lost { left: 50%; translate: -50% 0; }
 .land .passives { right: auto; left: calc(26px + var(--sl)); top: 66px; bottom: auto; translate: -200% 0; } .land .passives.up { translate: 0 0; } .land .hd-note.up ~ .passives { opacity: 0; }
+
+.land { --hx: max(50%, 392px); } .land .heat { left: var(--hx); } .land .mid .hd-dst b { font-size: 20px; } .land .long .hd-dst b { font-size: 19px; } .land .hd-dst { gap: 8px; } .land .long .hd-dst small { display: none; }
+.ofd[data-lay=land] .hud:has(.hd-lost.up) ~ .lesson { visibility: hidden; }
 
 /* ---------------------------------------------------------------- a tall phone: the bars turn and run down the sides */
 .port .slip { left: 0; height: calc(var(--p) * 46 + var(--st)); max-width: calc(var(--p) * 242); } .port .hd-sec, .port .hd-dst { padding-top: var(--st); } .port .hd-sec { width: calc(var(--p) * 56); flex: none; } .port .hd-sec b { font-size: calc(var(--p) * 38); }
 .port .hd-dst { flex-direction: column; justify-content: center; align-items: flex-start; gap: calc(var(--p) * 1); padding-left: calc(var(--p) * 10); padding-right: calc(var(--p) * 11); min-width: calc(var(--p) * 110); } .port .hd-dst b { font-size: calc(var(--p) * 23); padding-top: calc(var(--p) * 4); line-height: .85; } .port .mid .hd-dst b { font-size: calc(var(--p) * 21); } .port .long .hd-dst b { font-size: calc(var(--p) * 19); } .port .hd-dst span { font-size: calc(var(--p) * 17); }
 .port .hd-dst small { position: absolute; left: calc(var(--p) * 60); bottom: calc(var(--p) * 1); font-size: calc(var(--p) * 14); margin: 0; }
 .port .cash { right: calc(var(--p) * 46 + var(--sr)); height: calc(var(--p) * 44 + var(--st)); padding: calc(var(--p) * 10 + var(--st)) calc(var(--p) * 9) 0; } .port .cash b { font-size: calc(var(--p) * 27); } .port .cash small { font-size: calc(var(--p) * 16); } .port .cash.long small { display: none; }
-.port .hd-note { left: calc(var(--p) * 36); top: calc(var(--p) * 55 + var(--st)); min-width: 0; max-width: calc(var(--p) * 236); font-size: calc(var(--p) * 17); }
+.port .hd-note { left: calc(var(--p) * 36); top: calc(var(--p) * 55 + var(--st)); min-width: 0; max-width: min(calc(var(--p) * 236), calc(100vw - var(--p) * 138)); font-size: calc(var(--p) * 17); } .port .hd-note p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .port .hd-note.up ~ :is(.hd-ev, .late-chip) { opacity: 0; }
 .port .heat { z-index: 3; left: auto; right: 0; top: calc(var(--p) * 56 + var(--st)); margin: 0; flex-direction: column-reverse; padding: calc(var(--p) * 5) 0 calc(var(--p) * 5) calc(var(--p) * 5); clip-path: polygon(0 6px, 100% 0, 100% 100%, 0 calc(100% - 6px)); } .port .heat i { width: calc(var(--p) * 13); height: calc(var(--p) * 27); } .port .heat u { transform: scaleY(var(--f, 0)); transform-origin: 0 100%; }
 .port .mult { right: calc(var(--p) * 27); top: calc(var(--p) * 56 + var(--st)); width: calc(var(--p) * 70); height: calc(var(--p) * 70); } .port .mult b { font-size: calc(var(--p) * 22); } .port .mult small { font-size: calc(var(--p) * 12); }
 .port .ride { left: 0; bottom: auto; top: calc(var(--p) * 66 + var(--st)); height: auto; width: calc(var(--p) * 28); flex-direction: column; gap: calc(var(--p) * 5); padding: calc(var(--p) * 7) 0; translate: -110% 0; } .port .ride.up { translate: 0 0; } .port .ride.wake { scale: 1; } .port .ride svg { width: calc(var(--p) * 21); height: auto; }
@@ -86,7 +89,7 @@
 /* ---------------------------------------------------------------- thumbs */
 .touch { --t: max(1px, var(--p)); }
 .coarse .mini, .port .mini, .land .mini { display: none; } .coarse .hud kbd, .coarse .held span { display: none; }
-.coarse .hud.desk .cash, .coarse .hud.desk .mult { right: calc(54px + var(--sr)); } .coarse .hud.desk .ride { left: 50%; margin-left: calc(var(--p) * -137); transform-origin: 50% 100%; } .coarse .hud.desk .hd-lost { left: 50%; margin-left: calc(var(--p) * -100); } .coarse .hud.desk .passives { right: auto; left: calc(var(--p) * 26); bottom: auto; top: calc(var(--p) * 180); }
+.coarse .hud.desk .cash, .coarse .hud.desk .mult { right: calc(54px + var(--sr)); } .coarse .hud.desk .ride { left: 50%; translate: -50% 115%; transform-origin: 50% 100%; } .coarse .hud.desk .ride.up { translate: -50% 0; } .coarse .hud.desk .hd-lost { left: 50%; translate: -50% 0; } .coarse .hud.desk .passives { right: auto; left: calc(var(--p) * 26); bottom: auto; top: calc(var(--p) * 180); }
 .t-steer { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; pointer-events: auto; touch-action: none; } .t-steer > i { position: fixed; left: 0; top: 0; border-radius: 50%; opacity: 0; transition: opacity .12s; }
 .t-base { width: 118px; height: 118px; margin: -59px; border: 3px solid var(--cream); outline: 3px solid var(--ink); background: #2a205066; } .t-nub { width: 58px; height: 58px; margin: -29px; background: var(--cream); border: 4px solid var(--ink); } .t-nub::before { content: ''; position: absolute; left: 18%; right: 18%; top: calc(50% - 2px); height: 5px; background: var(--ink); } .t-steer.on > i { opacity: .95; }
 .t-rest { position: absolute; left: calc(22px + var(--sl)); bottom: calc(34px + var(--sb)); width: calc(var(--t) * 128); transition: opacity .3s; } .t-rest.idle { opacity: .45; } .t-steer.on .t-rest { opacity: 0; }
@@ -102,7 +105,8 @@
 .coarse .held { transform-origin: 50% 50%; } .coarse .held > i { border-radius: 50%; } .coarse .hd-art { padding: 20%; border: 3px solid var(--ink) !important; } .coarse .hd-art svg { width: 100%; height: 100%; }
 
 /* lessons: an ink strip on the edge */
-.ofd .lesson { bottom: 0; font-size: 26px; padding: 10px 22px 6px 14px; gap: 14px; z-index: 3; } .lesson::before { clip-path: polygon(2% 0, 98% 0, 100% 100%, 0 100%); } .lesson::after { display: none; } .ofd .lesson small { font-size: 18px; } .ofd.coarse .lesson { bottom: 48px; } .ofd[data-lay=land] .lesson { left: 50%; bottom: 40px; font-size: 21px; padding: 9px 18px 5px 12px; } .ofd[data-lay=port] .lesson { left: 0; translate: 0 0; bottom: calc(var(--p) * 232 + var(--sb)); font-size: 21px; padding: 9px 22px 5px 12px; } [data-lay=port] .lesson::before { clip-path: polygon(0 0, 100% 0, 96% 100%, 0 100%); } .ofd:is([data-lay=port], [data-lay=land]) .lesson small { font-size: 16px; }
+.ofd .lesson { bottom: 0; font-size: 26px; padding: 10px 22px 6px 14px; gap: 14px; z-index: 3; } .lesson::before { clip-path: polygon(2% 0, 98% 0, 100% 100%, 0 100%); } .lesson::after { display: none; } .ofd .lesson small { font-size: 18px; } .ofd.coarse .lesson { bottom: 48px; } .ofd[data-lay=land][data-screen] .lesson { left: 50%; bottom: 40px; font-size: 21px; padding: 9px 18px 5px 12px; } .ofd[data-lay=port][data-screen] .lesson { left: 0; translate: 0 0; bottom: calc(var(--p) * 232 + var(--sb)); font-size: 21px; padding: 9px 22px 5px 12px; } [data-lay=port] .lesson::before { clip-path: polygon(0 0, 100% 0, 96% 100%, 0 100%); } .ofd:is([data-lay=port], [data-lay=land]) .lesson small { font-size: 16px; }
 .lesson.won::before { background: #1f6f51; }
+@media (max-width: 760px) { .ofd[data-lay=land][data-screen] .lesson { left: 45.5%; font-size: 18px; } }
 
 .calm .hud *, .calm .hud *::before, .calm .touch *, .calm .touch *::before { transition-duration: .01s !important; animation: none !important; }

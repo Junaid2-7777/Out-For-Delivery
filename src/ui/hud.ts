@@ -89,7 +89,7 @@ export class Hud {
     bus.on('orderPickup', (e) => {
       if (!on()) return;
       const s = e.order.spec; this.wakeRide();
-      this.note(`<p>${esc(s.dish)} for ${esc(s.customer)}</p>${s.note ? `<q>${esc(s.note)}</q>` : ''}${s.source === 'live' ? '<i class="src live">live</i>' : ''}${this.traits(e.order)}`, 3, e.order);
+      this.note(`<p>${s.source === 'live' ? '<i class="src live">live</i> ' : ''}${esc(s.dish)} for ${esc(s.customer)}</p>${s.note ? `<q>${esc(s.note)}</q>` : ''}${this.traits(e.order)}`, 3, e.order);
       play(k.cell, [{ transform: 'scale(1.5) rotate(-8deg)' }, { transform: 'none' }], 260, SLAM);
       play(k.dest, [{ transform: 'translateX(-1rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
     });
@@ -211,7 +211,7 @@ export class Hud {
     const bust = playing && r.bust > 0.02;
     flag(k.pull, 'on', bust);
     if (bust) { cssVar(k.bust, '--v', r.bust); k.pull.style.transform = `translate3d(${sx.toFixed(1)}px,${(sy + this.p * 56).toFixed(1)}px,0) translateX(-50%)`; }
-    if (playing) this.calls.step(dt, bust);
+    if (playing) this.calls.step(dt, bust, this.kind === 'port' && this.noteT > 0);
     this.measure(dt); this.pointers(camera, playing, sx, sy, route, dt);
     flag(this.root, 'over', r.phase === 'ending' || r.phase === 'summary');
     // The crash plays clean for a moment before the stamp lands under it.
@@ -278,10 +278,10 @@ export class Hud {
     cssVar(k.rule, '--v', Math.max(0, Math.min(1, o.timeLeft / o.timeLimit)));
   }
 
-  /** Everything printed on the sheet, measured twice a second and whenever the note unfolds. */
+  /** Everything printed on the sheet, measured a few times a second and whenever the note unfolds. */
   private measure(dt: number): void {
     if ((this.boxT -= dt) > 0) return;
-    this.boxT = 0.3; this.boxes = this.kind === 'port' ? [] : [new DOMRect(this.w / 2 - this.p * 180, 0, this.p * 360, this.p * 62)]; // the line of news under the heat bars keeps its place
+    this.boxT = 0.15; this.boxes = this.kind === 'port' ? [] : [new DOMRect(this.w / 2 - this.p * 180, 0, this.p * 360, this.p * 62)]; // the line of news under the heat bars keeps its place
     for (const e of this.root.parentElement!.querySelectorAll('.slip:not(.gone), .hd-note.up, .heat, .hd-say, .late-chip, .cash, .mult.up, .ride.up, .hd-lost.up, .passives.up, .mini, .held, .hd-arr, .goals, .lesson, .t-drift, .t-brake, .t-horn, .t-pause, .t-rest')) { const b = e.getBoundingClientRect(); if (b.width) this.boxes.push(b); }
   }
   /** Slides a tab along its edge to the nearest free place. -1 when the edge is full. */
