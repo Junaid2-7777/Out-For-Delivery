@@ -62,7 +62,7 @@ export class ChaseCamera {
     // Turn with the bars, softly at both ends. A scooter sliding on its side after the last hit is not steering, so the picture stays put.
     if (dt > 0 && p.alive) {
       const w = C.turnRate, step = Math.min(dt, 0.05); // a critically damped spring: no overshoot, no snap
-      for (let left = Math.min(dt, 0.25); left > 1e-6; left -= step) { const h = Math.min(left, step), off = turnTo(this.turn, p.h + Math.PI); this.turnV += (off * w * w - 2 * w * this.turnV) * h / (1 + w * h) ** 2; this.turn += this.turnV * h; }
+      for (let left = Math.min(dt, 0.25); left > 1e-6; left -= step) { const h = Math.min(left, step), off = turnTo(this.turn, p.h + Math.PI); this.turnV += (off * w * w - 2 * w * this.turnV) * h / (1 + w * h) ** 2; this.turnV = clamp(this.turnV, -C.turnMax, C.turnMax); this.turn += this.turnV * h; }
       this.turn = turnTo(0, this.turn);
     }
     turnView(this.turn);

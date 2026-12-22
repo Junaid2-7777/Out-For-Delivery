@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GameCtx } from '../types';
 import { CFG, COLOURS } from '../game/config';
 import { clamp, damp, lerp, smoothstep } from '../game/math';
+import { VIEW, turnTo } from '../game/view';
 import { makeRig, REST_POSE, type Rig, type RigKind, type RigPose } from './models';
 import { PRINT, inkMaterial } from './print';
 
@@ -32,7 +33,9 @@ export class RedLight {
   private rigs: { rig: Rig; pose: RigPose; at: readonly number[]; x: number; z: number; h: number }[] = [];
   private far = 260; private x = 0; private z = 0; private t = 0; private back = 0; private out = -1; private rush = 1; private push = 1; private span = CRANE;
   private set: Props | null = null; private words: THREE.Material | null = null;
-  private pos = new THREE.Vector3(); private turn = new THREE.Quaternion(); 
+  /** how far the ride's own picture has turned since the light went green, counted on past half a circle */
+  private way = 0;
+  private pos = new THREE.Vector3(); private spin = new THREE.Quaternion(); private turn = new THREE.Quaternion(); 
 
   constructor(spawn: { x: number; z: number }, cam: THREE.PerspectiveCamera) {
     this.far = cam.far;
@@ -107,10 +110,13 @@ export class RedLight {
     // The camera swings up round the rider: the same easing turns, lifts and backs it off, so he stays in the frame all the way.
     const ax = lerp(this.x, p.x, u), az = lerp(this.z, p.z, u);
     const x0 = k(WIDE.x, TALL.x) + Math.sin(this.t * 0.31) * 0.1 * sway, y0 = k(WIDE.y, TALL.y) + Math.sin(this.t * 0.43) * 0.04 * sway, z0 = k(WIDE.z, TALL.z) - this.back * 1.2;
-    const x1 = cam.position.x - ax, y1 = cam.position.y, z1 = cam.position.z - az;
+    // It climbs in the ride's own turned picture and comes round to it on the way, so steering early never sends it over the top.
+    this.way = this.out < 0 ? 0 : this.way + turnTo(this.way, VIEW.yaw);
+    const dx = cam.position.x - ax, dz = cam.position.z - az, s1 = Math.sin(this.way), c1 = Math.cos(this.way), sn = Math.sin(this.way * u), cs = Math.cos(this.way * u);
+    const x1 = dx * c1 - dz * s1, y1 = cam.position.y, z1 = dx * s1 + dz * c1;
     const tilt = lerp(Math.atan2(y0, z0), Math.atan2(y1, z1), u), far = Math.exp(lerp(Math.log(Math.hypot(y0, z0)), Math.log(Math.hypot(y1, z1)), u));
-    this.pos.set(ax + lerp(x0, x1, u), Math.sin(tilt) * far, az + Math.cos(tilt) * far);
-    this.turn.identity().slerp(cam.quaternion, u);
+    const px = lerp(x0, x1, u), pz = Math.cos(tilt) * far; this.pos.set(ax + px * cs + pz * sn, Math.sin(tilt) * far, az - px * sn + pz * cs);
+    this.turn.identity().slerp(cam.quaternion.premultiply(this.spin.setFromAxisAngle(cam.up, -this.way)), u).premultiply(this.spin.setFromAxisAngle(cam.up, this.way * u));
     cam.position.copy(this.pos); cam.quaternion.copy(this.turn);
     // The focus strolls in a small circle while the menu waits: every block the crane will pass over is fetched one a frame, long before Start.
     this.focus.set(lerp(this.x + Math.sin(this.t) * 20, p.x, u), 0, lerp(this.z - 38 + Math.cos(this.t) * 20, p.z, u));
