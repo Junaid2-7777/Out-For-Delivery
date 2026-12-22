@@ -93,7 +93,9 @@ export class Game {
       const r = ctx.run;
       if (e.result.delivered) this.bankTiers(e.result.multiplier);
       this.scoring.bank(ctx);
-      if (e.result.delivered) { this.heat(H.delivery); r.calm = H.relax; this.offerT = 0.55; }
+      if (e.result.delivered) { this.heat(H.delivery); r.calm = H.relax; this.offerT = 0.85;
+        // A flawless drop earns a repair: the way back from a bad minute is riding well.
+        if (e.result.outcome === 'perfect' && r.scooterHp < r.maxHp) { r.scooterHp++; bus.emit('popup', { text: 'Perfect drop: scooter patched up', tone: 'good' }); } }
       else if (r.failures >= CFG.order.maxFailures && r.mode !== 'free') this.end('deactivated', null);
       else this.offerT = -0.8; // no upgrade, but the next order still comes
     });

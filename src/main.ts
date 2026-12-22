@@ -89,6 +89,7 @@ async function boot(): Promise<void> {
     ppos.copy(views.player.root.position);
     rig.zoom += ((ctx.run.phase === 'summary' ? -14 : ctx.run.phase === 'ending' ? -20 : ctx.run.phase === 'title' ? 6 : 0) - rig.zoom) * damp(2.5, real);
     rig.update(ctx, ppos.x, ppos.z, ctx.run.phase === 'paused' ? 0 : real);
+    rig.shift(ctx.run.phase === 'title' && window.innerWidth > 900 ? 0.24 : 0, real);
     fx.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, vis);
     markers.update(ctx, game.route, ppos.x, ppos.z, vis);
     game.street.update(ctx, vis); city.setSignal(game.traffic.lights); city.update(ctx, vis);

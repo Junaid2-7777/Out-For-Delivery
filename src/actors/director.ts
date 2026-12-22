@@ -24,8 +24,8 @@ const D = {
   wreckTime: 6,
   carry: 12,
   biteCd: 1.6,
-  wakeSpeed: 8, wakeRange: 22,
-  openAt: 0.55, openerTime: 10,
+  wakeSpeed: 8, wakeRange: 32,
+  openAt: 2.2, openerTime: 10,
 };
 
 const DEFAULT_NAME: Record<Solo, [string, string]> = {
@@ -341,7 +341,7 @@ export class Director implements System {
       if (best) this.wake(ctx, best, true);
     }
     const smelly = run.order?.phase === 'toDrop' && run.order.spec.traits.includes('smelly');
-    const reach = D.wakeRange + (smelly ? 12 : 0) + (run.heat >= 3 ? 7 : 0);
+    const reach = run.time < D.openAt ? 0 : D.wakeRange + (smelly ? 12 : 0) + (run.heat >= 3 ? 7 : 0);
     for (const k of this.packs) {
       if (!k.present) continue;
       k.wakeCd -= dt;

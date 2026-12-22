@@ -6,13 +6,15 @@
  */
 import { TACTICS, TRAITS } from '../src/types.js';
 import type { ChaserKind, Condition, OrderOutcome, Tactic, Trait, ZoneId } from '../src/types.js';
-import { LIMITS, checkDaily, checkDebrief, checkOrders, checkReviews, parseRequest } from '../src/ai/schema.js';
+import { LIMITS, OUTCOMES, checkDaily, checkDebrief, checkOrders, checkReviews, parseRequest } from '../src/ai/schema.js';
 import type { AiReply, AiRequest, DebriefReq, OrdersReq, ReviewKey, ReviewsReq } from '../src/ai/schema.js';
 import { send } from '../src/ai/upstream.js';
 
 const ENDPOINT = 'https://api.prod.adaptionlabs.ai/api/v1/chat/completions';
 const PRIMARY = 'qwen4-35b-a3b', BACKUP = 'deepseek-v4.1-flash-1017';
 const HEDGE_MS = 1500, TOTAL_MS = 6000;
+/** Stocking up on orders is a long answer that nobody is waiting for. */
+const SLOW_HEDGE_MS = 9000, SLOW_TOTAL_MS = 16000;
 
 // ------------------------------------------------------------------- prompts
 
@@ -68,13 +70,15 @@ interface Job { system: string; user: string; schema: unknown; tokens: number; t
 
 function ordersJob(r: OrdersReq): Job {
   return {
-    temperature: 1, tokens: 110 * r.count + 40, schema: obj({ orders: { type: 'array', items: obj({ customer: str, dish: str, note: str, traits: { type: 'array', items: { type: 'string', enum: [...TRAITS] } }, tip_mult: { type: 'number' } }) } }),
+    temperature: 1, tokens: 330 * r.count + 40, schema: obj({ orders: { type: 'array', items: obj({ customer: str, dish: str, note: str, traits: { type: 'array', items: { type: 'string', enum: [...TRAITS] } }, tip_mult: { type: 'number' }, reviews: obj(Object.fromEntries(OUTCOMES.map((k) => [k, str]))) }) } }),
     system: `${HOUSE}
 Write delivery orders. customer: a first name or role plus a place, at most 26 characters. Use names from many Indian communities. dish: food or a small household item, at most 30 characters. note: what the customer typed to the rider, one or two short sentences, at most 75 characters. It must give away a small, silly, human reason behind the order. A plain instruction is not enough.
 traits: 0 to ${r.maxTraits} from this list, only when the item or note makes it obvious: ${TRAITS.map((t) => `${t} (${TRAIT_MEANING[t]})`).join('; ')}. If the note asks for silence use quiet, and then it never asks to ring a bell. If it mentions paying cash use cash. tip_mult: 0.8 to 1.8, higher for harder orders.
-Good: {"customer":"Kabir, age 9","dish":"Mango kulfi x2","note":"Papa thinks I ordered one.","traits":["cold"],"tip_mult":1.2}
-Good: {"customer":"Ishaan, new flat","dish":"Six glasses","note":"We are drinking water out of a pressure cooker.","traits":["fragile"],"tip_mult":1.2}
-Good: {"customer":"Mrs. Iyer, 2A","dish":"Rasam, one litre","note":"I tied the lid with thread. Respect the thread.","traits":["spill"],"tip_mult":1.3}`,
+reviews: this same customer's one-line app review for each way the delivery could end, first person, at most 75 characters, about this exact order and its secret reason. Specific, a little passive-aggressive, never cruel. Each uses a different idea. No star counts. ${OUTCOMES.map((k) => `${k}: ${WHAT[k]}`).join('; ')}.
+Good reviews: perfect "Early. I was still in a towel." late "I ordered dinner. This is now breakfast." damaged "All the ingredients arrived. Not in their original positions."
+Good: {"customer":"Kabir, age 9","dish":"Mango kulfi x2","note":"Papa thinks I ordered one.","traits":["cold"],"tip_mult":1.2,...}
+Good: {"customer":"Ishaan, new flat","dish":"Six glasses","note":"We are drinking water out of a pressure cooker.","traits":["fragile"],"tip_mult":1.2,...}
+Good: {"customer":"Mrs. Iyer, 2A","dish":"Rasam, one litre","note":"I tied the lid with thread. Respect the thread.","traits":["spill"],"tip_mult":1.3,...}`,
     user: `DATA
 City today: ${CITY[r.condition]}. Mention it in one order at most.
 Situations to draw on: ${pick(SPARKS, r.count).join('; ')}.
@@ -210,7 +214,7 @@ async function ask(model: string, j: Job, key: string, signal: AbortSignal): Pro
 }
 
 /** First valid answer wins. The backup starts when the primary is slow, or at once when it fails. */
-function hedge(j: Job, key: string, outer: AbortSignal | null): Promise<{ model: string; data: unknown } | null> {
+function hedge(j: Job, key: string, outer: AbortSignal | null, slow = false): Promise<{ model: string; data: unknown } | null> {
   return new Promise((resolve) => {
     const ac = new AbortController();
     let backup = false, failed = 0, done = false;
@@ -221,7 +225,7 @@ function hedge(j: Job, key: string, outer: AbortSignal | null): Promise<{ model:
     const stop = (): void => finish(null);
     const run = (model: string): void => { ask(model, j, key, ac.signal).then((data) => finish({ model, data }), () => { failed++; if (!backup) second(); if (failed === (backup ? 2 : 1)) finish(null); }); };
     const second = (): void => { if (backup || done || !budget(PER_MINUTE)) return; backup = true; clearTimeout(hedgeT); run(BACKUP); };
-    const hedgeT = setTimeout(second, HEDGE_MS), totalT = setTimeout(stop, TOTAL_MS);
+    const hedgeT = setTimeout(second, slow ? SLOW_HEDGE_MS : HEDGE_MS), totalT = setTimeout(stop, slow ? SLOW_TOTAL_MS : TOTAL_MS);
     if (outer?.aborted) { stop(); return; }
     outer?.addEventListener('abort', stop);
     run(PRIMARY);
@@ -267,7 +271,7 @@ export async function handle(req: Request, env: { key?: string; ip?: string } = 
     const r = parseRequest(raw);
     if (!r) return json({ fallback: true }, 400);
     if (!key || !budget(urgent(r) ? PER_MINUTE : SPARE_PER_MINUTE)) return json({ fallback: true });
-    const t = performance.now(), won = await hedge(job(r), key, req.signal);
+    const t = performance.now(), won = await hedge(job(r), key, req.signal, r.kind === 'orders');
     return won ? json({ ok: true, source: 'live', model: won.model, ms: Math.round(performance.now() - t), data: won.data }) : json({ fallback: true });
   } catch {
     // Whatever went wrong, the browser only ever learns that it should use its own lines.

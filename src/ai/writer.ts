@@ -9,7 +9,7 @@ import type { Habits, LocalOrder } from './fallback';
 import { LIMITS, checkDaily, checkDebrief, checkOrders, checkReviews } from './schema';
 import type { DebriefOut, DebriefReq, ReviewKey, ReviewsOut } from './schema';
 
-const READY = 6, DEBRIEF_GAP = 15_000, FINAL_WAIT = 2500;
+const READY = 6, DEBRIEF_GAP = 22_000, FINAL_WAIT = 2500;
 
 /** Everything known about the order in the bag right now. */
 interface ReviewSlot { order: ActiveOrder; ac: AbortController; early: ReviewsOut; late: ReviewsOut; horns: number; drift: number; met: Set<ChaserKind> }
@@ -161,7 +161,7 @@ export class ShiftWriter {
     this.filling = true;
     const maxTraits = this.served + live < 2 ? 1 : 2;
     const avoid = [...this.queue.filter((o) => o.source === 'live').map((o) => o.dish), ...this.recent].slice(0, LIMITS.avoid);
-    void this.client.call({ kind: 'orders', count: LIMITS.batch, maxTraits, condition: this.ctx.run.condition, avoid }, new AbortController().signal).then((v) => {
+    void this.client.call({ kind: 'orders', count: LIMITS.batch, maxTraits, condition: this.ctx.run.condition, avoid }, new AbortController().signal, 17_000).then((v) => {
       this.filling = false;
       const got = checkOrders(v, maxTraits).filter((o) => !this.seen.has(o.customer.toLowerCase()) && !this.seen.has(o.dish.toLowerCase())
         && !this.queue.some((q) => q.customer === o.customer || q.dish === o.dish));
@@ -177,6 +177,8 @@ export class ShiftWriter {
   private prefetch(order: ActiveOrder): void {
     this.slot?.ac.abort();
     const slot: ReviewSlot = this.slot = { order, ac: new AbortController(), early: {}, late: {}, horns: 0, drift: 0, met: new Set() };
+    // Live orders arrive with their reviews already written; only a local order still needs to ask.
+    if (Object.keys(order.spec.reviews ?? {}).length >= 5) { slot.early = order.spec.reviews!; return; }
     const want: ReviewKey[] = ['perfect', 'good', 'late', 'damaged', 'ruined', 'stolen'];
     void this.reviews(slot, want, null).then((r) => { if (this.slot === slot) slot.early = r; });
   }
@@ -215,7 +217,7 @@ export class ShiftWriter {
     this.met.set(kind, name); this.warmUp();
   }
 
-  /** Keeps a recent debrief ready: one call at a time, never closer than fifteen seconds apart, because the provider's rate limit is shared. */
+  /** Keeps a recent debrief ready: one call at a time, never closer than 22 seconds apart, because the provider's rate limit is shared. */
   private warmUp(): void {
     if (this.warmTimer || this.final || this.ctx.run.phase !== 'playing') return;
     const wait = this.warmAt + DEBRIEF_GAP - Date.now(), gen = this.gen;

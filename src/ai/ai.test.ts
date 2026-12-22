@@ -191,13 +191,13 @@ describe('debrief', () => {
     of('debrief').at(-1)!.reply(out('Slow')); await flush();
     expect(onUpdate).not.toHaveBeenCalled();
   });
-  it('keeps one warm call in flight and fifteen seconds between them', async () => {
+  it('keeps one warm call in flight and 22 seconds between them', async () => {
     vi.useFakeTimers();
     const { ctx } = setup();
     for (const kind of CHASER_KINDS) ctx.bus.emit('chaserWake', { chaser: { ...cop, kind } });
     expect(of('debrief')).toHaveLength(1);
     of('debrief')[0].reply(out('Warm')); await flush();
-    vi.advanceTimersByTime(14_900); expect(of('debrief')).toHaveLength(1);
+    vi.advanceTimersByTime(21_900); expect(of('debrief')).toHaveLength(1);
     vi.advanceTimersByTime(700); expect(of('debrief')).toHaveLength(2);
   });
   it('gives the director every remembered grudge, not only the last ones shown', () => {

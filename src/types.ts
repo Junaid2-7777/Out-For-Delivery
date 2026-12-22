@@ -99,6 +99,8 @@ export interface OrderSpec {
   traits: Trait[];
   tipMult: number;
   source: 'live' | 'offline' | 'handmade';
+  /** what this customer will say, for each way it could end; written together with the order */
+  reviews?: Partial<Record<OrderOutcome, string>>;
 }
 
 export interface Spot { id: string; name: string; zone: ZoneId; x: number; z: number; doorX: number; doorZ: number }

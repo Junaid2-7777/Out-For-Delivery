@@ -30,9 +30,9 @@ export class Night {
   constructor(map: WorldMap) {
     const N = 320, data = new Uint8Array(N * N);
     for (const l of lampPositions(map)) {
-      const R = 10, cx = l.lx + N / 2, cz = l.lz + N / 2;
+      const R = 8.5, cx = l.lx + N / 2, cz = l.lz + N / 2;
       for (let z = Math.max(0, Math.floor(cz - R)); z < Math.min(N, cz + R); z++) for (let x = Math.max(0, Math.floor(cx - R)); x < Math.min(N, cx + R); x++) {
-        const v = 255 * (1 - smoothstep(3, R, Math.hypot(x + 0.5 - cx, z + 0.5 - cz)));
+        const v = 255 * (1 - smoothstep(1.5, R, Math.hypot(x + 0.5 - cx, z + 0.5 - cz)));
         if (v > data[z * N + x]) data[z * N + x] = v;
       }
     }

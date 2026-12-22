@@ -30,7 +30,7 @@ export const CFG = {
     boostAt: [0.3, 0.75], // seconds of slide that charge each tier
     boostAdd: [4, 6.5],
     boostTime: [0.45, 0.7],
-    heavyHit: 13.5, // closing speed that costs a segment
+    heavyHit: 18.5, // closing speed that costs a segment: near head-on, not a scrape
     invuln: 1.2,
   },
 

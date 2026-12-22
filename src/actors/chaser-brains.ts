@@ -259,10 +259,10 @@ export function dogThink(ctx: GameCtx, a: Agent, s: Sense, d: number, dt: number
   if (ctx.map.drivable(a.x + hx * 2, a.z + hz * 2)) { a.tx = a.x + hx * reach; a.tz = a.z + hz * reach; }
 
   // Five good seconds of sprint, then the tongue comes out.
-  a.stamina = clamp(a.stamina - dt * (a.speed > 13 ? 1 / 6 : -1 / 5), 0, 1);
+  a.stamina = clamp(a.stamina - dt * (a.speed > 13 ? 1 / 7 : -1 / 4), 0, 1);
   if (a.stamina <= 0) a.cool = 2.2;
   a.cool -= dt;
-  const sprint = a.cool > 0 ? 0.74 : 1.13 - 0.03 * (a.slot % 3);
+  const sprint = a.cool > 0 ? 0.74 : 1.2 - 0.03 * (a.slot % 3);
   a.want = a.pressing || prey ? s.top * sprint * (gd > 25 ? 1.05 : 1) : standOff(ctx, gd, s.top);
   if (a.biteCd > 1) a.want *= 0.6; // the recoil after a bite opens a gap
   if (!prey && gd < 3.4 && a.biteCd <= 0 && a.y <= 0 && p.speed > 4) a.hop(2.6);

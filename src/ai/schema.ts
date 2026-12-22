@@ -46,8 +46,8 @@ export type AiKind = AiRequest['kind'];
 
 // ------------------------------------------------------------------- outputs
 
-export interface OrderOut { customer: string; dish: string; note: string; traits: Trait[]; tipMult: number }
 export type ReviewsOut = Partial<Record<ReviewKey, string>>;
+export interface OrderOut { customer: string; dish: string; note: string; traits: Trait[]; tipMult: number; reviews: ReviewsOut }
 export interface GrudgeOut { kind: ChaserKind; tactic: Tactic; line: string }
 export interface DebriefOut { headline: string | null; dispatch: string | null; grudges: GrudgeOut[] }
 export interface DailyOut { headline: string }
@@ -153,7 +153,7 @@ export function checkOrders(v: unknown, maxTraits: number = LIMITS.traits): Orde
     // An order with too many traits is dropped, not trimmed: its note explains all of them.
     if (traits.length > maxTraits || (traits.includes('hot') && traits.includes('cold')) || seen.has(customer.toLowerCase())) continue;
     seen.add(customer.toLowerCase());
-    out.push({ customer, dish, note, traits, tipMult: Math.round(num(o.tip_mult ?? o.tipMult, LIMITS.tipMin, LIMITS.tipMax, 1) * 10) / 10 });
+    out.push({ customer, dish, note, traits, tipMult: Math.round(num(o.tip_mult ?? o.tipMult, LIMITS.tipMin, LIMITS.tipMax, 1) * 10) / 10, reviews: checkReviews(o.reviews, OUTCOMES) });
   }
   return out.slice(0, LIMITS.batch);
 }

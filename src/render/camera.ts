@@ -64,5 +64,14 @@ export class ChaseCamera {
     if (!calm) this.cam.rotateZ(n(4) * s * CFG.feel.shakeRoll);
   }
 
+  /** Slides the picture sideways by a share of the screen, so the title can sit beside the action. */
+  private shiftNow = 0;
+  shift(want: number, dt: number): void {
+    if (Math.abs(this.shiftNow - want) < 0.001 && !want) { if (this.cam.view?.enabled) this.cam.clearViewOffset(); this.shiftNow = 0; return; }
+    this.shiftNow += (want - this.shiftNow) * damp(4, dt);
+    const w = window.innerWidth, h = window.innerHeight;
+    this.cam.setViewOffset(w, h, -w * this.shiftNow, 0, w, h);
+  }
+
   resize(w: number, h: number): void { this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
 }
