@@ -26,7 +26,7 @@ src/
     rng.ts             seedable random (mulberry32)
     config.ts          every tunable number, in one place
   world/
-    map.ts             tile grid, zones, pickup and drop points
+    map.ts             tile grid (45 x 43), zones, roads, ramps, alleys, pickup and drop points
     collide.ts         circle vs tile boxes, circle vs circle
     flow.ts            flow field toward the player (BFS over road tiles)
     traffic.ts         ambient vehicles on lane rails
@@ -46,7 +46,8 @@ src/
   render/
     scene.ts           renderer, lights, fog, composer
     camera.ts          follow, look-ahead, zoom, trauma shake
-    city.ts            builds instanced meshes from the tile grid
+    city.ts            pours the static city into 60 m chunks and drives the few moving parts
+    city-districts.ts  harbour, old town, tech park, fair: ground, landmarks, rides, ramps
     models.ts          vehicles and characters from primitives or GLB
     fx.ts              skid marks, particles, hit-stop, slow motion
   ui/
@@ -184,6 +185,10 @@ column also contains the richer city and interface added the same hour.
 | First load, compressed | 2.1 MB | 1.05 MB |
 | Title ready: 10 / 20 Mbit, shaders already cached | 3.4 / 2.6 s | 2.6 / 2.1 s |
 | Title ready: first ever visit, local network, cold shaders | not measured | 3.8 s |
+
+After the city doubled, the same replay gave 216k / 252k triangles and 117 / 136
+draw calls (median / worst), and a tour of 58 places peaked at 194k and 120. The
+city is poured into 72 chunks of 60 m that the camera and the sun cull.
 
 Anti-aliasing is the dearest single pass, about 2 ms. FXAA measured no cheaper.
 

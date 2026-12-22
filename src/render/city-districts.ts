@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { COLOURS as C } from '../game/config';
 import type { Rng } from '../game/rng';
-import { ALLEY, KERB, TILE, colX, rowZ, type WorldMap } from '../world/map';
+import { KERB, TILE, colX, rowZ, type WorldMap } from '../world/map';
 import { tree } from './city-buildings';
 import { Geo, cityRng, ink, type Ink, type Layers, type SignAtlas, type V } from './city-geo';
 import { printMaterial } from './print';
@@ -106,12 +106,12 @@ function quays(map: WorldMap, L: Layers): void {
 export function ramps(map: WorldMap, L: Layers): void {
   const lo = ink(C.mustard), hi = ink(C.mustard, 1, C.paint, 0.4), side = ink(0xb5793f), arrow = ink(C.terracotta);
   for (const k of map.ramps) {
-    const s = L.s(k.x, k.z).at(k.x, 0.02, k.z, k.h), w = k.width / 2, n = 8, Y = (t: number) => k.rise * (1 + t / k.len);
+    const s = L.s(k.x, k.z).at(k.x, 0.02, k.z, k.h), lit = L.g(k.x, k.z).at(k.x, 0.02, k.z, k.h) /* reads at night */, w = k.width / 2, n = 8, Y = (t: number) => k.rise * (1 + t / k.len);
     for (let i = 0; i < n; i++) { const a = -k.len + (i * k.len) / n, b = a + k.len / n; s.quad([-w, Y(b), b], [w, Y(b), b], [w, Y(a), a], [-w, Y(a), a], i === n - 1 ? DARK : i % 2 ? lo : hi); }
     for (const e of [-1, 1]) e > 0 ? s.tri([w, 0, -k.len], [w, k.rise, 0], [w, 0, 0], side) : s.tri([-w, 0, -k.len], [-w, 0, 0], [-w, k.rise, 0], side);
     s.quad([-w, 0, k.back], [w, 0, k.back], [w, k.rise, 0], [-w, k.rise, 0], side);
-    for (const o of [-4.2, -2.3]) { const y = (t: number) => Y(t) + 0.03; for (const e of [-1, 1]) { const q: V[] = [[0, y(o + 1.3), o + 1.3], [e * 1.6, y(o), o], [e * 1.6, y(o - 0.75), o - 0.75], [0, y(o + 0.55), o + 0.55]]; e > 0 ? s.quad(q[0], q[1], q[2], q[3], arrow) : s.quad(q[3], q[2], q[1], q[0], arrow); } }
-    s.at(0, 0, 0);
+    for (const o of [-4.2, -2.3]) { const y = (t: number) => Y(t) + 0.03; for (const e of [-1, 1]) { const q: V[] = [[0, y(o + 1.3), o + 1.3], [e * 1.6, y(o), o], [e * 1.6, y(o - 0.75), o - 0.75], [0, y(o + 0.55), o + 0.55]]; e > 0 ? lit.quad(q[0], q[1], q[2], q[3], arrow) : lit.quad(q[3], q[2], q[1], q[0], arrow); } }
+    s.at(0, 0, 0); lit.at(0, 0, 0);
     const f = L.l(k.x, k.z).at(k.x, 0, k.z, k.h).sway(1, 2.6, 0.12); // a flag each side, so a kicker reads from a block away
     for (const e of [-1, 1]) { L.s(k.x, k.z).at(k.x, 0, k.z, k.h).cyl(e * (w + 0.25), 0, 0, 0.07, 0.05, 3, 5, CREAM, null); f.tri([e * (w + 0.25), 3, 0], [e * (w + 0.25), 2, 0], [e * (w + 1.5), 2.5, -0.3], ink(e > 0 ? C.terracotta : C.marigold)); }
     f.at(0, 0, 0); L.s(k.x, k.z);
@@ -236,7 +236,6 @@ function alleys(map: WorldMap, L: Layers): void {
     // painted posts at the mouth: this way for two wheels only
     if (map.char(t.c, t.r + 1) !== 'n') { const e = i ? b.x0 + 0.05 : b.x1 - 0.05; s.cyl(e, 0, b.z1 + 0.5, 0.2, 0.2, 1.1, 7, ink(C.terracotta), CREAM); s.cyl(e, 0.5, b.z1 + 0.5, 0.22, 0.22, 0.25, 7, CREAM, null); }
   }
-  void ALLEY;
 }
 
 // ------------------------------------------------------------------ tech park

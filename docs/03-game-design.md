@@ -101,10 +101,13 @@ is now 18 m/s, 26 with nitro.
 
 ## The city
 
-One compact seaside district, 300 m square, on a grid of 10 m tiles
-(`src/world/map.ts`). A beach closes the west side, and a railway viaduct cuts
-the east side so that its five underpasses are the places to lose a chaser. Crossing it
-at top speed takes about 15 seconds.
+A seaside city, 450 m by 430 m, on a grid of 10 m tiles (`src/world/map.ts`).
+Most of it was added to the east and south of the first 300 m square, whose
+coordinates did not change, so the spawn and the first minute are the same
+place. A beach closes the west side, and a railway viaduct runs north to south
+through the middle with ten underpasses to lose a chaser in. Crossing the city
+at top speed takes about 25 seconds, but orders pair a pickup with doors nearby,
+so no delivery is a commute.
 
 | Zone | What it is | How it plays |
 |---|---|---|
@@ -114,9 +117,23 @@ at top speed takes about 15 seconds.
 | **Underpass** | A short tunnel under the flyover | A line-of-sight break: chasers lose you here |
 | **Maidan** | An open dusty ground with a cricket game | Off-road cut-through. Low grip, wide drifts |
 | **Sijjy store** | Your hub, in pink | Spawn point and one of the pickup points |
+| **Jhinga Bandar** | The fishing harbour: basins, jetties, trawlers and a big yellow crane | Two 10 m gaps of water with kickers on both sides |
+| **Chandan Pol** | The old town, washed blue, round a stepped tank called Saat Seedhi Kund | Alleys only two wheels fit through, cloth shades overhead |
+| **Baadal Park** | Glass offices on striped lawns, and a building site that has been ready since 2019 | Wide, fast, open lawns; a kicker each side of the reflecting pool |
+| **Chakkar Maidan** | The fair: big wheel, big top, carousel, helter-skelter | Open dust and a stunt lane over three retired autos |
+| **Mela Bazaar, mill lines, fisher lanes** | A second market street, saw-tooth sheds and more back lanes | The links between the new districts, with alleys through the sheds |
 
-Fixed pickup points: the Sijjy store, a biryani place and a bakery. Drop
-points are chosen from about twelve doorsteps around the map.
+**Kickers.** Ten ramps throw the scooter, always along the way their arrows
+point. Air time over 0.6 s pays a Big air multiplier. Coming down short over
+water is a splash: 15 damage to the parcel, half the speed, and you are back on
+the last dry spot, rolling. It never ends a run.
+
+**Alleys** are 3.5 m wide between their walls. Scooters and dogs fit; the
+uncle's car does not.
+
+Every district has its own pickup counters and doorsteps; the lists are
+`pickups` and `drops` in `map.ts`. Tests check that all of them can be reached,
+that no road ends in a wall, and that every order stays short.
 
 **Ambient traffic** follows the road lanes on rails: cars, auto-rickshaws, a
 bus and the odd cyclist. Traffic is an obstacle for you and a weapon against
