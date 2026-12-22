@@ -72,7 +72,7 @@ export class Furniture {
     this.pose(p); this.props.push(p); this.file(p);
   }
 
-  /** Standing props by tile, so a chaser only asks about the ones beside it. Things already knocked over keep their old card. */
+  /** Standing props by tile, so a chaser only asks about the ones beside it. Things in the air are refiled as they are needed. */
   private cells: Prop[][] = Array.from({ length: COLS * ROWS }, () => []);
   private cellOf(x: number, z: number): number { return clamp(this.map.row(z), 0, ROWS - 1) * COLS + clamp(this.map.col(x), 0, COLS - 1); }
   private file(p: Prop): void {
@@ -158,7 +158,7 @@ export class Furniture {
   step(ctx: GameCtx, dt: number): void {
     const pl = ctx.player;
     // Only what the rider could reach before the next look round: a tenth of a second at full nitro is three metres.
-    if (this.look-- <= 0) { this.look = 11; this.close.length = 0; for (const p of this.props) if (Math.abs(p.x - pl.x) < 9 && Math.abs(p.z - pl.z) < 9) this.close.push(p); }
+    if (this.look-- <= 0) { this.look = 11; this.gather(pl.x, pl.z); }
     if (pl.y < 1.2) for (const p of this.close) {
       const dx = p.x - pl.x, dz = p.z - pl.z, rr = p.shape.r + pl.r;
       if (dx * dx + dz * dz > rr * rr || !p.on || p.state === FLYING || p.y > 1.2) continue;
@@ -181,6 +181,15 @@ export class Furniture {
       }
     }
     for (let i = this.live.length - 1; i >= 0; i--) if (!this.fly(ctx, this.live[i], dt)) { this.live[i] = this.live[this.live.length - 1]; this.live.pop(); }
+  }
+
+  /** Everything within nine metres, on its feet or not, in the order it was put out. */
+  private gather(x: number, z: number): void {
+    const { close } = this; close.length = 0;
+    for (const p of this.live) this.file(p);
+    const a = this.cellOf(x - 9, z - 9), b = this.cellOf(x + 9, z + 9), wide = (b % COLS) - (a % COLS);
+    for (let row = a; row <= b; row += COLS) for (let c = row; c <= row + wide; c++) for (const p of this.cells[c]) if (Math.abs(p.x - x) < 9 && Math.abs(p.z - z) < 9) close.push(p);
+    close.sort((p, q) => p.n - q.n);
   }
 
   private strike(ctx: GameCtx, x: number, z: number, r: number, vx: number, vz: number): void {
@@ -245,7 +254,7 @@ export class Furniture {
         const drag = Math.exp(-4.5 * dt); p.vx *= drag; p.vz *= drag; p.wy *= Math.exp(-5 * dt);
         const flat = Math.PI / 2, tx = Math.round(p.rx / flat) * flat, tz = Math.round(p.rz / flat) * flat, k = 1 - Math.exp(-13 * dt);
         p.wx = p.wz = 0; p.rx += (tx - p.rx) * k; p.rz += (tz - p.rz) * k;
-        if (p.vx * p.vx + p.vz * p.vz < 0.05 && Math.abs(tx - p.rx) + Math.abs(tz - p.rz) < 0.02) { p.state = DEBRIS; this.pose(p); return false; }
+        if (p.vx * p.vx + p.vz * p.vz < 0.05 && Math.abs(tx - p.rx) + Math.abs(tz - p.rz) < 0.02) { p.state = DEBRIS; this.pose(p); this.file(p); return false; }
       }
     }
     this.pose(p);

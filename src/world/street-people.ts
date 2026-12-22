@@ -40,7 +40,7 @@ export class People {
   readonly carried: { x: number; y: number; z: number; roll: number }[] = [];
   private runs: Run[] = [];
   private rng = new Rng(5);
-  private tick = 0; private slot = 0; private targetKey = ''; private over = 0; private chaser = 4; private bat = 0; private march = 0;
+  private tick = 0; private slot = 0; private waiting: { job: string | number | null; phase: string | null; door: string | null } = { job: null, phase: null, door: null }; private over = 0; private chaser = 4; private bat = 0; private march = 0;
 
   constructor(private map: WorldMap) {
     for (const axis of ['x', 'z'] as const) {
@@ -70,7 +70,7 @@ export class People {
   }
 
   reset(ctx: GameCtx): void {
-    this.rng = new Rng(ctx.run.seed ^ 0x3c3c); this.match = this.wedding = false; this.targetKey = ''; this.carried.length = 0; this.over = 2; this.ball.live = false;
+    this.rng = new Rng(ctx.run.seed ^ 0x3c3c); this.match = this.wedding = false; this.waiting.job = this.waiting.phase = this.waiting.door = null; this.carried.length = 0; this.over = 2; this.ball.live = false;
     for (const p of this.list) {
       p.role = p.id < AMBIENT ? 'walk' : 'customer'; p.state = 'walk'; p.y = p.vy = p.tilt = p.roll = 0; p.shown = false; p.look = this.rng.int(0, 2); p.tint = this.rng.pick(SHIRTS);
       if (p.role === 'walk') this.stroll(ctx, p, true);
@@ -158,9 +158,9 @@ export class People {
 
   /** Somebody waits at whichever door matters next. */
   private customer(ctx: GameCtx): void {
-    const o = ctx.run.order, key = o ? `${o.spec.id}-${o.phase}-${o.drop.id}` : '';
-    if (key === this.targetKey) return;
-    this.targetKey = key;
+    const o = ctx.run.order, job = o ? o.spec.id : null, phase = o ? o.phase : null, door = o ? o.drop.id : null, k = this.waiting;
+    if (job === k.job && phase === k.phase && door === k.door) return;
+    k.job = job; k.phase = phase; k.door = door;
     const old = this.list[AMBIENT + this.slot];
     if (old.state === 'wave') { old.state = 'cheer'; old.t = 1.2; }
     if (!o) return;
