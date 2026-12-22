@@ -1,0 +1,55 @@
+/* The proof sheet: the back of every line the AI wrote. */
+.f-ai:empty { display: none; } .f-ai .pf-strip { width: 100%; } .f-ai { margin-top: 1.1rem; }
+.pf-reg { width: 1em; height: 1em; flex: none; }
+.ofd .pf-mark { position: relative; display: inline-flex; align-items: center; gap: .25rem; vertical-align: middle; margin-left: .45rem; padding: .2rem .4rem .12rem; font: 700 .95rem/1 Khand, sans-serif; color: var(--pink); border: 2px solid; border-radius: 3px; background: var(--paper); transition: transform .16s var(--spring); }
+.ofd .pf-mark .pf-reg { margin-top: -.12rem; transition: transform .3s var(--spring); }
+.pf-mark::before { content: ''; position: absolute; inset: -.7rem -.6rem; } /* room for a thumb */
+.ofd .fin .review .pf-mark, .ofd .fold .review .pf-mark { position: absolute; right: 1.1rem; top: .8rem; }
+.pf-mark:hover { transform: rotate(-3deg) scale(1.08); } .pf-mark:hover .pf-reg { transform: rotate(90deg); }
+
+.ofd .pf-strip { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .1rem .95rem; padding: .5rem .8rem .35rem; font-size: 1.1rem; line-height: 1.1; background: var(--paper); color: var(--ink); border-left: .4rem solid var(--pink); clip-path: var(--torn); }
+.pf-strip .pf-reg { color: var(--pink); width: 1.25rem; height: 1.25rem; margin-top: -.15rem; } .pf-strip b { font: 700 1.3em/1 'Passion One', sans-serif; }
+.pf-strip em { color: var(--mute); } .pf-strip:hover em { color: var(--pink); } .ofd .pf-strip kbd { font-size: .85rem; border-bottom-width: 3px; margin-left: .2rem; } .coarse .pf-strip kbd { display: none; }
+
+.pf-notice { pointer-events: auto; position: relative; width: max-content; max-width: 19rem; padding: .5rem .9rem .55rem; background: var(--paper); clip-path: var(--torn); transform: rotate(-1deg); }
+.pf-notice small { display: flex; align-items: center; font-size: 1rem; color: var(--mute); } .pf-notice p { font: 400 1.25rem/1.2 Kalam, cursive; margin-top: .15rem; text-wrap: balance; }
+.pf-head { position: absolute; width: .5em; height: 1em; margin: .1em 0 0 1px; background: var(--pink); } /* out of the flow, so it can never break a word */
+
+.pf { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; perspective: 110rem; pointer-events: auto; touch-action: manipulation; }
+.pf-veil { position: absolute; inset: 0; background: radial-gradient(circle, var(--ink) 62%, transparent 66%) 0 0 / 7px 7px; }
+.pf-card { position: relative; width: min(52rem, 95vw); transform-style: preserve-3d; transform: rotateY(180deg); }
+.pf-slip { position: absolute; inset: .55rem .55rem -.55rem -.55rem; background: var(--pink); clip-path: var(--torn); transform: rotateY(180deg) translateZ(-1px); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.pf-front, .pf-back { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.pf-back { transform: rotateY(180deg); max-height: 96vh; max-height: 96dvh; overflow: auto; scrollbar-width: none; }
+.pf-front { position: absolute; inset: 0; } .pf-front .pf-sheet { height: 100%; display: flex; flex-direction: column; justify-content: center; }
+.pf-front small { font-size: 1.3rem; color: var(--mute); } .pf-front p { font: 400 2.6rem/1.2 Kalam, cursive; text-wrap: balance; }
+.pf-sheet { position: relative; background: var(--paper); padding: 1.3rem 2rem 1.7rem; clip-path: var(--torn); }
+.pf-thread { position: absolute; left: 0; top: 0; pointer-events: none; stroke-width: 3; }
+.pf header { display: flex; align-items: center; gap: .6rem; font-size: 1.15rem; color: var(--mute); padding-bottom: .55rem; border-bottom: 3px solid var(--ink); }
+.pf header .pf-reg { color: var(--pink); width: 1.6rem; height: 1.6rem; } .pf h2 { font: 700 1.9rem/1 'Passion One', sans-serif; color: var(--ink); padding-top: .15rem; } .pf header span { padding-top: .3rem; }
+.pf nav { margin-left: auto; display: flex; align-items: center; gap: .35rem; white-space: nowrap; } .pf nav button { width: 2.3rem; height: 2.3rem; display: grid; place-items: center; font: 700 1.3rem/1 Khand, sans-serif; color: var(--ink); border: 2px solid var(--ink); border-radius: 4px; } .pf nav button:hover { background: var(--ink); color: var(--paper); } .pf nav i { padding-top: .15rem; }
+.pf-said { padding: 1.3rem 0 2.9rem; } .pf-said p { position: relative; font: 700 2.9rem/1.22 'Passion One', sans-serif; text-wrap: balance; } .pf-w { white-space: nowrap; }
+.pf h3 { position: relative; width: fit-content; font: 600 1.15rem/1 Khand, sans-serif; color: var(--mute); }
+.pf section { position: relative; } .pf ul { list-style: none; margin: .7rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: .7rem; }
+.pf li { position: relative; min-width: 0; padding: .6rem .75rem .45rem; font-size: 1.15rem; line-height: 1.1; border: 2px dashed var(--rule); border-radius: 4px; color: var(--mute); overflow-wrap: anywhere; }
+.pf li b { display: block; font-weight: 600; } .pf li span { display: block; font-size: 1rem; margin-top: .15rem; }
+.pf li.on { border: 3px solid var(--t); color: var(--ink); background: var(--cream); } .pf li.on::before { content: ''; position: absolute; left: var(--x, 1rem); top: -.4rem; width: .6rem; height: .6rem; margin-left: -.3rem; border-radius: 50%; background: var(--t); } .pf li.side::before { top: calc(50% - .3rem); } .pf li.on b { font-weight: 700; } .pf li.on span { color: var(--mute); }
+.pf section em { position: absolute; right: 0; top: 0; color: var(--mute); font-size: 1.05rem; line-height: 1; }
+.pf-time { margin-top: 1.3rem; } .pf-rule { position: relative; height: 1.1rem; border: 2px solid var(--ink); background: radial-gradient(circle, var(--ink) 24%, transparent 28%) 0 0 / 6px 6px; }
+.pf-rule i { position: absolute; left: 0; top: 0; bottom: 0; width: max(4px, var(--w)); background: var(--pink); } .pf-rule::after { content: ''; position: absolute; right: -2px; top: -.45rem; bottom: -.45rem; width: 4px; background: var(--ink); }
+.pf-when { display: flex; justify-content: space-between; gap: 1rem; margin-top: .45rem; font-size: 1.2rem; } .pf-when b { white-space: nowrap; font: 700 1.75rem/1 'Passion One', sans-serif; } .pf-when span:first-child b { color: var(--pink); } .pf-when span:last-child { text-align: right; }
+.pf footer { display: flex; align-items: center; gap: 1rem; margin-top: .9rem; font: 500 .95rem/1 'DM Mono', monospace; color: var(--mute); } .pf footer .big { margin-left: auto; }
+.pf-inks { display: flex; } .pf-inks u { width: .9rem; height: .9rem; background: var(--ink); } .pf-inks u:nth-child(1) { background: var(--pink); } .pf-inks u:nth-child(2) { background: #1fa3a3; } .pf-inks u:nth-child(3) { background: var(--marigold); }
+
+@media (orientation: portrait) { .fin .f-ai { order: 4; margin-top: 0; } }
+@media (max-width: 700px) and (orientation: portrait) {
+  .pf-sheet { padding: 1rem 1rem 1.4rem; } .pf header { flex-wrap: wrap; gap: .4rem; } .pf header span { order: 3; width: 100%; padding: 0; } .pf h2 { font-size: 1.6rem; } .pf nav button { width: 2.6rem; height: 2.6rem; }
+  .pf-said { padding: 1rem 0 2.4rem; } .pf-said p { font-size: 2.05rem; } .pf-front p { font-size: 1.9rem; }
+  .pf ul { grid-template-columns: 1fr 1fr; gap: .55rem; } .pf li { padding: .5rem .55rem .35rem; font-size: 1.05rem; } .pf-when { font-size: 1.05rem; } .pf-when b { font-size: 1.5rem; } .pf-inks { display: none; }
+  .ofd .pf-strip { font-size: 1rem; gap: .05rem .7rem; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .pf-card { width: min(50rem, 96vw); } .pf-sheet { padding: .6rem 1.2rem .9rem; } .pf header { padding-bottom: .25rem; } .pf h2 { font-size: 1.4rem; }
+  .pf-said { padding: .5rem 0 1.5rem; } .pf-said p { font-size: 1.75rem; line-height: 1.15; } .pf ul { margin-top: .4rem; gap: .4rem .5rem; } .pf li { padding: .3rem .5rem .15rem; font-size: 1rem; } .pf li span { font-size: .9rem; margin: 0; }
+  .pf-time { margin-top: .6rem; } .pf-rule { height: .7rem; } .pf-when { margin-top: .2rem; font-size: 1rem; } .pf-when b { font-size: 1.3rem; } .pf footer { margin-top: .1rem; } .ofd .pf footer .big.small { font-size: 1.2rem !important; }
+}

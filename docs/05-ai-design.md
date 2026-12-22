@@ -49,6 +49,27 @@ because the rider can still do it after the last refresh.
 - It has **memory**. A nemesis keeps its name, its count of meetings, how the
   last one ended, and its tactic, and is told not to repeat that tactic.
 
+## The proof sheet
+
+The best trick here is invisible: the words are simply there. So every live line
+carries a small register mark. Pressing it (click, tap, `I` or the left
+bumper) turns the paper over and shows how that exact line was made:
+
+- **What the model was told**, in the same steps the proxy uses. "Honked the
+  whole way" is what the model read; "5 horns" beside it is what the game counted.
+- **Threads** from words in the line to the facts that hold them. `link()` in
+  `src/ai/ledger.ts` compares word stems. No match, no thread. A thread says the
+  word and the fact share a term; it does not claim to show the model's reasoning.
+- **The clock**: the full round trip in the browser, and how long before it was
+  needed the line was ready. The bar is to scale.
+- **The model** name, as the provider answered it.
+
+On the summary one strip adds the shift up: live lines used, average time per
+call, and the wait. If a line landed after the page opened, the strip says how
+late instead of claiming 0.0 s. With no live lines there is no strip, and local
+lines never carry a mark. The ledger adds no AI calls, lives in memory only and
+never holds a prompt, a key or an address.
+
 ## Fair rules around the model
 
 - **Orders:** the model picks traits, the code limits them. The first two
@@ -131,6 +152,8 @@ brands, nothing crude.
 | `src/ai/schema.ts` | Request and reply shapes, validators for both sides |
 | `src/ai/client.ts` | Fetch, timeout, back-off, stats |
 | `src/ai/writer.ts` | The pipeline above |
+| `src/ai/ledger.ts` | Facts, latency and ready time of each live line; ties words to facts |
+| `src/ui/proof.ts`, `proof.css` | Live marks, the proof sheet, the summary strip |
 | `src/ai/fallback.ts` | 65 local orders, reviews, grudges, tips, headlines |
 | `src/save/store.ts` | Versioned save and nemesis memory |
 | `src/ai/ai.test.ts` | Hostile output, stale replies, empty network, limits |

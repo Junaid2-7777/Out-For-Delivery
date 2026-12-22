@@ -6,8 +6,10 @@ import { Rng, daySeed } from '../game/rng';
 import { AiClient } from './client';
 import { DAILY_HEADLINES, LOCAL_ORDERS, NEMESIS_NAMES, localDispatch, localGrudge, localHeadline, localReview, localTactic, localTip } from './fallback';
 import type { Habits, LocalOrder } from './fallback';
+import { Ledger, debriefFacts, noticeFacts, orderFacts, reviewFacts } from './ledger';
+import type { Stamp } from './ledger';
 import { LIMITS, checkDaily, checkDebrief, checkOrders, checkReviews } from './schema';
-import type { DebriefOut, DebriefReq, ReviewKey, ReviewsOut } from './schema';
+import type { DailyReq, DebriefOut, DebriefReq, OrdersReq, ReviewKey, ReviewsOut, ReviewsReq } from './schema';
 
 const READY = 6, DEBRIEF_GAP = 22_000, FINAL_WAIT = 2500, OPENER_WAIT = 2500;
 
@@ -22,6 +24,8 @@ interface ReviewSlot { order: ActiveOrder; ac: AbortController; early: ReviewsOu
 export class ShiftWriter {
   /** one line about today's city, for the title screen */
   dailyHeadline = '';
+  /** how each live line was written, for the proof sheet */
+  readonly ledger = new Ledger();
   private readonly client = new AiClient();
   private readonly rng = new Rng((Math.random() * 2 ** 31) | 0);
   private readonly rand = (): number => this.rng.next();
@@ -78,7 +82,7 @@ export class ShiftWriter {
 
   /** Run start: drop everything from the last run and top up the order queue in the background. */
   beginRun(ctx: GameCtx): void {
-    this.gen++; this.runAc.abort(); this.runAc = new AbortController();
+    this.gen++; this.ledger.begin(); this.runAc.abort(); this.runAc = new AbortController();
     this.slot?.ac.abort(); this.slot = null; this.warm = null; this.warmBusy = false; this.final = null; this.finalDone = null;
     if (this.warmTimer) clearTimeout(this.warmTimer);
     this.warmTimer = null;
@@ -106,10 +110,13 @@ export class ShiftWriter {
     }
     if (this.askedFor === date) return condition;
     this.askedFor = date;
-    void this.client.call({ kind: 'daily', condition, weekday: new Date().getDay() }, new AbortController().signal).then((v) => {
+    const req: DailyReq = { kind: 'daily', condition, weekday: new Date().getDay() };
+    let stamp: Stamp | null = null;
+    void this.client.call(req, new AbortController().signal, undefined, (s) => { stamp = s; }).then((v) => {
       const d = checkDaily(v);
       if (!d || dayKey() !== date) return;
       this.dailyHeadline = d.headline;
+      if (stamp) this.ledger.record('notice', d.headline, 'Notice board', noticeFacts(req), stamp);
       this.store.data.daily = { date, condition, headline: d.headline, source: 'live' }; this.store.save();
     });
     return condition;
@@ -129,6 +136,7 @@ export class ShiftWriter {
     spec ??= this.localOrder(this.dailyRng ?? this.rng, early);
     this.sinceSpecial = isSpecial(spec.traits) ? 0 : this.sinceSpecial + 1;
     this.remember(spec); this.count(spec.source === 'live');
+    if (spec.source === 'live') this.ledger.use(spec.note, 'the order came in'); else this.ledger.local();
     this.topUp(); this.refill();
     return spec;
   }
@@ -163,11 +171,17 @@ export class ShiftWriter {
     this.filling = true;
     const maxTraits = this.served + live < 2 ? 1 : 2;
     const avoid = [...this.queue.filter((o) => o.source === 'live').map((o) => o.dish), ...this.recent].slice(0, LIMITS.avoid);
-    void this.client.call({ kind: 'orders', count: LIMITS.batch, maxTraits, condition: this.ctx.run.condition, avoid }, new AbortController().signal, 17_000).then((v) => {
+    const req: OrdersReq = { kind: 'orders', count: LIMITS.batch, maxTraits, condition: this.ctx.run.condition, avoid };
+    let stamp: Stamp | null = null;
+    void this.client.call(req, new AbortController().signal, 17_000, (s) => { stamp = s; }).then((v) => {
       this.filling = false;
       const got = checkOrders(v, maxTraits).filter((o) => !this.seen.has(o.customer.toLowerCase()) && !this.seen.has(o.dish.toLowerCase())
         && !this.queue.some((q) => q.customer === o.customer || q.dish === o.dish));
       if (!got.length) return;
+      if (stamp) for (const o of got) {
+        this.ledger.record('order', o.note, o.customer, orderFacts(req), stamp);
+        for (const [k, t] of Object.entries(o.reviews) as [ReviewKey, string][]) this.ledger.record('review', t, o.customer, reviewFacts({ ...o, drop: '', ride: null }, k), stamp, true);
+      }
       const liveNow = this.queue.filter((o) => o.source === 'live');
       liveNow.push(...got.map((o): OrderSpec => ({ id: `o${++this.ids}`, ...o, source: 'live' })));
       this.queue = [...liveNow, ...this.queue.filter((o) => o.source !== 'live')].slice(0, Math.max(READY, liveNow.length));
@@ -200,9 +214,12 @@ export class ShiftWriter {
     }).then((r) => { if (this.slot === slot) slot.late = r; });
   }
 
-  private async reviews(slot: ReviewSlot, want: ReviewKey[], ride: Extract<Parameters<AiClient['call']>[0], { kind: 'reviews' }>['ride']): Promise<ReviewsOut> {
-    const s = slot.order.spec;
-    return checkReviews(await this.client.call({ kind: 'reviews', want, customer: s.customer, dish: s.dish, note: s.note, traits: s.traits, drop: slot.order.drop.name, ride }, slot.ac.signal), want);
+  private async reviews(slot: ReviewSlot, want: ReviewKey[], ride: ReviewsReq['ride']): Promise<ReviewsOut> {
+    const s = slot.order.spec, req: ReviewsReq = { kind: 'reviews', want, customer: s.customer, dish: s.dish, note: s.note, traits: s.traits, drop: slot.order.drop.name, ride };
+    let stamp: Stamp | null = null;
+    const out = checkReviews(await this.client.call(req, slot.ac.signal, undefined, (x) => { stamp = x; }), want);
+    if (stamp) for (const [k, t] of Object.entries(out) as [ReviewKey, string][]) this.ledger.record('review', t, s.customer, reviewFacts(req, k), stamp);
+    return out;
   }
 
   /** Prefetched when the order was picked up and refreshed on the approach. Always returns immediately. */
@@ -212,6 +229,7 @@ export class ShiftWriter {
     const text = slot && (slot.late[key] ?? slot.early[key]);
     if (slot) { slot.ac.abort(); this.slot = null; }
     this.count(!!text);
+    if (text) this.ledger.use(text, r.delivered ? 'you reached the door' : 'the order was lost'); else this.ledger.local();
     return { stars: r.stars, text: text || localReview(order, r, this.rand, this.usedReviews), customer: r.spec.customer, source: text ? 'live' : 'offline' };
   }
 
@@ -244,9 +262,12 @@ export class ShiftWriter {
       stats: { nearMisses: st.nearMisses, wrecks: st.wrecks, chaserOnChaser: st.chaserOnChaser, redLights: st.redLights, bites: st.bites },
       nemeses: kinds.map((kind) => { const n = this.store.nemesis(kind); return { kind, name: this.nameOf(kind), meetings: (n?.meetings ?? 0) + 1, lastTactic: n?.tactic ?? null, lastOutcome: n?.lastOutcome ?? '' }; }),
     };
-    const v = await this.client.call(req, this.runAc.signal);
+    let stamp: Stamp | null = null;
+    const v = await this.client.call(req, this.runAc.signal, undefined, (x) => { stamp = x; });
     if (!v) return null;
     const d = checkDebrief(v, kinds);
+    if (stamp && d.dispatch) this.ledger.record('dispatch', d.dispatch, 'Sijjy Support', debriefFacts(req, null), stamp);
+    if (stamp) for (const g of d.grudges) this.ledger.record('grudge', g.line, this.nameOf(g.kind), debriefFacts(req, g.kind), stamp);
     return d.headline || d.dispatch || d.grudges.length ? d : null;
   }
 
@@ -265,6 +286,7 @@ export class ShiftWriter {
   /** Returns the best debrief available right now, and calls onUpdate at most once if a better one lands shortly after. */
   debrief(ctx: GameCtx, s: RunSummary, onUpdate: (d: Debrief) => void): Debrief {
     if (!this.final) this.finish(s);
+    const asked = performance.now();
     const gen = this.gen, h = habitsOf(ctx.run), kinds = this.kinds(s.metKinds), stolen = s.results.some((r) => r.outcome === 'stolen');
     const before = new Map(kinds.map((k) => [k, this.store.nemesis(k)] as const));
     const names = new Map(kinds.map((k) => [k, this.nameOf(k)] as const));
@@ -291,11 +313,18 @@ export class ShiftWriter {
       }
       return d;
     };
-    const first = keep(blend(this.finalDone ?? this.warm));
+    const first = keep(blend(this.finalDone ?? this.warm)), said = (d: Debrief): string[] => [d.dispatch, ...d.grudges.map((g) => g.line)];
+    for (const t of said(first)) if (this.ledger.find(t)) this.ledger.use(t, 'the shift report', asked); else this.ledger.local();
     this.count(first.source === 'live');
     if (!this.finalDone) {
       const deadline = Date.now() + FINAL_WAIT;
-      void this.final!.then((d) => { if (d && gen === this.gen && Date.now() <= deadline) onUpdate(keep(blend(d))); });
+      void this.final!.then((d) => { 
+        if (!d || gen !== this.gen || Date.now() > deadline) return;
+        const better = keep(blend(d)), old = said(first), now = said(better);
+        // What it replaces is off the page, so it is off the count too.
+        now.forEach((t, i) => { if (t === old[i]) return; if (this.ledger.find(old[i])) this.ledger.drop(old[i]); else this.ledger.local(-1); this.ledger.use(t, 'the shift report', asked); });
+        onUpdate(better);
+      });
     }
     return first;
   }
