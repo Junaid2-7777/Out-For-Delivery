@@ -51,12 +51,12 @@ export const CFG = {
     lookSide: 0.22, // sideways it barely leans: the picture is already turning
     lookSouth: 0.78, // riding down the screen, where the frame is shorter
     southBias: 1.5, // metres
-    turnCalm: 4.8, // how briskly the picture answers small corrections
-    turnRate: 10.5, // and a real corner, to keep the way ahead at the top
+    turnCalm: 3.6, // how briskly the picture answers small corrections
+    turnRate: 8.5, // and a real corner, to keep the way ahead at the top
     turnMax: 5.5, // rad/s it never turns faster than, however hard the rider is spun
     lookSmooth: 3.2,
     smooth: 5.5,
-    speedZoom: 7,
+    speedZoom: 5,
     threatPull: 0.14,
   },
 
@@ -125,8 +125,8 @@ export const CFG = {
     nearMissSlowTime: 0.18,
     slowCooldown: 4,
     traumaDecay: 1.5,
-    shakeMax: 0.65,
-    shakeRoll: 0.035,
+    shakeMax: 0.4,
+    shakeRoll: 0, // the horizon never tips: a turning picture is motion enough
   },
 } as const;
 

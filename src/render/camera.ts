@@ -64,7 +64,7 @@ export class ChaseCamera {
     if (dt > 0 && p.alive) {
       // A critically damped spring in fixed small steps, so a late frame lands in the same place as an early one: no overshoot, no snap.
       for (let left = Math.min(dt, 0.25); left > 1e-6; left -= 1 / 120) {
-        const h = Math.min(left, 1 / 120), off = turnTo(this.turn, head + Math.PI), w = C.turnCalm + (C.turnRate - C.turnCalm) * smoothstep(0.08, 0.78, Math.abs(off));
+        const h = Math.min(left, 1 / 120), off = turnTo(this.turn, head + Math.PI), w = C.turnCalm + (C.turnRate - C.turnCalm) * smoothstep(0.08, 0.9, Math.abs(off));
         this.turnV += (off * w * w - 2 * w * this.turnV) * h / (1 + w * h) ** 2; this.turnV = clamp(this.turnV, -C.turnMax, C.turnMax); this.turn += this.turnV * h;
       }
       this.turn = turnTo(0, this.turn);
