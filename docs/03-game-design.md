@@ -234,9 +234,9 @@ differ, and each has a built-in weakness.
 
 - **Rule:** intercept. He rides to your **drop zone**, not to you, and waits
   in your path. Once he sees you coming he cuts across to meet you.
-- **Entrance:** always on the second order, whatever the heat. After that he
-  needs heat 3.
-- **Effect:** passing within arm's reach (2.3 m) side on steals the order. You
+- **Entrance:** always on the second order, whatever the heat, setting off from
+  near the customer's door. After that he needs heat 3.
+- **Effect:** passing within arm's reach (2.9 m) side on steals the order. You
   have twelve seconds to touch him and take it back, which adds 0.5 to the
   multiplier, or the order is lost. He flees at about four fifths of your speed,
   and the pointer leads to him.

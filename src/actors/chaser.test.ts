@@ -109,9 +109,10 @@ describe('chasers', () => {
   it('rival steals, and gives up the order one way or the other', () => {
     let stolen = 0, back = 0, gone = 0;
     for (const seed of [2, 3, 4, 8, 21, 34]) {
-      const r = sim(seed, 90, { heat: 4.5, grudges: [g('rival', 'faster_steal')], each: (ctx) => { if (ctx.run.order!.timeLeft === -100) { gone++; } } });
+      const r = sim(seed, 90, { heat: 4.5, grudges: [g('rival', 'faster_steal')], each: (ctx) => { const o = ctx.run.order!; if (o.lost) { gone++; o.lost = false; o.stolenBy = null; } } });
       stolen += r.log.stolen ?? 0; back += r.log.recovered ?? 0;
     }
+    if (process.env.VERBOSE) console.log('stolen', stolen, 'back', back, 'gone', gone);
     expect(stolen).toBeGreaterThan(0); expect(back + gone).toBeGreaterThan(0);
   }, 60000);
 

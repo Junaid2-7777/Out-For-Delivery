@@ -202,7 +202,9 @@ export function rivalThink(ctx: GameCtx, a: Agent, s: Sense, d: number): void {
   const lunge = (range: number) => d < range && a.seen;
   const snatch = () => {
     const t = meetIn(s.x - a.x, s.z - a.z, s.vx, s.vz, Math.max(14, a.speed), 1.4);
-    let gx = s.x + s.vx * t, gz = s.z + s.vz * t;
+    // Past your elbow, not into your headlight: an arm's length to whichever side he is on.
+    const ps = Math.hypot(s.vx, s.vz) || 1, ux = s.vx / ps, uz = s.vz / ps, off = d > 3 ? ((a.x - s.x) * -uz + (a.z - s.z) * ux > 0 ? 1.7 : -1.7) : 0;
+    let gx = s.x + s.vx * t - uz * off, gz = s.z + s.vz * t + ux * off;
     if (!ctx.map.drivable(gx, gz)) { gx = s.x; gz = s.z; }
     steerTo(ctx, a, gx, gz, s.route(a)); a.want = Math.max(speed, s.top * 1.1);
   };
@@ -217,10 +219,10 @@ export function rivalThink(ctx: GameCtx, a: Agent, s: Sense, d: number): void {
     return;
   }
   // A fleet comes looking for you. One rider waits at the door.
-  if (lunge(a.slot > 1 ? 55 : pd < 60 ? 34 : 20)) { snatch(); return; }
+  if (lunge(a.slot > 1 ? 55 : pd < 80 ? 48 : 20)) { snatch(); return; }
   // Ride to the drop and wait there, nose towards the customer you are about to disappoint.
   travel(ctx, a, dx, dz);
-  a.want = dd < 9 ? 0 : Math.min(s.top * 1.08, 3 + dd);
+  a.want = dd < 15 ? 0 : Math.min(s.top * 1.08, 3 + dd);
 }
 
 function attack(ctx: GameCtx, a: Agent, s: Sense, d: number): void {

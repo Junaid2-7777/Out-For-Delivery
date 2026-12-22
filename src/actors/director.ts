@@ -27,7 +27,7 @@ const D = {
   biteCd: 1.6,
   wakeSpeed: 8, wakeRange: 32,
   openAt: 2.2, openerTime: 10,
-  snatch: 2.3, // how far the rival can reach for the bag, from the side
+  snatch: 2.9, // how far the rival can reach for the bag, from the side
   shake: [0.4, 0.7], // how much of the bust ring a drift kick of each tier knocks off
   specialAt: 70, specialFor: 17, specialGap: 13, specialPay: 150, specialStep: 50,
 };
@@ -242,7 +242,7 @@ export class Director implements System {
 
   private solo(ctx: GameCtx, a: Agent, s: Sense, d: number, dt: number): void {
     const p = ctx.player, running = a.phase === 'flee' || a.phase === 'leave';
-    a.farT = d > 95 && !a.hasOrder ? a.farT + dt : 0;
+    a.farT = d > 95 && !a.hasOrder && !(a.kind === 'rival' && !running && ctx.run.order?.phase === 'toDrop') ? a.farT + dt : 0;
     if ((a.farT > 2.5 || (a.phase === 'leave' && d > 45)) && !this.inView(ctx, a.x, a.z)) {
       a.dead = true;
       if (a.slot < 2) this.cd[a.kind as Solo][a.slot] = a.phase === 'leave' ? D.respawn.rival : 1.5;
@@ -289,7 +289,7 @@ export class Director implements System {
     else if (a.kind === 'uncle') uncleThink(ctx, a, s, d, dt);
     else {
       rivalThink(ctx, a, s, d);
-      if (!running && this.canSteal(ctx, a) && ctx.run.phase === 'playing' && d < (a.tactic === 'faster_steal' ? 2.8 : D.snatch)
+      if (!running && this.canSteal(ctx, a) && ctx.run.phase === 'playing' && d < (a.tactic === 'faster_steal' ? 3.4 : D.snatch)
         && Math.abs(Math.sin(p.h) * (a.x - p.x) + Math.cos(p.h) * (a.z - p.z)) < d * 0.86) this.steal(ctx, a);
     }
   }
@@ -562,13 +562,15 @@ export class Director implements System {
     const p = ctx.player, g = !lead && (slot !== 1 || kind !== 'cop') ? this.grudge(kind) : null;
     const wait = kind === 'cop' && g?.tactic === 'wait_at_favourite' && !this.announced.has('cop'), zone = wait ? favouriteZone(ctx) : null;
     const field = this.sense!.fields.road; field.aim(p.x, p.z);
+    // A lone rival sets off from near the customer, so he is there first.
+    const door = kind === 'rival' && !lead && slot === 0 ? ctx.run.order?.drop : null;
     let best: Tile | null = null, bs = 1e9;
     for (const t of this.tiles) {
       const d = Math.hypot(t.x - p.x, t.z - p.z);
-      if (d < D.spawnMin || d > (zone ? 170 : D.spawnMax) || this.inView(ctx, t.x, t.z)) continue;
+      if (d < D.spawnMin || d > (zone || door ? 170 : D.spawnMax) || this.inView(ctx, t.x, t.z)) continue;
       if (zone ? t.zone !== zone : t.ch === 'g' || t.ch === 's' || t.ch === 'u' || t.ch === 'p') continue;
       // Short ways in, real roads first, never twice the same corner.
-      const score = lead ? Math.hypot(t.x - lead.x, t.z - lead.z) : zone ? d : field.dist[ctx.map.tileAt(t.x, t.z)] * 5 + (t.ch === 'm' || t.ch === 'c' ? 30 : 0) + ctx.rng.range(0, 40)
+      const score = lead ? Math.hypot(t.x - lead.x, t.z - lead.z) : door ? Math.abs(Math.hypot(t.x - door.x, t.z - door.z) - 25) : zone ? d : field.dist[ctx.map.tileAt(t.x, t.z)] * 5 + (t.ch === 'm' || t.ch === 'c' ? 30 : 0) + ctx.rng.range(0, 40)
         - ((t.x - p.x) * p.vx + (t.z - p.z) * p.vz) / Math.max(6, p.speed) * 0.7; // ahead beats behind
       if (score < bs && this.clearOf(ctx, t.x, t.z)) { bs = score; best = t; }
     }
@@ -692,7 +694,7 @@ export class Director implements System {
           if (Math.hypot(a.x - p.x, a.z - p.z) < 60 && !a.limp) ctx.bus.emit('vehicleHit', { vehicle: v, strength: hard });
           if (a.kind === 'dogs') { if (hard > 7) this.wreck(ctx, a, 'traffic'); }
           else if (hard > a.spec.wreckAt + 1.5) this.crash(ctx, a, 'traffic');
-          else if (hard > 7 && !a.limp) a.stun(0.6, 3.5 * a.side);
+          else if (hard > 7 && !a.limp && (a.kind !== 'rival' || Math.hypot(a.x - p.x, a.z - p.z) < 36)) a.stun(0.6, 3.5 * a.side);
           else a.dazed = 2;
         }
       }
