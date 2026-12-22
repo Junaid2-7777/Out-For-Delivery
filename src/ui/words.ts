@@ -2,6 +2,7 @@
 import type { ChaserKind, EndCause, ModeId, OrderOutcome, RunSummary, Tactic, Trait, ZoneId } from '../types';
 import type { ShiftProgress } from '../play/progress-run';
 import type { DailyRun } from '../save/store';
+import { isCoarse } from './dom';
 
 export const TRAIT_WORDS: Record<Trait, [string, string]> = {
   fragile: ['Fragile', 'hits count double'], hot: ['Hot', 'speed is the tip'], cold: ['Cold', 'late means no tip'],
@@ -42,7 +43,7 @@ export function causeSlip(s: RunSummary): { form: string; title: string; body: s
   if (s.cause === 'wrecked') return { form: 'Damage report', title: 'Wrecked', body: who ? `${who} finished off your scooter.` : 'The city finished off your scooter. Nobody else to blame.', rows: [['Place', at], ['Top speed', `${Math.round(s.stats.topSpeed * 3.6)} km/h`], ['Repair', 'Hopeless']], tone: 'red' };
   if (s.cause === 'deactivated') {
     const n = (o: OrderOutcome) => s.results.filter((r) => r.outcome === o).length;
-    return { form: 'Account notice', title: 'Deactivated', body: 'Three failed orders. Your Sijjy account has been switched off.', rows: [['Ruined', String(n('ruined'))], ['Stolen', String(n('stolen'))], ['Appeal', 'Press R']], tone: 'pink' };
+    return { form: 'Account notice', title: 'Deactivated', body: 'Three failed orders. Your Sijjy account has been switched off.', rows: [['Ruined', String(n('ruined'))], ['Stolen', String(n('stolen'))], ['Appeal', isCoarse() ? 'Ride again' : 'Press R']], tone: 'pink' };
   }
   return { form: 'Shift report', title: 'Clocked out', body: 'You ended the shift yourself. The city is almost disappointed.', rows: [['Place', at], ['Time', clock(s.time)]], tone: 'plain' };
 }

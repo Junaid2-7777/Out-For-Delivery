@@ -8,19 +8,20 @@ import '@fontsource/kalam/latin-400.css';
 import '@fontsource/dm-mono/latin-400.css';
 import '@fontsource/dm-mono/latin-500.css';
 import './style.css';
+import './small.css';
 import type { Debrief, GameCtx, ModeId, RunSummary, Settings, UpgradeId } from '../types';
 import type { Action, Input } from '../game/input';
 import type { Store } from '../save/store';
 import type { FlowField } from '../world/flow';
 import { halftone, logoLoader } from './art';
-import { Nav, OUT, SPRING, cssVar, el, flag, play, refs, setCalm } from './dom';
+import { Nav, OUT, SPRING, cssVar, el, flag, isCalm, play, refs, setCalm, setCoarse } from './dom';
 import { Hud } from './hud';
 import { garagePanel } from './cards';
 import { liveryFor } from '../play/progress';
 import { Progress } from '../play/progress-run';
 import { paintPlayer } from '../render/models';
 import { dispatchNote, dispatchTag, grudgePanel, pauseScreen, pickerScreen, reviewCards, settingsForm, summaryScreen, titleScreen } from './screens';
-import { touchControls } from './touch';
+import { touchControls, type TouchPad } from './touch';
 import { shareCard } from './words';
 
 export interface UiActions {
@@ -37,22 +38,33 @@ type Screen = 'loading' | 'title' | 'hud' | 'picker' | 'pause' | 'summary';
 /** Every DOM screen: title, HUD, upgrade picker, pause, summary. Reads ctx, listens to the bus, calls actions. */
 export class UI {
   private base: HTMLElement; private layer: HTMLElement; private wash: HTMLCanvasElement; private frame: HTMLCanvasElement;
-  private hud: Hud; private nav: Nav; private loader: HTMLElement | null; private touch: HTMLElement | null = null;
+  private hud: Hud; private nav: Nav; private loader: HTMLElement | null; private touch: TouchPad | null = null;
   private screen: Screen = 'loading'; private under: Screen = 'title';
   private form: ReturnType<typeof settingsForm> | null = null; private formHost: { rows: HTMLElement[][]; r: number; c: number } | null = null;
   private garage = false; private progress: Progress;
   private openAt = 0; private summary: RunSummary | null = null; private picked = false; private washKind = ''; private booted = false;
 
   constructor(private root: HTMLElement, private ctx: GameCtx, input: Input, private store: Store, private actions: UiActions) {
-    const coarse = matchMedia('(pointer: coarse)').matches;
-    this.base = el(`<div class="ofd${coarse ? ' coarse' : ''}"><svg class="defs" aria-hidden="true"><filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".3" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -10 6.9"/><feComposite in="d" in2="" operator="in"/></filter></svg><canvas class="frame"></canvas><canvas class="wash"></canvas><div class="layer"></div></div>`);
+    this.base = el(`<div class="ofd"><svg class="defs" aria-hidden="true"><filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".3" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -10 6.9"/><feComposite in="d" in2="" operator="in"/></filter></svg><canvas class="frame"></canvas><canvas class="wash"></canvas><div class="layer"></div></div>`);
     root.replaceChildren(this.base);
     this.frame = this.base.querySelector('.frame')!; this.wash = this.base.querySelector('.wash')!; this.layer = this.base.querySelector('.layer')!;
     this.base.style.setProperty('--torn', torn(26, 5, 7)); this.base.style.setProperty('--zig', zig(34));
     this.progress = new Progress(ctx, store); this.progress.onPaint = () => this.repaint();
-    this.hud = new Hud(ctx, store, coarse, this.progress);
+    this.hud = new Hud(ctx, store, this.progress);
     this.base.insertBefore(this.hud.root, this.wash);
-    if (coarse) { this.touch = touchControls(input, () => actions.pause(true)); this.base.append(this.touch); }
+    const byThumb = () => {
+      if (this.touch) return;
+      setCoarse(true); this.base.classList.add('coarse');
+      this.touch = touchControls(input, () => actions.pause(true)); this.base.append(this.touch.root); this.touch.show(this.screen === 'hud'); this.hud.repaintHint();
+      // A phone browser must not answer a held thumb with a menu, a zoom or a page drag.
+      for (const t of ['contextmenu', 'gesturestart', 'selectstart', 'dblclick']) document.addEventListener(t, (e) => e.preventDefault());
+    };
+    if (matchMedia('(pointer: coarse)').matches) byThumb();
+    // A laptop with a touchscreen gets the thumbs the first time a finger lands.
+    else window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { byThumb(); this.resize(); } });
+    const buzz = (ms: number | number[]) => { if (this.touch && !isCalm() && this.screen === 'hud') navigator.vibrate?.(ms); };
+    ctx.bus.on('impact', (e) => { if (e.strength > 5) buzz(Math.min(45, 10 + e.strength * 2)); });
+    ctx.bus.on('playerHurt', () => buzz([50, 30, 70])); ctx.bus.on('bite', () => buzz(25));
     this.loader = el(`<div class="loader">${logoLoader()}<p>Inking the city</p></div>`);
     this.base.append(this.loader);
     this.nav = new Nav((kind) => ctx.bus.emit('uiBlip', { kind }));
@@ -69,7 +81,7 @@ export class UI {
 
   private resize(): void {
     const w = innerWidth, h = innerHeight;
-    const rem = Math.max(16, Math.min(28, h * 0.0174, w * 0.0116));
+    const rem = Math.max(16, Math.min(28, h * 0.0174, w * (h > w && w > 700 ? 0.0225 : 0.0116)));
     document.documentElement.style.fontSize = `${rem}px`;
     this.base.style.setProperty('--fit', String(Math.max(1, Math.min(1.6, h / rem / 45, w / rem / 79))));
     this.hud.resize(w, h, rem);
@@ -84,12 +96,12 @@ export class UI {
     this.washKind = kind;
     this.wash.classList.toggle('on', !!kind);
     if (!kind) return;
-    const W = innerWidth, H = innerHeight, narrow = W < 700, s = 1;
+    const W = innerWidth, H = innerHeight, narrow = W < 1000 && H > W, s = 1;
     const ink = '#2a2050', cream = '#fff1d8';
     if (kind === 'title') halftone(this.wash, W * s, H * s, cream, 11, narrow ? (_u, v) => 1.25 - v * 0.55 : (u, v) => 1 - (u - 0.375 + (v - 0.5) * 0.09) * 5);
     else if (kind === 'picker') halftone(this.wash, W * s, H * s, ink, 11, (_u, v) => 0.12 + v * 1.05);
     else if (kind === 'pause') halftone(this.wash, W * s, H * s, ink, 11, () => 0.62);
-    else halftone(this.wash, W * s, H * s, ink, 11, (u, v) => narrow ? 1 : 0.62 + Math.min(1, Math.max(0, (u - 0.3 + v * 0.06) / 0.3)) * 0.42);
+    else halftone(this.wash, W * s, H * s, ink, 11, (u, v) => W <= 1000 || H <= 500 ? 1.1 : 0.62 + Math.min(1, Math.max(0, (u - 0.3 + v * 0.06) / 0.3)) * 0.42);
   }
 
   private open(screen: Screen, node: HTMLElement | null, wash: string): void {
@@ -97,7 +109,7 @@ export class UI {
     this.layer.replaceChildren(...(node ? [node] : []));
     this.base.dataset.screen = screen;
     this.setWash(wash); this.nav.set([]);
-    if (this.touch) this.touch.hidden = screen !== 'hud';
+    this.touch?.show(screen === 'hud');
   }
 
   loading(progress: number): void {
@@ -169,7 +181,7 @@ export class UI {
     // The world resumes at once; the cards leave over the top of it.
     const layer = this.layer, node = layer.firstElementChild as HTMLElement, id = c.dataset.id as UpgradeId;
     this.screen = 'hud'; this.base.dataset.screen = 'hud'; this.setWash(''); this.nav.set([]);
-    if (this.touch) this.touch.hidden = false;
+    this.touch?.show(true);
     node.classList.add('leaving');
     cards.forEach((k) => k.animate(k === c ? [{ transform: 'translateY(-1.500rem) scale(1.06)' }, { transform: 'translateY(-1.500rem) scale(1.12)', offset: 0.4 }, { transform: 'translate(20vw, 60vh) scale(.2) rotate(16deg)' }] : [{ transform: 'none' }, { transform: 'translateY(120%)' }], { duration: k === c ? 360 : 200, fill: 'forwards', easing: 'ease-in' }));
     setTimeout(() => node.remove(), 370);
@@ -251,7 +263,7 @@ export class UI {
 
   /** Once per rendered frame. */
   update(_ctx: GameCtx, camera: THREE.PerspectiveCamera, route: FlowField, dt: number): void {
-    this.progress.step(dt);
+    this.progress.step(dt); this.touch?.update(this.ctx);
     if (this.hud.root.hidden) { cssVar(this.frame, 'opacity', 0); flag(this.frame, 'on', false); return; }
     this.hud.update(camera, route, dt);
     const h = this.hud.hurt; flag(this.frame, 'on', h > 0); cssVar(this.frame, 'opacity', Math.min(1, h * 1.4));

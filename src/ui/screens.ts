@@ -3,7 +3,7 @@ import type { Debrief, Grudge, RunSummary, Settings, UpgradeId } from '../types'
 import type { Store } from '../save/store';
 import { UPGRADE_INFO } from '../play/upgrades';
 import { KIND_COLOUR, PORTRAIT, UPGRADE_ART, logo, sMark, stars } from './art';
-import { el } from './dom';
+import { el, isCoarse } from './dom';
 import { goalLine, loyaltyCard, titleCard } from './cards';
 import { CFG } from '../game/config';
 import { cardState } from '../play/progress';
@@ -57,7 +57,7 @@ export function pauseScreen(goals: readonly LiveGoal[]): HTMLElement {
 export function pickerScreen(choices: UpgradeId[]): HTMLElement {
   return el(`<div class="picker screen"><h2>Tip accepted. Take one.</h2><div class="hand">${choices.map((id, i) => {
     const u = UPGRADE_INFO[id], a = UPGRADE_ART[id];
-    return `<button tabindex="-1" class="card" data-id="${id}" style="--i:${i - (choices.length - 1) / 2}"><span class="card-in"><span class="plate" style="background-color:${a.plate}">${a.art}<kbd>${i + 1}</kbd></span><b>${u.name}</b><em>${u.type === 'active' ? 'Press E' : 'Always on'}</em><span class="line">${u.line}</span></span></button>`;
+    return `<button tabindex="-1" class="card" data-id="${id}" style="--i:${i - (choices.length - 1) / 2}"><span class="card-in"><span class="plate" style="background-color:${a.plate}">${a.art}<kbd>${i + 1}</kbd></span><b>${u.name}</b><em>${u.type === 'active' ? (isCoarse() ? 'Tap to use' : 'Press E') : 'Always on'}</em><span class="line">${isCoarse() ? u.line.replace('Press E', 'Tap') : u.line}</span></span></button>`;
   }).join('')}</div></div>`);
 }
 
@@ -93,6 +93,7 @@ export function summaryScreen(s: RunSummary, d: Debrief, p: ShiftProgress | null
       <div class="total" data-k="total"><small>Rs</small>${money(s.earnings)}</div>
     </div></div></div>${s.isBest ? '<div class="stamp pink newbest" data-k="newbest"><span>New best</span></div>' : ''}</div></div>
     <div class="col c-mid">
+      <div class="p-total"><span>${MODE_WORDS[s.mode][0]}, ${clock(s.time)}</span><b><small>Rs</small>${money(s.earnings)}</b>${s.isBest ? '<div class="stamp pink"><span>New best</span></div>' : ''}</div>
       <div class="cause ${c.tone}" data-k="cause"><div class="paper-in"><div class="form-name"><span>${c.form}</span><span>No. ${String(Math.abs(Math.round(s.time * 97)) % 9000 + 1000)}</span></div><h1>${c.title}</h1><p>${esc(c.body)}</p><dl>${c.rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl></div></div>
       <h3>What they said</h3><div class="cards" data-k="cards">${reviewCards(s)}</div>
       ${p?.goals.length ? `<h3>Shift goals</h3><div class="s-goals">${p.goals.map(goalLine).join('')}</div>` : ''}

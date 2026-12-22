@@ -5,7 +5,7 @@ import type { Store } from '../save/store';
 import type { FlowField } from '../world/flow';
 import { UPGRADE_INFO } from '../play/upgrades';
 import { KIND_COLOUR, KIND_ICON, PORTRAIT, UPGRADE_ART, bagIcon, flame, sMark, scooterIcon, stars } from './art';
-import { OUT, SPRING, type Refs, bump, cssVar, digits, el, flag, isCalm, num, play, refs, text } from './dom';
+import { OUT, SPRING, type Refs, bump, cssVar, digits, el, flag, isCalm, isCoarse, num, play, refs, text } from './dom';
 import { goalDone, goalsCard } from './cards';
 import type { Progress } from '../play/progress-run';
 import { KIND_WORDS, STAMP_WORDS, TRAIT_WORDS, esc, money } from './words';
@@ -28,8 +28,9 @@ export class Hud {
   private near: (Chaser | null)[] = new Array(MAX_ARROWS).fill(null); private nearD = new Float32Array(MAX_ARROWS);
   private hpEls: HTMLElement[] = []; private passiveCount = -1; private heldId: UpgradeId | null = null;
   private cause = ''; private goalsWait = false; private kicked = false; private kickT = 0; private mx = 0; private my = 0;
+  private boxes: DOMRect[] = []; private boxT = 0;
 
-  constructor(private ctx: GameCtx, private store: Store, private coarse: boolean, private progress: Progress) {
+  constructor(private ctx: GameCtx, private store: Store, private progress: Progress) {
     this.root = el(`<div class="hud" hidden>
       <div class="slips" data-k="slips"></div>
       <div class="heat" data-k="heat"><div class="flames" data-k="flames">${[0, 1, 2, 3, 4].map((i) => `<i>${flame(i)}</i>`).join('')}</div><div class="who" data-k="who"></div></div>
@@ -58,7 +59,7 @@ export class Hud {
     this.wire();
   }
 
-  resize(w: number, h: number, rem: number): void { this.w = w; this.h = h; this.rem = rem; }
+  resize(w: number, h: number, rem: number): void { this.w = w; this.h = h; this.rem = rem; this.boxT = 0; }
 
   private wire(): void {
     const { bus } = this.ctx, k = this.k;
@@ -192,7 +193,7 @@ export class Hud {
   }
 
   /** The review sits just under the slip, however long the note was. */
-  private underSlip(slip: HTMLElement | null): void { this.k.reviews.style.setProperty('--rt', `${(slip?.offsetHeight ?? 220) + this.rem * 2.6}px`); }
+  private underSlip(slip: HTMLElement | null): void { this.root.style.setProperty('--rt', `${(slip?.offsetHeight ?? 220) + this.rem * 2.6}px`); }
 
   private review(r: Review): void {
     const c = el(`<div class="review paper"><div class="paper-in">${stars(r.stars)}<p>${esc(r.text)}</p><footer>${esc(r.customer)}</footer></div></div>`);
@@ -222,9 +223,10 @@ export class Hud {
     play(e, [{ transform: 'translateX(-.8rem) scale(.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200);
   }
 
+  repaintHint(): void { this.paintHint(); }
   private paintHint(): void {
-    const h = this.k.hint, c = this.coarse;
-    const s = this.hint === 0 ? (c ? 'Drag on the left to steer' : '<kbd>A</kbd><kbd>D</kbd> to steer') : this.hint === 1 ? (c ? 'Hold DRIFT to slide' : 'Hold <kbd class="wide">SPACE</kbd> to drift') : this.hint === 2 ? 'Now <mark>let go</mark> for a kick' : this.hint === 3 ? 'Ride through the <mark>pink ring</mark>' : '';
+    const h = this.k.hint, c = isCoarse();
+    const s = this.hint === 0 ? (c ? 'Slide your <mark>left thumb</mark> to steer' : '<kbd>A</kbd><kbd>D</kbd> to steer') : this.hint === 1 ? (c ? 'Hold <mark>drift</mark> through the corner' : 'Hold <kbd class="wide">SPACE</kbd> to drift') : this.hint === 2 ? 'Now <mark>let go</mark> for a kick' : this.hint === 3 ? 'Ride through the <mark>pink ring</mark>' : '';
     h.innerHTML = s; h.hidden = !s;
     if (s) play(h, [{ transform: 'translateX(-50%) translateY(2rem)', opacity: 0 }, { transform: 'translateX(-50%)', opacity: 1 }], 300);
   }
@@ -279,7 +281,9 @@ export class Hud {
     flag(k.disc, 'off', !showMult); flag(k.event, 'off', this.eventT <= 0 || !playing);
     this.kickT -= dt;
     if (showMult || this.eventT > 0 || this.kickT > 0) {
-      this.mx = Math.min(this.w - 260, sx + this.rem * 3.2); this.my = Math.max(80, sy - this.rem * 5.2);
+      // A tall phone has no room ahead of the rider, so the multiplier rides pillion.
+      if (this.w < 700) { this.mx = sx + this.rem * (sx > this.w - this.rem * 7.5 ? -6.6 : 2.4); this.my = sy + this.rem * 0.6; }
+      else { this.mx = Math.min(this.w - 260, sx + this.rem * 3.2); this.my = Math.max(80, sy - this.rem * 5.2); }
       k.mult.style.transform = `translate3d(${this.mx.toFixed(1)}px,${this.my.toFixed(1)}px,0)`;
       digits(k.multN, Math.round(r.multiplier * 10), (n) => `x${(n / 10).toFixed(1)}`);
       cssVar(k.hold, '--c', r.upgrades.includes('thermal') ? 1 : r.multiplierHold);
@@ -287,6 +291,7 @@ export class Hud {
     const bust = playing && r.bust > 0.02;
     flag(k.pull, 'on', bust); flag(k.hint, 'mute', bust);
     if (bust) { cssVar(k.bust, '--v', r.bust); k.pull.style.transform = `translate3d(${sx.toFixed(1)}px,${(sy + this.rem * 3.6).toFixed(1)}px,0) translateX(-50%)`; }
+    if (isCoarse()) this.measure(dt);
     this.pointers(camera, playing, sx, sy, route);
     if (this.hint >= 0 && playing) this.teach(route, dt);
     flag(this.root, 'over', r.phase === 'ending' || r.phase === 'summary');
@@ -311,6 +316,26 @@ export class Hud {
     } else if (this.hint === 2 && (this.kicked || this.hintT > 7)) this.hint = 3;
     else if (this.hint === 3 && this.hintT > 14) this.hint = -1;
     if (was !== this.hint) { this.hintT = 0; flag(this.k.hint, 'wait', false); this.paintHint(); }
+  }
+
+  /** Everything printed or pressed on a touch screen, measured twice a second. */
+  private measure(dt: number): void {
+    if ((this.boxT -= dt) > 0) return;
+    this.boxT = 0.5; this.boxes = [];
+    for (const e of this.root.parentElement!.querySelectorAll('.slip, .who:not(.off), .flames, .cash-tag, .ride, .passives, .hint, .t-drift, .t-brake, .t-horn, .t-pause, .held')) { const b = e.getBoundingClientRect(); if (b.width) this.boxes.push(b); }
+    // On a tall phone the printed rows and the notch above them are one block.
+    if (this.w < 700) this.boxes.push(new DOMRect(0, 0, this.w, this.boxes.reduce((n, b) => (b.top < this.h * 0.2 ? Math.max(n, b.bottom) : n), 0)));
+  }
+  /** Moves an edge mark out from under the interface by the shortest way that stays on screen. */
+  private clear(x: number, y: number): [number, number] {
+    const g = this.rem * 2, lo = this.rem * 2.2, B = this.boxes;
+    const hit = (u: number, v: number) => B.some((b) => u > b.left - g && u < b.right + g && v > b.top - g && v < b.bottom + g);
+    y = Math.min(y, this.h - this.rem * 3.8);
+    if (!hit(x, y)) return [x, y];
+    let bx = x, by = y, cost = 1e9;
+    const tryAt = (u: number, v: number) => { const d = Math.abs(u - x) + Math.abs(v - y); if (d < cost && u >= lo && u <= this.w - lo && v >= lo && v <= this.h - this.rem * 3.8 && !hit(u, v)) { cost = d; bx = u; by = v; } };
+    for (const b of B) { tryAt(b.left - g, y); tryAt(b.right + g, y); tryAt(x, b.top - g); tryAt(x, b.bottom + g); }
+    return [bx, by];
   }
 
   private pointers(camera: THREE.PerspectiveCamera, playing: boolean, sx: number, sy: number, route: FlowField): void {
@@ -353,15 +378,18 @@ export class Hud {
     const lx = ux > 0 ? (this.w - pad - sx) / ux : ux < 0 ? (pad - sx) / ux : 1e9, ly = uy > 0 ? (this.h - pad - sy) / uy : uy < 0 ? (pad - sy) / uy : 1e9;
     const s = Math.max(0, Math.min(lx, ly));
     let ax = sx + ux * s, ay = sy + uy * s;
+    if (isCoarse()) [ax, ay] = this.clear(ax, ay);
+    else {
     // Slide along the edge until clear of the printed corners.
     const top = this.slip ? this.slip.root.offsetHeight + R * 3.4 : 0;
     if (ax < R * 22 && ay < top) { if (ax > R * 11) ax = R * 22; else ay = top; }
-    const cy = this.coarse ? R * 11 : R * 8.5;
-    if (ax > this.w - R * 13 && ay < cy) { if (ax < this.w - R * 6 && !this.coarse) ax = this.w - R * 13; else ay = cy; }
+    const cy = R * 8.5;
+    if (ax > this.w - R * 13 && ay < cy) { if (ax < this.w - R * 6) ax = this.w - R * 13; else ay = cy; }
     if (Math.abs(ax - this.w / 2) < R * 10 && ay < R * 6) ay = R * 8.2;
     if (ax < R * 17 && ay > this.h - R * 8.5) { if (ax > R * 8) ax = R * 17; else ay = this.h - R * 8.5; }
     if (ax > this.w - R * 13 && ay > this.h - R * 9) { if (ax < this.w - R * 6) ax = this.w - R * 13; else ay = this.h - R * 9; }
     if (this.hint >= 0 && Math.abs(ax - this.w / 2) < R * 10 && ay > this.h - R * 7) ay = this.h - R * 7;
+    }
     // Marks that would pile up fan out along their edge.
     const flat = ay < R * 9 || ay > this.h - R * 9;
     for (const b of this.arrows) {

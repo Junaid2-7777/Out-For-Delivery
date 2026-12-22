@@ -31,6 +31,10 @@ export function cssVar(e: HTMLElement | SVGElement, k: string, n: number): void 
 let calm = false;
 export function setCalm(v: boolean): void { calm = v; }
 export const isCalm = (): boolean => calm;
+let coarse = false;
+export function setCoarse(v: boolean): void { coarse = v; }
+/** Riding by thumb: copy and layout follow this, not the screen size. */
+export const isCoarse = (): boolean => coarse;
 export const SPRING = 'cubic-bezier(.2,1.6,.4,1)', OUT = 'cubic-bezier(.2,.9,.25,1)';
 
 /** One-shot motion on transform and opacity. Reduced motion keeps only the fade. */
@@ -49,7 +53,7 @@ export class Nav {
     this.rows = rows; this.r = r; this.c = c;
     rows.forEach((row, i) => row.forEach((b, j) => {
       b.onpointerenter = (e) => { if (e.pointerType === 'mouse' && (this.r !== i || this.c !== j)) { this.r = i; this.c = j; this.paint(); this.blip('move'); } };
-      b.onpointerdown = (e) => e.preventDefault();
+      b.onpointerdown = (e) => { e.preventDefault(); if (e.pointerType !== 'mouse') { this.r = i; this.c = j; this.paint(); } };
       b.onmousedown = (e) => e.preventDefault(); // never take focus: Enter would then fire twice
     }));
     this.paint();
