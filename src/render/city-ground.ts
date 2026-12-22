@@ -7,6 +7,8 @@ const Y = { base: 0, mark: 0.012, patch: 0.02, paint: 0.032, word: 0.045 };
 export const shoreX = (z: number) => -134.2 + 0.8 * Math.sin(z * 0.13) + 0.45 * Math.sin(z * 0.41 + 1.3);
 
 const ASPHALT = ink(C.asphalt), ROUGH = ink(C.asphaltDark), PAINT = ink(C.paint, 0.97), FADED = ink(C.paint, 1, C.asphalt, 0.3);
+/** Wear and lettering stay close to the road they lie on; lane lines, crossings and breakers carry the contrast. */
+const WORN = ink(C.asphaltDark, 1, C.asphalt, 0.6), CRACK = ink(C.asphaltDark, 0.94, C.asphalt, 0.45), LETTER = ink(C.paint, 1, C.asphalt, 0.58), STRIPE = ink(C.paint, 1, C.asphalt, 0.2);
 const MARKET = ink(0xdba184), COLONY = ink(0xb3bfae), PLAZA = ink(0xe0c9b4), WALK = ink(C.pavement), KERBTOP = ink(0xefe0cf);
 
 /** Everything that lies flat: roads, paint, paving, dust, sand, and the sheet the town is printed on. */
@@ -25,32 +27,32 @@ function tiles(map: WorldMap, g: Geo): void {
     if (ch === '#' || ch === 'v') { kerbs(map, g, c, r, x0, z0, x1, z1); continue; }
     if (districtTile(map, g, rng, ch, c, r, x0, z0)) continue;
     if (ch === 'm') { // worn stone slabs laid across the lane
-      const a = ink(0xdba184, 0.93), b = ink(0xdba184, 1.07);
+      const a = ink(0xdba184, 0.97), b = ink(0xdba184, 1.03);
       for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const t = rng.next(); if (t < 0.42) { const ox = j % 2 ? 1.25 : 0, sx = x0 + i * 2.5 + ox; g.flat(sx + 0.06, z0 + j * 2.5 + 0.06, Math.min(x1, sx + 2.44), z0 + j * 2.5 + 2.44, Y.mark, t < 0.22 ? a : b); } }
     } else if (ch === 'c') { // cast concrete with joints and a drain down each side
-      const j = ink(0xb3bfae, 0.84);
+      const j = ink(0xb3bfae, 0.92);
       g.flat(x0, z0 + 4.95, x1, z0 + 5.05, Y.mark, j); g.flat(x0 + 4.95, z0, x0 + 5.05, z1, Y.mark, j);
-      if (rng.chance(0.5)) g.flat(x0 + (rng.chance(0.5) ? 0 : 5), z0 + (rng.chance(0.5) ? 0 : 5), x0 + 10, z0 + 10, Y.mark * 0.6, ink(0xb3bfae, 1.07));
+      if (rng.chance(0.5)) g.flat(x0 + (rng.chance(0.5) ? 0 : 5), z0 + (rng.chance(0.5) ? 0 : 5), x0 + 10, z0 + 10, Y.mark * 0.6, ink(0xb3bfae, 1.03));
       const dr = ink(C.asphaltDark, 0.75);
       if (map.solid(c - 1, r)) g.flat(x0 + 0.1, z0, x0 + 0.4, z1, Y.patch, dr);
       if (map.solid(c + 1, r)) g.flat(x1 - 0.4, z0, x1 - 0.1, z1, Y.patch, dr);
     } else if (ch === 'p') {
-      const a = ink(0xcfae9c), b = ink(C.mint, 0.92, C.pavement, 0.45);
+      const a = ink(0xcfae9c, 1, 0xe0c9b4, 0.55), b = ink(C.mint, 1, 0xe0c9b4, 0.72);
       for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) if ((i + j + c + r) % 2) g.flat(x0 + i * 2 + 0.04, z0 + j * 2 + 0.04, x0 + i * 2 + 1.96, z0 + j * 2 + 1.96, Y.mark, (i * 7 + j * 3) % 5 === 0 ? b : a);
     } else if (ch === 'u') {
       for (let i = 0; i < 5; i++) g.flat(x0 + i * 2 + 0.2, z0 + 0.2, x0 + i * 2 + 0.5, z1 - 0.2, Y.mark, ink(C.asphaltDark, 0.86));
     } else if (ch === '.' || ch === '=') { // patched, potholed, honest
-      if (rng.chance(0.34)) { const w = rng.range(1.4, 3.6), h = rng.range(1.2, 4), x = rng.range(x0 + 2.4, x1 - 2.4), z = rng.range(z0 + 2.2, z1 - 2.2); g.blob(x, z, w / 2, h / 2, Y.mark, ROUGH, rng, 7, 0.16); }
-      if (rng.chance(0.15)) { const x = rng.range(x0 + 2, x1 - 2), z = rng.range(z0 + 2, z1 - 2), k = rng.range(0.5, 0.95); g.blob(x, z, k * 1.35, k, Y.patch, ink(C.asphalt, 1.13), rng, 9); g.blob(x + 0.05, z + 0.08, k * 1.05, k * 0.72, Y.paint, ink(C.asphaltDark, 0.66), rng, 8); }
-      if (rng.chance(0.1)) { const x = x0 + rng.range(2, 8), z = z0 + rng.range(2, 8); g.disc(x, z, 0.62, Y.patch, ink(C.asphaltDark, 0.7), 12); g.ring(x, z, 0.36, 0.46, Y.paint, ROUGH, 12); }
-      if (rng.chance(0.2)) { const x = x0 + rng.range(1, 9), z = z0 + rng.range(1, 9), a = rng.range(0, 6), pts: [number, number][] = [[x, z]]; for (let i = 1; i < 5; i++) pts.push([x + Math.cos(a) * i * 0.9 + rng.range(-0.3, 0.3), z + Math.sin(a) * i * 0.9 + rng.range(-0.3, 0.3)]); g.stroke(pts, 0.09, Y.patch, ink(C.asphaltDark, 0.8)); }
+      if (rng.chance(0.34)) { const w = rng.range(1.4, 3.6), h = rng.range(1.2, 4), x = rng.range(x0 + 2.4, x1 - 2.4), z = rng.range(z0 + 2.2, z1 - 2.2); g.blob(x, z, w / 2, h / 2, Y.mark, WORN, rng, 7, 0.16); }
+      if (rng.chance(0.15)) { const x = rng.range(x0 + 2, x1 - 2), z = rng.range(z0 + 2, z1 - 2), k = rng.range(0.5, 0.95); g.blob(x, z, k * 1.35, k, Y.patch, ink(C.asphalt, 1.04), rng, 9); g.blob(x + 0.05, z + 0.08, k * 1.05, k * 0.72, Y.paint, CRACK, rng, 8); }
+      if (rng.chance(0.1)) { const x = x0 + rng.range(2, 8), z = z0 + rng.range(2, 8); g.disc(x, z, 0.62, Y.patch, CRACK, 12); }
+      if (rng.chance(0.2)) { const x = x0 + rng.range(1, 9), z = z0 + rng.range(1, 9), a = rng.range(0, 6), pts: [number, number][] = [[x, z]]; for (let i = 1; i < 5; i++) pts.push([x + Math.cos(a) * i * 0.9 + rng.range(-0.3, 0.3), z + Math.sin(a) * i * 0.9 + rng.range(-0.3, 0.3)]); g.stroke(pts, 0.07, Y.patch, CRACK); }
     }
   }
 }
 
 /** Raised walk with a painted kerb. Main roads get the municipal two-tone stripes. */
 function kerbs(map: WorldMap, g: Geo, c: number, r: number, x0: number, z0: number, x1: number, z1: number): void {
-  const h = 0.11, w = 0.26, dark = ink(C.ink, 1, C.asphaltDark, 0.45);
+  const h = 0.11, w = 0.26, dark = ink(0xefe0cf, 1, C.asphaltDark, 0.5);
   const side = (dc: number, dr: number) => {
     const n = map.char(c + dc, r + dr); if (map.solid(c + dc, r + dr)) return;
     const hide = dc > 0 ? 'nsw' : dc < 0 ? 'nse' : dr > 0 ? 'new' : 'nsew'; // only the road side of a kerb is ever seen
@@ -90,7 +92,7 @@ function roads(map: WorldMap, g: Geo): void {
 
 function zebra(g: Geo, x: number, z: number, axis: 'x' | 'z', width: number, rng = cityRng(Math.round(x * 3 + z))): void {
   for (let o = -width / 2 + 0.75; o < width / 2 - 0.5; o += 1.12) {
-    const col = rng.chance(0.25) ? FADED : PAINT, w = 0.56, l = 1.45;
+    const col = rng.chance(0.25) ? FADED : STRIPE, w = 0.56, l = 1.45;
     if (axis === 'z') g.flat(x + o, z - l, x + o + w, z + l, Y.paint, col); else g.flat(x - l, z + o, x + l, z + o + w, Y.paint, col);
   }
 }
@@ -124,7 +126,7 @@ function junctions(map: WorldMap, L: Layers, words: WordAtlas): void {
     }
   }
   const slow = words.line('SLOW', 150, 1), school = words.line('SCHOOL', 150, 1), clear = words.line('KEEP CLEAR', 150, 0.8), gently = words.line('HORN OK', 150, 1.1);
-  const word = (w: typeof slow, x: number, z: number, h: number, len: number) => { const W = Math.min(len * w.ratio, 8.2); d.at(x, 0, z, h); d.flat(-W / 2, -len / 2, W / 2, len / 2, Y.word, PAINT, w.uv); };
+  const word = (w: typeof slow, x: number, z: number, h: number, len: number) => { const W = Math.min(len * w.ratio, 8.2); d.at(x, 0, z, h); d.flat(-W / 2, -len / 2, W / 2, len / 2, Y.word, LETTER, w.uv); };
   // heading: the reader rides along local -Z
   word(slow, colX(21) , rowZ(8.5) + 6, 0, 2.6); word(slow, colX(3) - 2.3, rowZ(18) + 7, 0, 2.6); word(slow, colX(27) - 2.3, rowZ(11) + 7, 0, 2.6);
   word(slow, colX(8) - 7, rowZ(7) - 2.4, -Math.PI / 2, 2.6); word(slow, colX(17), rowZ(8.5) + 6, 0, 2.6);

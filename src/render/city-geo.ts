@@ -47,6 +47,11 @@ export class Geo {
   }
   private sf(y: number): number { return this.swA * Math.min(1, Math.max(0, (y - this.sw0) / (this.sw1 - this.sw0))); }
 
+  /** Pulls every ink laid since a triangle count toward another one: how scenery is kept quieter than the street. */
+  fade(since: number, to: Ink, t: number): void {
+    const { c } = this; for (let i = since * 9; i < c.length; i += 3) { c[i] += (to.r - c[i]) * t; c[i + 1] += (to.g - c[i + 1]) * t; c[i + 2] += (to.b - c[i + 2]) * t; }
+  }
+
   /** Counter-clockwise from the front; a is bottom-left. */
   quad(a: V, b: V, c: V, d: V, col: Ink, uv: UV = WHITE_UV): void {
     this.tri(a, b, c, col, uv[0], uv[1], uv[2], uv[1], uv[2], uv[3]);

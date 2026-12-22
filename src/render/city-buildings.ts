@@ -2,18 +2,21 @@ import { COLOURS as C } from '../game/config';
 import type { Rng } from '../game/rng';
 import { COLS, HALF_H, HALF_W, ROWS, TILE, type Box, type WorldMap } from '../world/map';
 import { reserved } from './city-districts';
-import { cityRng, ink, isPaper, type Geo, type Ink, type Layers, type SignAtlas, type V } from './city-geo';
+import { Geo, cityRng, ink, isPaper, type Ink, type Layers, type SignAtlas, type V } from './city-geo';
 
 interface Lot { c: number; r: number; w: number; h: number; box: Box; open: { n: boolean; s: boolean; e: boolean; w: boolean }; low: boolean; zone: 'market' | 'colony' | 'main' | 'south' | 'beach' | 'edge' | 'east' | 'old' }
 
 const WALLS = [C.peach, C.mint, C.sky, C.mustard, C.lilac, 0xf3ddc3, 0xf0a58a, 0xb9d6c4];
 /** The old town was painted by one very large batch of indigo. */
 const OLD_WALLS = [0x7fa8e0, 0x9dbcf0, 0x6f97d6, C.cream, 0xb7ccf2], OLD_ROOFS = [ink(0x8fb0ea), ink(0xa9c3f2), ink(0x7b9fdf), ink(0xe9dfe2), ink(0x9ab6ea)];
-const TRIM = ink(0xfbead2), DARK = ink(C.ink, 1, C.asphaltDark, 0.25), LIT = ink(0xffcf6b), LIT2 = ink(0xffe9bd), LINE = ink(0x5a4a80);
-const TERRA = [ink(C.terracotta, 0.96, 0xf0a070, 0.18), ink(C.terracotta, 0.82, 0xf0a070, 0.12)], SHEET = [ink(0x9fb4c4), ink(0x879db2)];
+const TRIM = ink(0xfbead2), DARK = ink(C.ink, 1, C.asphaltDark, 0.45), LIT = ink(0xffcf6b), LIT2 = ink(0xffe9bd), LINE = ink(0x5a4a80);
+const TERRA = [ink(C.terracotta, 0.92, 0xf0a070, 0.18), ink(C.terracotta, 0.87, 0xf0a070, 0.15)], SHEET = [ink(0x9fb4c4), ink(0x879db2)];
 const CLOTH = [C.sky, C.mustard, C.mint, C.offwhite, C.terracotta, C.lilac, C.marigold, C.offwhite];
 const SHOPS = ['RAJU TAILORS', 'LUCKY FANS', 'GUDDU CYCLE WORKS', 'MEENA BANGLES', 'HOTEL SUNNY DAY', 'PAPPU MOBILES', 'COPY LAMINATION', 'TIP TOP SALOON', 'ASHA MEDICALS', 'BRIGHT TUITIONS', 'STAR PAINTS', 'FRESH FISH', 'MANGO JUICE', 'A1 PUNCTURE', 'NAINA OPTICALS', 'ROYAL FURNITURE', 'HONEST TRADERS', 'BUN & TEA', 'SPEEDY TYPING', 'NEW OLD BOOKS', 'BALU BRASS BAND', 'COCONUT POINT', 'DELUXE LODGE', 'KITES & STRING'];
 const BOARD: [number, number, number][] = [[0x1f7a63, 0xfff1d8, 0x2a2050], [0xffae1f, 0x2a2050, 0xfff1d8], [0xfff1d8, 0xc9452c, 0xf2c14e], [0x3a2f6b, 0xffd27a, 0xe2603f], [0xe2603f, 0xfff1d8, 0x2a2050], [0x8fc4e6, 0x2a2050, 0xfff1d8]];
+
+/** Roofs and fronts are the last thing to look at. How far their fittings are pulled toward the roof or wall behind them, and how many a roof keeps. */
+const QUIET = { roof: 0.42, paint: 0.6, front: 0.3, stripe: 0.45, items: 3 } as const;
 
 /** Every solid '#' tile becomes part of a building, a walled yard or the Sijjy store. */
 export class Buildings {
@@ -105,9 +108,9 @@ export class Buildings {
     const cast = s; s = this.L.d(cx, cz); s.at(cx, h, cz, alongX ? 0 : Math.PI / 2); cast.at(cx, h, cz, alongX ? 0 : Math.PI / 2);
     cast.quad([-L - ov, rise - 0.3, 0], [L + ov, rise - 0.3, 0], [L + ov, -0.22, W + ov], [-L - ov, -0.22, W + ov], TRIM); cast.quad([L + ov, rise - 0.3, 0], [-L - ov, rise - 0.3, 0], [-L - ov, -0.22, -W - ov], [L + ov, -0.22, -W - ov], TRIM); cast.at(0, 0, 0);
     for (const k of [1, -1]) for (let i = 0; i < n; i++) { // tile courses, each lapping the next
-      const t0 = i / n, t1 = (i + 1) / n, z0 = (W + ov) * (1 - t0), z1 = (W + ov) * (1 - t1), y0 = rise * t0 - 0.16, y1 = rise * t1 - 0.16, c = TERRA[i % 2], e = L + ov, u = 0.1;
+      const t0 = i / n, t1 = (i + 1) / n, z0 = (W + ov) * (1 - t0), z1 = (W + ov) * (1 - t1), y0 = rise * t0 - 0.16, y1 = rise * t1 - 0.16, c = TERRA[i % 2], e = L + ov, u = 0.03;
       k > 0 ? s.quad([-e, y0 + u, z0], [e, y0 + u, z0], [e, y1, z1], [-e, y1, z1], c) : s.quad([e, y0 + u, -z0], [-e, y0 + u, -z0], [-e, y1, -z1], [e, y1, -z1], c);
-      if (this.rng.chance(0.35)) { const x = this.rng.range(-e + 0.6, e - 1.6), q = ink(0xf0956c); if (k > 0) s.quad([x, y0 + u + 0.02, z0], [x + 1, y0 + u + 0.02, z0], [x + 1, y1 + 0.03, z1], [x, y1 + 0.03, z1], q); }
+      if (this.rng.chance(0.35)) { const x = this.rng.range(-e + 0.6, e - 1.6), q = ink(0xe4764a); if (k > 0) s.quad([x, y0 + u + 0.02, z0], [x + 1, y0 + u + 0.02, z0], [x + 1, y1 + 0.03, z1], [x, y1 + 0.03, z1], q); }
     }
     s.box(-L - ov - 0.05, rise - 0.2, -0.2, L + ov + 0.05, rise + 0.08, 0.2, ink(0xf2b48c));
     for (const k of [1, -1]) k > 0 ? s.tri([L, 0, W], [L, 0, -W], [L, rise - 0.2, 0], wall) : s.tri([-L, 0, -W], [-L, 0, W], [-L, rise - 0.2, 0], wall);
@@ -128,20 +131,22 @@ export class Buildings {
   }
 
   private flatRoof(x0: number, z0: number, x1: number, z1: number, h: number, hex: number, rich: boolean): void {
-    const { rng } = this, s = this.L.s((x0 + x1) / 2, (z0 + z1) / 2), p = 0.24, ph = 0.42, rim = ink(hex, 1, 0xfdf0dc, 0.55), inner = ink(hex, 0.86);
+    const { rng } = this, s = this.L.s((x0 + x1) / 2, (z0 + z1) / 2), p = 0.24, ph = 0.42, rim = ink(hex, 1, 0xfdf0dc, 0.42), inner = ink(hex, 0.86);
     const floor = rng.pick([ink(0xd7c4c4), ink(0xcdb6b0), ink(0xe0c9ae), ink(0xc2b6cc), ink(0xcf9a80)]), washed = this.wash ? OLD_ROOFS[(this.shade = (this.shade * 5 + 3) % 7) % OLD_ROOFS.length] : floor;
     const fl = this.L.d((x0 + x1) / 2, (z0 + z1) / 2); fl.flat(x0, z0, x1, z1, h, washed);
     s.box(x0, h, z0, x1, h + ph, z0 + p, inner, rim); s.box(x0, h - 0.3, z1 - p, x1 + 0.03, h + ph, z1 + 0.05, inner, rim); s.box(x0, h, z0 + p, x0 + p, h + ph, z1 - p, inner, rim); s.box(x1 - p, h, z0 + p, x1, h + ph, z1 - p, inner, rim);
     const w = x1 - x0 - 1, d = z1 - z0 - 1; if (w < 2 || d < 2) return;
     // rain stains and waterproofing patches
-    for (let i = 0; i < 2; i++) { const a = rng.range(1, w * 0.45), e = rng.range(0.7, d * 0.4), X = rng.range(x0 + 0.4 + a / 2, x1 - 0.4 - a / 2), Z = rng.range(z0 + 0.4 + e / 2, z1 - 0.4 - e / 2); fl.blob(X, Z, a / 2, e / 2, h + 0.015 + i * 0.012, i ? ink(0xe7d5cb) : ink(0xb9a3b4), rng, 8, 0.2); }
+    for (let i = 0; i < 2; i++) { const a = rng.range(1, w * 0.45), e = rng.range(0.7, d * 0.4), X = rng.range(x0 + 0.4 + a / 2, x1 - 0.4 - a / 2), Z = rng.range(z0 + 0.4 + e / 2, z1 - 0.4 - e / 2); fl.blob(X, Z, a / 2, e / 2, h + 0.015 + i * 0.012, ink(i ? 0xe7d5cb : 0xb9a3b4, 1, washed.getHex(), 0.65), rng, 8, 0.2); }
     const cw = 3.6, cd = 3.2, nx = Math.max(1, Math.floor(w / cw)), nz = Math.max(1, Math.floor(d / cd)), spots: [number, number][] = [];
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const X = x0 + 0.5 + (w / nx) * (i + 0.5), Z = z0 + 0.5 + (d / nz) * (j + 0.5); if (!this.plates.some((q) => Math.abs(q.x - X) < 4.6 && Z > q.z - 2.4 && Z < q.z + 3.6)) spots.push([X, Z]); }
     const list = rng.shuffle(spots), kit = rng.shuffle(['tank', 'stair', 'line', 'dish', 'solar', 'garden', 'tarp', 'cot', rng.chance(0.35) ? 'chilli' : 'rangoli', 'rebar', 'tank', 'line', 'ac', 'shed', 'coop', 'aerial', 'sky']);
     const count = Math.min(list.length, rich ? Math.min(7, Math.max(2, Math.round(w * d / rng.range(17, 30)))) : rng.int(1, 2));
-    for (let i = 0; i < count; i++) this.roofItem(kit[i], list[i][0], h, list[i][1], hex);
+    // Dropped items are still drawn, into a bin, so the seeded town keeps its shape.
+    const keep = rich ? Math.min(QUIET.items, Math.ceil(w * d / 55)) : 1;
+    for (let i = 0; i < count; i++) this.roofItem(kit[i], list[i][0], h, list[i][1], hex, washed, i >= keep);
     // whatever is still bare gets paint: flat, shadowless and almost free
-    const bare = list.length - count, put = Math.min(bare, rich ? 3 : 1); for (let i = 0; i < put; i++) { const [X, Z] = list[count + Math.floor((i * bare) / put)]; this.roofPaint(fl, X, h + 0.045, Z, floor); }
+    const bare = list.length - count, put = rich ? Math.min(bare, 1) : 0; for (let i = 0; i < put; i++) { const [X, Z] = list[count + Math.floor(bare / 2)], n = fl.tris; this.roofPaint(fl, X, h + 0.045, Z, floor); fl.fade(n, washed, QUIET.paint); }
   }
 
   private painted = 0; private chalk = cityRng(41);
@@ -167,8 +172,9 @@ export class Buildings {
     g.at(0, 0, 0);
   }
 
-  private roofItem(kind: string, x: number, h: number, z: number, hex: number): void {
-    const { rng, L } = this, s = L.s(x, z), l = L.l(x, z), yaw = rng.range(-0.12, 0.12); s.at(x, h, z, yaw); l.at(x, h, z, yaw);
+  private bin = new Geo(); private scraps = new Geo(false, true);
+  private roofItem(kind: string, x: number, h: number, z: number, hex: number, floor: Ink, drop: boolean): void {
+    const { rng, bin, scraps } = this, L = drop ? { s: () => bin, d: () => bin, l: () => scraps } : this.L, s = L.s(x, z), l = L.l(x, z), all = [s, l, L.d(x, z)], from = all.map((g) => g.tris), yaw = rng.range(-0.12, 0.12); s.at(x, h, z, yaw); l.at(x, h, z, yaw);
     switch (kind) {
       case 'tank': { const c = rng.pick([ink(0x3d3268), ink(0x3d3268), ink(0xf6e7d0), ink(0x5f8fb5)]), lid = ink(0x6a5c96); for (const k of rng.chance(0.4) ? [-0.95, 0.95] : [0]) { s.cbox(k, 0, 0, 1.75, 0.5, 1.75, ink(0xc9b3ae)); s.cyl(k, 0.5, 0, 0.8, 0.8, 1.25, 10, c, null); s.cyl(k, 1.75, 0, 0.8, 0.34, 0.28, 10, c, lid); } break; }
       case 'stair': { s.cbox(0, 0, 0, 2.3, 2.25, 2.5, ink(hex, 0.93)); s.cbox(0, 2.25, 0.1, 2.8, 0.2, 3, TRIM); s.wall(-0.5, 0, 0.45, 1.85, 1.27, ink(C.terracotta, 0.7)); if (rng.chance(0.5)) { s.cyl(0.4, 2.45, -0.4, 0.62, 0.62, 0.95, 10, ink(0x3d3268), ink(0x6a5c96)); } break; }
@@ -187,7 +193,7 @@ export class Buildings {
       case 'ac': { for (const k of [-0.7, 0.7]) { s.cbox(k, 0.1, 0, 0.95, 0.72, 0.5, ink(C.offwhite)); s.at(x, h, z, yaw); s.disc(k, 0, 0.18, 0.83, LINE, 8); } break; }
       case 'shed': { const c = SHEET; for (const a of [-1.4, 1.4]) s.cbox(a, 0, 1, 0.12, 1.7, 0.12, LINE); s.cbox(0, 0, -0.9, 2.9, 1.9, 0.3, ink(hex, 0.85)); for (let i = 0; i < 8; i++) { const u = -1.6 + i * 0.4; s.quad([u, 1.75, 1.4], [u + 0.4, 1.75, 1.4], [u + 0.4, 2.35, -1.2], [u, 2.35, -1.2], c[i % 2]); } break; }
     }
-    s.at(0, 0, 0); l.at(0, 0, 0);
+    s.at(0, 0, 0); l.at(0, 0, 0); if (!drop) all.forEach((g, i) => g.fade(from[i], floor, QUIET.roof));
   }
 
   // ---------------------------------------------------------------- walls
@@ -214,16 +220,16 @@ export class Buildings {
     }
   }
   private front(x: number, z: number, yaw: number, w: number, h: number, floor: number, hex: number, l: Lot, south: boolean): void {
-    const { rng, L } = this, s = L.d(x, z), g = L.g(x, z), cast = L.s(x, z).at(x, 0, z, yaw), north = yaw === Math.PI; s.at(x, 0, z, yaw); g.at(x, 0, z, yaw);
+    const { rng, L } = this, s = L.d(x, z), g = L.g(x, z), cast = L.s(x, z).at(x, 0, z, yaw), north = yaw === Math.PI, from = s.tris; s.at(x, 0, z, yaw); g.at(x, 0, z, yaw);
     const n = Math.max(1, Math.floor((w - 0.6) / 2.75)), st = w / n, floors = Math.max(1, Math.floor((h + 0.4) / floor));
     const shops = l.zone === 'market' ? 0.85 : l.zone === 'main' ? 0.8 : l.zone === 'colony' ? 0.12 : l.zone === 'edge' ? 0.4 : 0.42, shop = rng.chance(shops);
-    let bl = 9, br = -9; const door = [...this.map.pickups, ...this.map.drops].some((p) => Math.hypot(p.doorX - x, p.doorZ - z) < w / 2 + 1);
+    let bl = 9, br = -9, hue: number = C.mint; const door = [...this.map.pickups, ...this.map.drops].some((p) => Math.hypot(p.doorX - x, p.doorZ - z) < w / 2 + 1);
     if (shop) { // shutters, lit counters, one long awning, one painted board
       const m = Math.max(1, Math.round(w / 4.2)), sw = w / m;
       for (let i = 0; i < m; i++) {
         const c = -w / 2 + sw * (i + 0.5), hw = sw / 2 - 0.35;
         if (north) { /* only the awning shows */ } else if (rng.chance(0.62)) { g.wall(c - hw, 0.3, c + hw, 2.3, 0.05, LIT); s.box(c - hw, 0, 0, c + hw, 0.85, 0.55, ink(rng.pick([C.mint, C.sky, C.mustard, C.terracotta]), 0.9), TRIM); for (let k = 0; k < 4; k++) s.cbox(c - hw + 0.35 + k * (hw / 2.1), 0.85, 0.28, 0.3, 0.25, 0.3, ink(rng.pick(CLOTH))); } else for (let k = 0; k < 6; k++) s.wall(c - hw, 0.1 + k * 0.38, c + hw, 0.1 + (k + 1) * 0.38, 0.05, k % 2 ? ink(0x9d92bd) : ink(0x8679ab));
-        if (!door || south) this.awning(s, c, 2.75, hw + 0.2, rng.range(1.15, 1.6), ink(rng.pick([C.marigold, C.mint, C.terracotta, C.sky, C.foliage, C.mustard])), rng.chance(0.72) ? ink(C.offwhite) : null, cast);
+        if (!door || south) this.awning(s, c, 2.75, hw + 0.2, rng.range(1.15, 1.6), ink((hue = rng.pick([C.marigold, C.mint, C.terracotta, C.sky, C.foliage, C.mustard]))), rng.chance(0.72) ? ink(C.offwhite, 1, hue, QUIET.stripe) : null, cast);
       }
       const px = x, clash = this.plates.some((q) => Math.abs(q.x - px) < w / 2 + 1 && Math.abs(q.z - z) < 4) && w < 12, crossing = Math.abs(x) < 26 && Math.abs(z + 20) < 4; // address boards and signals come first
       if (south && w > 5 && !clash && !crossing) { const bw = Math.min(6.4, w - 1), k = BOARD[this.shop % BOARD.length], uv = this.atlas.sign(SHOPS[this.shop % SHOPS.length], k[0], k[1], k[2], this.shop % 3), bh = bw / 4.3, bx = rng.range(-1, 1) * (w - bw) * 0.4; this.shop++; this.boards.push({ x: x + bx, z, hw: bw / 2 });
@@ -239,7 +245,7 @@ export class Buildings {
         cast.box(a, y, 0, e, y + 0.16, 1.15, TRIM); s.box(a, y + 0.85, 1.05, e, y + 0.97, 1.17, rail); for (let u = a; u <= e; u += 0.42) s.wall(u, y + 0.16, u + 0.12, y + 0.86, 1.12, rail); s.box(a, y + 0.85, 0, a + 0.1, y + 0.97, 1.1, rail); s.box(e - 0.1, y + 0.85, 0, e, y + 0.97, 1.1, rail);
         if (rng.chance(0.6)) { const lf = L.l(x, z).at(x, 0, z, yaw).sway(y + 0.95, y + 0.1, 0.07); const u = rng.range(a, e - 1.3); lf.quad([u, y + 0.15, 1.24], [u + 1.1, y + 0.15, 1.24], [u + 1.1, y + 1, 1.2], [u, y + 1, 1.2], ink(rng.pick(CLOTH))); lf.at(0, 0, 0); } }
     }
-    s.at(0, 0, 0); g.at(0, 0, 0);
+    s.fade(from, ink(hex, 0.96), QUIET.front); s.at(0, 0, 0); g.at(0, 0, 0);
   }
 
   private awning(s: Geo, c: number, y: number, hw: number, out: number, a: Ink, b: Ink | null, cast: Geo | null = null): void {

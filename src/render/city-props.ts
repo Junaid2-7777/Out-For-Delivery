@@ -8,7 +8,7 @@ import { Geo, cityRng, ink, isPaper, type Layers, type SignAtlas, type V } from 
 import type { Rng } from '../game/rng';
 import { lampPositions } from './night';
 
-const CREAM = ink(C.cream), INK = ink(0x4a3c74), STONE = ink(0xd9bfae), STONE2 = ink(0xb898a0), WOOD = ink(0xa8683e);
+const CREAM = ink(C.cream), INK = ink(0x4a3c74), WIRE = ink(0x4a3c74, 1, C.asphalt, 0.35), STONE = ink(0xd9bfae), STONE2 = ink(0xb898a0), WOOD = ink(0xa8683e);
 
 export function buildProps(map: WorldMap, L: Layers, b: Buildings, atlas: SignAtlas): void {
   viaduct(map, L); coast(L); squares(map, L); streets(map, L, b); maidanProps(map, L); market(map, L, b, atlas);
@@ -102,10 +102,12 @@ function streets(map: WorldMap, L: Layers, b: Buildings): void {
       if ((prev && t - pt < 17.5) || open(ox, oz) || open(ox + (X ? 1 : 0), oz + (X ? 0 : 1)) || open(ox - (X ? 1 : 0), oz - (X ? 0 : 1)) || nearDoor(x, z, 3.6) || (X && b.boards.some((q) => Math.abs(q.x - x) < q.hw + 0.4 && q.z < z + 1 && q.z > z - 3))) continue;
       const s = L.s(x, z), h = 8.2; s.cyl(x, 0, z, 0.17, 0.12, h + 0.5, 6, ink(0xcdb9c2)); const ax = X ? 0 : 0.95, az = X ? 0.95 : 0; s.box(x - ax - 0.07, h - 0.1, z - az - 0.07, x + ax + 0.07, h + 0.08, z + az + 0.07, INK); s.box(x - ax * 0.7 - 0.06, h - 0.9, z - az * 0.7 - 0.06, x + ax * 0.7 + 0.06, h - 0.74, z + az * 0.7 + 0.06, INK);
       const pts: V[] = [-0.85, 0, 0.85].map((k): V => [x + (X ? 0 : k), h + 0.15, z + (X ? k : 0)]); for (const p of pts) s.cbox(p[0], h + 0.05, p[2], 0.14, 0.22, 0.14, CREAM);
-      if (prev && t - pt < 48 && !(X && b.plates.some((q) => q.x > pt - 2 && q.x < t + 2 && z - q.z > 0 && z - q.z < 7))) for (let k = 0; k < 3; k++) L.s((prev[k][0] + pts[k][0]) / 2, (prev[k][2] + pts[k][2]) / 2).wire(prev[k], pts[k], 0.5 + (t - pt) * 0.028, 0.07, INK, 8);
-      // service drops: a tangle slung over the road to the house opposite
+      if (prev && t - pt < 48 && !(X && b.plates.some((q) => q.x > pt - 2 && q.x < t + 2 && z - q.z > 0 && z - q.z < 7))) { // one line, on the house side of the poles, and never slung across a street
+        const p = prev[side > 0 ? 2 : 0], q = pts[side > 0 ? 2 : 0], over = [0.2, 0.35, 0.5, 0.65, 0.8].some((k) => open(p[0] + (q[0] - p[0]) * k, p[2] + (q[2] - p[2]) * k));
+        if (!over) L.d((p[0] + q[0]) / 2, (p[2] + q[2]) / 2).wire(p, q, 0.5 + (t - pt) * 0.028, 0.06, WIRE, 8);
+      }
       const fx = X ? x + rng.range(-5, 5) : rd.at - side * 6.2, fz = X ? rd.at - side * 6.2 : z + rng.range(-5, 5), fh = b.heightAt(fx, fz);
-      if (fh > 3 && !open(fx, fz)) { s.wire([x, h - 0.8, z], [fx, Math.min(fh, 6), fz], 1.1, 0.065, INK, 8); if (rng.chance(0.5)) s.wire([x, h - 0.8, z], [fx + (X ? 2 : 0), Math.min(fh, 6), fz + (X ? 0 : 2)], 0.7, 0.065, INK, 8); }
+      if (fh > 3 && !open(fx, fz)) rng.next(); // keeps the seeded town as it was: no service drops, they crossed the lane
       if (rng.chance(0.3)) { s.cbox(x + (X ? 0.5 : 0), 5, z + (X ? 0 : 0.5), 0.75, 1, 0.75, ink(0x9fa8bd)); }
       if (rng.chance(0.5)) { const c = ink(0xffdf9a); const dx = X ? 0 : -side, dz = X ? -side : 0; s.box(Math.min(x, x + dx * 1.6) - 0.05, 6.4, Math.min(z, z + dz * 1.6) - 0.05, Math.max(x, x + dx * 1.6) + 0.05, 6.5, Math.max(z, z + dz * 1.6) + 0.05, INK); L.g(x, z).cbox(x + dx * 1.7, 6.28, z + dz * 1.7, 0.42, 0.2, 0.42, c); }
       prev = pts; pt = t;
@@ -163,20 +165,14 @@ function maidanProps(map: WorldMap, L: Layers): void {
   // hedge and trees stand inside the walls round the ground, never on it
 }
 
-/** Bazaar overhead: cloth shades and strings of paper flags from roof to roof. */
+/** Bazaar: cloth shades along the walls and painted gateways. Nothing hangs over the lane itself. */
 function market(map: WorldMap, L: Layers, b: Buildings, atlas: SignAtlas): void {
   const rng = cityRng(33), hues = [C.marigold, C.mint, C.terracotta, C.sky, C.offwhite, C.mustard];
-  // Strings are tied beside a painted board, never across it: slide the knot along the wall until it is clear.
-  const clear = (x: number, z: number) => !b.boards.some((q) => Math.abs(q.x - x) < q.hw + 0.5 && Math.abs(q.z - z) < 2.5) && !b.plates.some((q) => Math.abs(q.x - x) < 3.5 && Math.abs(q.z - z) < 3);
-  const tie = (x: number, z: number, lo: number, hi: number): number => { for (let k = 0; k < 24; k++) { const t = x + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5; if (t >= lo && t <= hi && clear(t, z)) return t; } return NaN; };
-  const across = (x: number, z: number, xa: number, h0: number, xb: number, h1: number, sag: number, n: number) => { const p = tie(xa, z - 6, x - 5.6, x + 5.6), q = tie(xb, z + 6, x - 5.6, x + 5.6); if (p === p && q === q) span([p, h0, z - 6], [q, h1, z + 6], sag, n); };
-  const span = (a: V, c: V, sag: number, n: number) => { const s = L.s(a[0], a[2]), l = L.l(a[0], a[2]); s.wire(a, c, sag, 0.065, INK, 8); const dx = c[0] - a[0], dz = c[2] - a[2]; for (let i = 1; i < n; i++) { const t = i / n, x = a[0] + dx * t, z = a[2] + dz * t, y = a[1] + (c[1] - a[1]) * t - sag * 4 * t * (1 - t), ex = dx / n * 0.36, ez = dz / n * 0.36; l.sway(y, y - 0.55, 0.13); l.tri([x - ex, y, z - ez], [x + ex, y, z + ez], [x + (dz ? 0.3 : 0), y - 0.6, z + (dx ? 0.3 : 0)], ink(hues[i % 6])); } };
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     if (map.char(c, r) !== 'm') continue; const x = colX(c), z = rowZ(r), ew = map.char(c - 1, r) === '#' && map.char(c + 1, r) === '#', ns = map.char(c, r - 1) === '#' && map.char(c, r + 1) === '#';
-    if (ew) { const h0 = Math.min(5.6, b.heightAt(x - 7, z)), h1 = Math.min(5.6, b.heightAt(x + 7, z)); if (h0 > 3 && h1 > 3) for (const o of [-3, 2]) span([x - 6, h0, z + o], [x + 6, h1, z + o + rng.range(-1.5, 1.5)], 0.8, 13); }
-    if (ns) { const h0 = Math.min(5.6, b.heightAt(x, z - 7)), h1 = Math.min(5.6, b.heightAt(x, z + 7)); if (h0 > 3 && h1 > 3) { across(x, z, x + rng.range(-4, 4), h0, x + rng.range(-4, 4), h1, 0.8, 13); if (rng.chance(0.4) && !b.boards.some((q) => Math.abs(q.x - x) < q.hw + 4 && Math.abs(q.z - z + 6) < 2)) { const u = x + rng.range(-3, 0), y = Math.min(h0, h1), k = ink(rng.pick(hues)), l = L.l(x, z).sway(0, 1, 0.05); l.quad([u, y - 0.7, z - 3], [u + 2.6, y - 0.75, z - 3], [u + 2.4, y, z - 6], [u + 0.2, y, z - 6], k); } } }
+    if (ew) { const h0 = Math.min(5.6, b.heightAt(x - 7, z)), h1 = Math.min(5.6, b.heightAt(x + 7, z)); if (h0 > 3 && h1 > 3) { rng.next(); rng.next(); } }
+    if (ns) { const h0 = Math.min(5.6, b.heightAt(x, z - 7)), h1 = Math.min(5.6, b.heightAt(x, z + 7)); if (h0 > 3 && h1 > 3) { rng.next(); rng.next(); if (rng.chance(0.4) && !b.boards.some((q) => Math.abs(q.x - x) < q.hw + 4 && Math.abs(q.z - z + 6) < 2)) { const u = x + rng.range(-3, 0), y = Math.min(h0, h1), k = ink(rng.pick(hues)), l = L.l(x, z).sway(0, 1, 0.05); l.quad([u, y - 0.7, z - 3], [u + 2.6, y - 0.75, z - 3], [u + 2.4, y, z - 6], [u + 0.2, y, z - 6], k); } } }
   }
-  for (const [c, r] of [[18, 10], [20, 10], [17, 4]]) { const x = colX(c), z = rowZ(r), h0 = b.heightAt(x, z - 7), h1 = b.heightAt(x, z + 7); if (h0 > 3 && h1 > 3) across(x, z, x - 2, h0, x + 3, h1, 0.9, 12); }
   // painted gateways where the bazaar meets the traffic
   for (const [c, z, name, k] of [[8, -20.8, 'BADA BAZAAR', C.marigold], [6, -80.8, 'SABZI GALI', C.foliage]] as const) {
     const x = colX(c), s = L.s(x, z), g = L.g(x, z), post = ink(k), t = ink(C.terracotta);
