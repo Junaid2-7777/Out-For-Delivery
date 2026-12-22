@@ -4,6 +4,7 @@ import { BLOWS, type Blow } from '../game/game';
 import { clamp, damp } from '../game/math';
 import { PRINT } from '../render/print';
 import { Kit, saturator, type Make } from './kit';
+import { MenuSound } from './menu';
 import { Music, type Special } from './music';
 import { Sfx } from './sfx';
 import { Voices, type Line, type Who } from './voice';
@@ -40,6 +41,7 @@ export class GameAudio {
   private gate = new Map<string, number>();
   private rpm = 0; private load = 0; private wasSpeed = 0; private hot = 0; private heartT = 0; private tickAt = 0; private barkT = 0; private uncleT = 0; private trainLevel = 0; private trainPan = 0;
 
+  private menu: MenuSound | null = null; private idling = false;
   private aloft = false; private asleep = false; private newBest = false; /** the summary's paperwork: 0 nothing seen yet, 1 the portrait is up, 2 the till has rung */ private shown = 2; private voices!: Voices; private ambBus!: GainNode; private voxBus!: GainNode; private voxTo!: BiquadFilterNode;
   private sea!: Loop; private rain!: Loop; private murmur: Loop | null = null; private clack!: Loop;
   private zone = ''; private zoneT = 0; private chain = 0; private talkEnd = 0; private talkRank = 0; private dipTo = 1; private dipEnd = 0; private chatT = 5; private chaiT = 8; private bellT = 14; private bugT = 0; private gullT = 6; private boomT = 5; private trainNear = false; private last = new Map<AudioParam, number>();
@@ -62,6 +64,20 @@ export class GameAudio {
 
   /** A hidden tab makes no sound, whatever the phase. */
   sleep(on: boolean): void { this.asleep = on; if (this.ac) void (on ? this.ac.suspend() : this.ac.resume()).catch(() => {}); }
+
+  /** The delivery truck ticking over under the title tune. Remembered if sound is still locked, and a run always ends it. */
+  menuIdle(on: boolean): void { this.idling = on; this.menu?.idle(on); }
+  /** The truck answers a tap with two notes. */
+  menuHonk(): void { this.cue('menuhonk', 0.35, (m, t) => m.honk(this.uiBus, t)); }
+  /** One light of the starting signal; n counts down to 1. */
+  signalTick(n: number): void { this.cue('signal' + n, 0.1, (m, t) => m.tick(this.uiBus, t, n)); }
+  /** The green light: a chord, a crunch of gears and away. */
+  signalGo(): void { this.cue('signalgo', 0.5, (m, t) => m.go(this.uiBus, t)); }
+  /** The tap that unlocks sound is often the one that asks for a cue, so it may wait a moment, but never arrives late. */
+  private cue(key: string, gap: number, f: (m: MenuSound, t: number) => void): void {
+    const ac = this.ac, m = this.menu; if (!ac || !m || this.asleep) return; const play = () => { if (this.ok(key, gap)) f(m, this.t); };
+    if (ac.state === 'running') { play(); return; } const at = performance.now(); void ac.resume().then(() => { if (performance.now() - at < 400) play(); }).catch(() => {});
+  }
 
   /** For the integrator: a train crossing the viaduct. level 0..1, pan -1..1. */
   setTrain(level: number, pan: number): void { this.trainLevel = clamp(level, 0, 1); this.trainPan = clamp(pan, -1, 1); }
@@ -107,6 +123,7 @@ export class GameAudio {
     const seaM = this.gain(0.6), swell = this.osc('sine', 0.13), sg = this.gain(0.4), seaF = this.filter('bandpass', 620, 0.4); swell.connect(sg).connect(seaM.gain); noise.connect(seaF).connect(seaM); this.sea = this.loop(seaM, this.ambBus);
     const drops = this.filter('highpass', 1700, 0.5), roof = this.filter('bandpass', 760, 0.7), rm = this.gain(0.55), rr = this.gain(0.7); noise.connect(drops).connect(rm); noise.connect(roof).connect(rr); const wet = this.gain(1); rm.connect(wet); rr.connect(wet); this.rain = this.loop(wet, this.ambBus);
     const cf = this.filter('bandpass', 1100, 1.6), cm = this.gain(0), co = this.osc('sine', 3.4), cs = ac.createWaveShaper(); cs.curve = Float32Array.from({ length: 65 }, (_, i) => Math.max(0, i / 32 - 1) ** 6); co.connect(cs).connect(cm.gain); noise.connect(cf).connect(cm); this.clack = this.loop(cm, this.worldBus); // wheels over a joint
+    this.menu = new MenuSound(this.kit, this.hole); this.menu.idle(this.idling);
     this.levels();
   }
   private filterTo(type: BiquadFilterType, f: number, q: number, to: AudioNode): BiquadFilterNode { const b = this.filter(type, f, q); b.connect(to); return b; }
@@ -170,7 +187,7 @@ export class GameAudio {
       if (e.phase === 'paused') this.fx.paper(this.uiBus, this.t, 0.7); this.dipEnd = 0;
       this.sfxBus.gain.setTargetAtTime(e.phase === 'paused' ? 0 : 1, t, 0.03); this.duck.gain.cancelScheduledValues(t); this.duck.gain.setTargetAtTime(e.phase === 'paused' ? 0 : 1, t, 0.04);
     });
-    bus.on('runStart', () => { if (!this.ac) return; this.hush(); this.gate.clear(); this.newBest = false; this.chain = this.talkEnd = 0; this.chatT = 6; this.chaiT = 7; this.music.special = ''; this.music.mood = 'run'; this.music.heat = Math.floor(ctx.run.heat); this.music.night = 0; this.music.rewind(); this.barkT = this.uncleT = this.heartT = this.tickAt = this.hot = 0; });
+    bus.on('runStart', () => { this.menuIdle(false); if (!this.ac) return; this.hush(); this.gate.clear(); this.newBest = false; this.chain = this.talkEnd = 0; this.chatT = 6; this.chaiT = 7; this.music.special = ''; this.music.mood = 'run'; this.music.heat = Math.floor(ctx.run.heat); this.music.night = 0; this.music.rewind(); this.barkT = this.uncleT = this.heartT = this.tickAt = this.hot = 0; });
     bus.on('impact', (e) => {
       if (!this.ok('impact', 0.05)) return; const s = clamp(e.strength / 16, 0.1, 1.2);
       this.fx.impact(this.at(e.x, e.z), this.t, s, e.with === 'cow' || e.with === 'chaser'); if (s > 0.55 && !this.title) this.dip(0.4, 0.12);
