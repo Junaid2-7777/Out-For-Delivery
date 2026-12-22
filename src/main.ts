@@ -119,10 +119,8 @@ async function boot(): Promise<void> {
     views.update(ctx, a, vis);
     ppos.copy(views.player.root.position);
     rig.zoom += ((ctx.run.phase === 'summary' ? -14 : ctx.run.phase === 'ending' ? -20 : ctx.run.phase === 'title' ? 6 : 0) - rig.zoom) * damp(2.5, real);
-    game.parade.back = window.innerWidth > window.innerHeight ? 20 : 11;
-    const from = ctx.run.phase === 'title' && !rig.shot && !red.active ? game.parade.middle : ppos; // the title frames the whole procession, not just its cause
-    rig.update(ctx, from.x, from.z, ctx.run.phase === 'paused' ? 0 : real);
-    rig.plain = red.active; rig.shift(ctx.run.phase === 'title' && window.innerWidth > window.innerHeight ? 0.24 : 0, real);
+    rig.update(ctx, ppos.x, ppos.z, ctx.run.phase === 'paused' ? 0 : real);
+    rig.plain = red.active; rig.shift(0, real);
     red.update(ctx, rig.cam, real);
     city.stream(red.active ? red.focus : rig.focus, rig.cam, p.vx, p.vz);
     fx.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, vis);

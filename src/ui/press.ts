@@ -158,7 +158,7 @@ export class Menu {
   /** Back at the light after a run. */
   show(): void {
     this.busy = this.under = false; this.root.classList.remove('leaving'); this.unask(); this.refresh();
-    if (!this.loading) { this.root.hidden = false; this.gate.show(); this.fit(); }
+    if (!this.loading) { this.root.hidden = false; this.gate.show(); if (this.root.classList.contains('load')) this.enter(); this.fit(); } // a run that began from a link never saw the truck arrive
   }
   hide(): void { this.root.hidden = true; this.root.classList.remove('leaving'); this.busy = false; }
 
