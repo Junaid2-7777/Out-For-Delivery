@@ -3,12 +3,20 @@
 > You ride for Sijjy. The food is hot, the promise is ten minutes, and the whole
 > city wants a piece of you.
 
+![A chase through the city](docs/media/chase.webp)
+
 A top-down arcade chase game for the browser, set in a small coastal town that
 looks like a screen print come alive. Street dogs, a traffic cop, an angry uncle
 in a hatchback and a rival rider all chase you while you try to drop orders on
 time. Runs last one to three minutes. `R` restarts instantly.
 
 Built from scratch during LARPATHON on 22 December 2026.
+
+| | |
+|---|---|
+| ![Title screen](docs/media/title.webp) | ![Riding with everyone behind you](docs/media/hook.webp) |
+| ![Close calls in traffic](docs/media/near.webp) | ![Traffic takes out a chaser](docs/media/run.webp) |
+| ![Down the market lane after dark](docs/media/wreck.webp) | ![Night](docs/media/night.webp) |
 
 ## Play it locally
 
@@ -50,3 +58,6 @@ and AI text is labelled live or offline. See [docs/05-ai-design.md](docs/05-ai-d
 
 TypeScript, Vite, three.js, pmndrs `postprocessing`, WebAudio, Blender, and
 Adaption Labs hosted inference. Design notes are in [docs/](docs/README.md).
+The submission text and the one-command trailer tool are in
+[docs/11-submission.md](docs/11-submission.md). Fonts and licences are in
+[docs/CREDITS.md](docs/CREDITS.md).

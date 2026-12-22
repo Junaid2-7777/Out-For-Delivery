@@ -116,10 +116,10 @@ function takeover({ seed, sound, seconds, tape }) {
     const u = new Uint8Array(o.buffer); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s);
   };
   /** A printed slip, in the game's own type and colours. */
-  F.caption = (t, big) => {
+  F.caption = (t, big, side) => {
     document.querySelector('.film')?.remove(); if (!t) return;
     const e = document.createElement('div'); e.className = 'film';
-    e.style.cssText = `position:fixed;z-index:50;left:50%;bottom:${big ? 74 : 56}px;translate:-50% 0;font:700 ${big ? 66 : 50}px/1 'Passion One',sans-serif;color:#fff1d8;background:#2a2050;padding:.36em .6em .28em;box-shadow:9px 9px 0 #ff2e74;white-space:nowrap;letter-spacing:.01em`;
+    e.style.cssText = `position:fixed;z-index:50;left:${side ? 79 : 50}%;bottom:${side ? 170 : big ? 74 : 56}px;translate:-50% 0;font:700 ${big ? 66 : 50}px/1 'Passion One',sans-serif;color:#fff1d8;background:#2a2050;padding:.36em .6em .28em;box-shadow:9px 9px 0 #ff2e74;white-space:nowrap;letter-spacing:.01em`;
     e.innerHTML = t; document.body.append(e);
     e.animate([{ transform: 'translateY(90px) rotate(-5deg)', opacity: 0 }, { transform: 'rotate(-1.2deg)', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,1.6,.4,1)', fill: 'both' });
   };
@@ -209,14 +209,14 @@ async function plan() {
 /** Two browsers at most; each takes the next job when it is free. */
 async function crew(jobs, work) {
   const out = [], todo = jobs.map((j, i) => [j, i]);
-  await Promise.all([0, 1].map(async () => { const b = await launch(); try { for (let t; (t = todo.shift());) out[t[1]] = await work(b, t[0]); } finally { await b.close(); } }));
+  await Promise.all([0, 1].map(async () => { let b = await launch(); try { for (let t; (t = todo.shift());) for (let n = 0; ; n++) try { out[t[1]] = await work(b, t[0]); break; } catch (e) { if (n >= 2) throw e; console.log(`${t[0].id ?? t[0].seed}: ${e.message.split('\n')[0]} Trying again`); await b.close().catch(() => {}); b = await launch(); } } finally { await b.close(); } }));
   return out;
 }
 
 async function shoot(browser, s) {
   const t0 = Date.now(), file = join(OUT, 'scenes', s.id), { page, errs, close } = await open(browser, s, { sound: true, seconds: s.from + s.dur + 1 });
   for (let n = Math.round(s.from * 60); n > 0; n -= 600) await page.evaluate((k) => window.__film.run(k), Math.min(600, n));
-  await page.evaluate(([c, b]) => window.__film.caption(c, b), [s.cap, !!s.big]);
+  await page.evaluate(([c, b, t]) => window.__film.caption(c, b, t), [s.cap, !!s.big, !!s.title]);
   const cdp = await page.context().newCDPSession(page), step = 60 / FPS, count = Math.round(s.dur * FPS);
   const enc = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(FPS), '-i', '-', '-vf', 'scale=out_range=tv:out_color_matrix=bt709,format=yuv420p', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', `${file}.v.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
   const log = [], t1 = Date.now(); let draw = 0;
@@ -242,9 +242,9 @@ function cut(list) {
 
 /** Stills come straight from the scenes, so they always match the build that was filmed. */
 function stills(list) {
-  const at = JSON.parse(arg('at', '{}')), when = { hook: 2, near: 3, run: 12, wreck: 2.6, night: 4, summary: 6, title: 4, ...at };
-  for (const [id, t] of Object.entries(when)) if (list.some((s) => s.id === id) && existsSync(join(OUT, 'scenes', `${id}.v.mp4`))) ff('-ss', String(t), '-i', join(OUT, 'scenes', `${id}.v.mp4`), '-frames:v', '1', '-vf', 'scale=1600:-2:flags=lanczos', '-c:v', 'libwebp', '-quality', '86', join(MEDIA, `${id}.webp`));
-  ff('-ss', arg('loop', '1'), '-t', '4', '-i', join(OUT, 'scenes', 'hook.v.mp4'), '-vf', 'fps=15,scale=720:-2:flags=lanczos', '-c:v', 'libwebp', '-loop', '0', '-quality', '58', '-compression_level', '6', join(MEDIA, 'chase.webp'));
+  const at = JSON.parse(arg('at', '{}')), when = { hook: 6, near: 3, run: 20, wreck: 2.6, night: 4, summary: 6, title: 4, ...at };
+  for (const [id, t] of Object.entries(when)) if (list.some((s) => s.id === id) && existsSync(join(OUT, 'scenes', `${id}.mp4`))) ff('-ss', String(t), '-i', join(OUT, 'scenes', `${id}.mp4`), '-frames:v', '1', '-vf', 'scale=1600:-2:flags=lanczos', '-c:v', 'libwebp', '-quality', '86', join(MEDIA, `${id}.webp`));
+  ff('-ss', arg('loop', '17.5'), '-t', '4', '-i', join(OUT, 'scenes', 'run.mp4'), '-vf', 'fps=15,scale=720:-2:flags=lanczos', '-c:v', 'libwebp', '-loop', '0', '-quality', '58', '-compression_level', '6', join(MEDIA, 'chase.webp'));
 }
 
 const t0 = Date.now();

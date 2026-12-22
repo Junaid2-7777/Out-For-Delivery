@@ -118,11 +118,12 @@ node tools/film.mjs --fresh --live your-address.app  # needs ffmpeg and Chrome
 It writes `media-out/out-for-delivery-trailer.mp4` and refreshes the pictures in
 `docs/media/`. It picks the busiest moments itself, so run it again after the
 game changes. `--only summary,grudge` re-shoots single scenes, and `--fps 30`
-is quicker.
+is quicker. Close other games and browsers first: on a busy machine it can take
+ten minutes or more. Check that the length it prints is between 60 and 90.
 
 What is on screen is the real game at its true speed. The rides are steered by
 the test rider in `tools/pilot.ts`, and frames are saved one by one so they are
-smooth. AI replies are real; they are recorded once and played back after
+smooth. In the two AI scenes the rider pulls over so that the run ends. AI replies are real; they are recorded once and played back after
 exactly as long as they first took. The captions are added on top.
 
 ## The final thirty minutes
