@@ -5,7 +5,10 @@ is listed here when it is added, with its licence and source.
 
 | Asset | Author | Licence | Source | Used for |
 |---|---|---|---|---|
-| _None yet_ | | | | |
+| Passion One | Fontstage | SIL OFL 1.1 | `@fontsource/passion-one` | Interface display type |
+| Khand | Indian Type Foundry | SIL OFL 1.1 | `@fontsource/khand` | Interface text |
+| Kalam | Indian Type Foundry | SIL OFL 1.1 | `@fontsource/kalam` | Handwritten notes and reviews |
+| DM Mono | The DM Mono Project Authors | SIL OFL 1.1 | `@fontsource/dm-mono` | Receipts and small figures |
 
 ## Rules
 
