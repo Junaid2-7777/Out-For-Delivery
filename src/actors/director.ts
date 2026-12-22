@@ -5,6 +5,7 @@ import { CFG } from '../game/config';
 import { angleDelta, clamp, lerp, hyp } from '../game/math';
 import { across, downward } from '../game/view';
 import { collideBodies } from '../world/collide';
+import { FRAME } from '../world/frame';
 import { COLS, ROWS, colX, rowZ, type DogTerritory } from '../world/map';
 import { Agent } from './chaser-agent';
 import { Sense, copThink, dodge, dogThink, favouriteZone, mindWalls, overtime, rivalThink, smell, steerTo, travel, uncleThink, type PackMind } from './chaser-brains';
@@ -563,7 +564,7 @@ export class Director implements System {
   /** The rectangle the camera can show, turned as the picture is, with a margin, led by the player's speed. */
   private inView(ctx: GameCtx, x: number, z: number): boolean {
     const p = ctx.player, dx = x - (p.x + p.vx * 0.62), dz = z - (p.z + p.vz * 0.62), down = downward(dx, dz);
-    return Math.abs(across(dx, dz)) < 43 && down > -37 && down < 27;
+    return Math.abs(across(dx, dz)) < 43 && down > -37 * FRAME.tall && down < 27 * FRAME.tall;
   }
 
   /** Two press, the rest hold back, and there is always a gap to dive through. */

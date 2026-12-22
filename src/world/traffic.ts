@@ -4,6 +4,7 @@ import { angleDelta, clamp, hyp } from '../game/math';
 import { Rng } from '../game/rng';
 import { across, downward } from '../game/view';
 import { collideBodies, collideWorld } from './collide';
+import { FRAME } from './frame';
 import { HAZARDS, LaneGraph, blankEdge, curve, railAt, type Edge, type RailPose } from './traffic-lanes';
 
 export type Light = 'green' | 'amber' | 'red';
@@ -117,7 +118,7 @@ export class Traffic implements System {
   /** Outside the picture, with room for a bus and a wide monitor. */
   private hidden(x: number, z: number, pad = 0): boolean {
     const dx = x - this.fx, dz = z - this.fz, down = downward(dx, dz);
-    return Math.abs(across(dx, dz)) > 52 + pad || down < -40 - pad || down > 28 + pad;
+    return Math.abs(across(dx, dz)) > 52 + pad || down < -40 * FRAME.tall - pad || down > 28 * FRAME.tall + pad;
   }
 
   /** Finds a clear stretch of lane near the player but out of shot, and parks the vehicle's rail position there. */
@@ -236,7 +237,7 @@ export class Traffic implements System {
     // Too far to matter, or hopelessly stuck where nobody can see: bring it back near the player.
     // Someone riding fast leaves traffic behind, so what is behind comes round to the front sooner.
     const bx = v.x - this.fx, bz = v.z - this.fz, q = ctx.player, behind = q.speed > 6 && bx * q.vx + bz * q.vz < -34 * q.speed;
-    const away = Math.abs(across(bx, bz)) > 84 || Math.abs(downward(bx, bz)) > 72 || behind;
+    const away = Math.abs(across(bx, bz)) > 84 || Math.abs(downward(bx, bz)) > 72 * FRAME.tall || behind;
     if (!v.convoy && (v.kind !== 'bus' || v.wait > 14) && (away || v.wait > 14) && this.hidden(v.x, v.z, 2) && this.settle(ctx, v, false)) return;
 
     const fx = Math.sin(v.h), fz = Math.cos(v.h), lane = v.edge.turn === 'lane';
