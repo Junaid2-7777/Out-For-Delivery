@@ -43,7 +43,7 @@ describe('traffic', () => {
         else if (ctx.time - m.at > worst) { worst = ctx.time - m.at; worstV = `${v.kind} ${v.id} on ${v.edge.road?.id ?? v.edge.turn} at ${v.x.toFixed(0)},${v.z.toFixed(0)} wait ${v.wait.toFixed(1)}`; }
       }
     }
-    console.log(`seed ${seed}: ${hits} hits, ${misses} near misses, longest stop ${worst.toFixed(1)} s (${worstV})`);
+    expect(hits + misses).toBeGreaterThan(0);
     expect(bad).toBe(0);
     expect(solid).toBe(0);
     expect(pops).toBe(0);

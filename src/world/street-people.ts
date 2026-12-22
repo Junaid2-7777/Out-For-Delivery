@@ -80,15 +80,25 @@ export class People {
     return Math.abs(dx) > 50 || dz < -38 || dz > 26;
   }
 
+  /** Out of shot, and either far off or left behind. */
+  private spent(ctx: GameCtx, p: Person): boolean {
+    const pl = ctx.player, dx = p.x - pl.x, dz = p.z - pl.z;
+    return this.hidden(ctx, p.x, p.z) && (Math.abs(dx) > 80 || Math.abs(dz) > 66 || (pl.speed > 5 && dx * pl.vx + dz * pl.vz < 0));
+  }
+
   private stroll(ctx: GameCtx, p: Person, first: boolean): void {
-    const pl = ctx.player, r = this.rng;
-    for (let i = 0; i < 14; i++) {
+    const pl = ctx.player, r = this.rng, sp = pl.speed || 1;
+    let best = -1e9;
+    for (let i = 0; i < 16; i++) {
       const run = r.pick(this.runs), a = r.range(run.from, run.to), line = run.line + (run.market ? r.range(-1.6, 0.6) : 0);
-      const x = run.axis === 'x' ? a : line, z = run.axis === 'x' ? line : a;
-      if (Math.abs(x - pl.x) > 74 || Math.abs(z - pl.z) > 58 || (!first && !this.hidden(ctx, x, z)) || (first && Math.hypot(x - pl.x, z - pl.z) < 8)) continue;
+      const x = run.axis === 'x' ? a : line, z = run.axis === 'x' ? line : a, dx = x - pl.x, dz = z - pl.z;
+      if (Math.abs(dx) > 78 || Math.abs(dz) > 64 || (!first && !this.hidden(ctx, x, z)) || (first && Math.hypot(dx, dz) < 8)) continue;
+      // The market is where the crowd is, and a crowd is no use behind you.
+      const score = r.next() + (run.market ? 0.7 : 0) + (first ? 0 : clamp((dx * pl.vx + dz * pl.vz) / sp / 40, -1.2, 1.2));
+      if (score <= best) continue;
+      best = score;
       p.run = run; p.x = x; p.z = z; p.dir = r.chance(0.5) ? 1 : -1; p.pace = r.range(0.9, 1.5); p.state = 'walk'; p.shown = true; p.y = p.vy = p.tilt = 0; p.homeX = x; p.homeZ = z;
       p.h = p.aimH = run.axis === 'x' ? (p.dir * Math.PI) / 2 : p.dir > 0 ? 0 : Math.PI;
-      return;
     }
   }
 
@@ -153,7 +163,8 @@ export class People {
     if (!o) return;
     this.slot = (this.slot + 1) % CUSTOMERS;
     const s = o.phase === 'toPickup' ? o.pickup : o.drop, p = this.list[AMBIENT + this.slot];
-    p.x = p.homeX = s.doorX; p.z = p.homeZ = s.doorZ; p.y = p.vy = p.tilt = p.roll = 0; p.shown = true; p.state = 'wave'; p.t = 0;
+    // A step out from under the awning, where a rider can see them.
+    p.x = p.homeX = s.doorX + (s.x - s.doorX) * 0.2; p.z = p.homeZ = s.doorZ + (s.z - s.doorZ) * 0.2; p.y = p.vy = p.tilt = p.roll = 0; p.shown = true; p.state = 'wave'; p.t = 0;
     p.h = p.aimH = Math.atan2(s.x - s.doorX, s.z - s.doorZ); p.look = this.rng.int(0, 2); p.tint = this.rng.pick(FINERY);
   }
 
@@ -164,7 +175,7 @@ export class People {
     if (this.wedding) this.march += dt;
     if (this.match) this.cricket(ctx, dt);
     for (const p of this.list) {
-      if (p.role === 'walk' && (this.tick + p.id * 7) % 60 === 0 && (!p.shown || (this.hidden(ctx, p.x, p.z) && (Math.abs(p.x - ctx.player.x) > 80 || Math.abs(p.z - ctx.player.z) > 64)))) this.stroll(ctx, p, false);
+      if (p.role === 'walk' && (this.tick + p.id * 7) % 90 === 0 && (!p.shown || this.spent(ctx, p))) this.stroll(ctx, p, false);
       if (!p.shown) continue;
       if (p.state !== 'dive' && (this.tick + p.id) % 3 === 0) this.watch(ctx, p);
       this.act(ctx, p, dt);
