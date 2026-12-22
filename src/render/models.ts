@@ -341,8 +341,23 @@ class TrainRig extends BaseRig {
   protected pose(p: RigPose): void { const k = clamp(Math.abs(p.speed) / 12, 0, 1); this.b.chassis.rotation.z = Math.sin(this.t * 5 + this.seed * 6) * 0.007 * k; this.b.chassis.position.y = Math.abs(Math.sin(this.t * 9)) * 0.02 * k; }
 }
 
+/** Rigs made while loading, until the street takes over the ones the warm-up has drawn and let go of. */
+let early: { rig: Rig; key: string }[] | null = [];
+export const rigKey = (kind: RigKind, colour?: number): string => `${kind}-${colour ?? ''}`;
+/** Rigs whose buffers and bone textures the driver already holds, and that nobody is using. Only the first call finds any. */
+export function spareRigs(): { rig: Rig; key: string }[] {
+  const free = (early ?? []).filter(({ rig }) => rig.root.parent && !rig.root.parent.parent && !(rig.root.parent as THREE.Scene).isScene);
+  early = null; return free;
+}
+
 /** Nose points down +Z, wheels on y = 0, 1 unit = 1 metre. colour tints traffic panels, shirts and dog coats. */
 export function makeRig(kind: RigKind, colour?: number): Rig {
+  const rig = build(kind, colour);
+  early?.push({ rig, key: rigKey(kind, colour) });
+  return rig;
+}
+
+function build(kind: RigKind, colour?: number): Rig {
   const pick = <T,>(a: T[]): T => a[made % a.length];
   switch (kind) {
     case 'player': case 'cop': case 'rival': case 'bike': case 'cyclist': return new BikeRig(kind, kind, colour ?? DEFAULTS[kind] ?? 0xffffff);

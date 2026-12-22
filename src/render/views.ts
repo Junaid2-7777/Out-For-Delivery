@@ -3,7 +3,7 @@ import type { Chaser, GameCtx, Vehicle } from '../types';
 import { angleDelta, clamp, lerp, lerpAngle } from '../game/math';
 import { fit } from './camera';
 import { SUN_DIR } from './print';
-import { makeRig, REST_POSE, type Rig, type RigKind, type RigPose } from './models';
+import { makeRig, REST_POSE, rigKey, spareRigs, type Rig, type RigKind, type RigPose } from './models';
 
 interface View {
   rig: Rig; pose: RigPose; used: boolean; h: number;
@@ -29,7 +29,7 @@ export class ActorViews {
   private pose: RigPose = { ...REST_POSE };
   private views = new Map<object, View>();
   private pool = new Map<string, Rig[]>();
-  private wreckT = 0;
+  private wreckT = 0; private stocked = false;
 
   constructor() { this.player = makeRig('player'); this.group.add(this.player.root);
     // The rider is always in the picture, so his mesh is the one that knows which camera takes it.
@@ -37,6 +37,7 @@ export class ActorViews {
   }
 
   update(ctx: GameCtx, a: number, dt: number): void {
+    if (!this.stocked) this.stock();
     const p = ctx.player, r = this.player.root;
     r.position.set(lerp(p.px, p.x, a), lerp(p.py, p.y, a), lerp(p.pz, p.z, a));
     r.rotation.y = lerpAngle(p.ph, p.h, a);
@@ -63,6 +64,12 @@ export class ActorViews {
     }
   }
 
+  /** The warm-up's cast joins the pool, so the first cop, uncle or bus of a ride is one the driver has met. */
+  private stock(): void {
+    this.stocked = true;
+    for (const { rig, key } of spareRigs()) { rig.root.removeFromParent(); const list = this.pool.get(key); if (list) list.push(rig); else this.pool.set(key, [rig]); }
+  }
+
   private keys = new Map<object, string>();
   private fx = 0; private fz = 0; private farZ = FAR_Z;
   private cam: THREE.Camera | null = null; private framed = false; private wasX = 1e9; private wasZ = 0;
@@ -85,7 +92,7 @@ export class ActorViews {
   private get(o: object, kind: RigKind, colour: number | undefined, h: number): View {
     let v = this.views.get(o);
     if (!v) {
-      const key = `${kind}-${colour ?? ''}`;
+      const key = rigKey(kind, colour);
       const rig = this.pool.get(key)?.pop() ?? makeRig(kind, colour);
       let reach = 0;
       rig.root.traverse((q) => { const mesh = q as THREE.SkinnedMesh; if (mesh.isSkinnedMesh && mesh.boundingSphere) reach = Math.max(reach, (mesh.boundingSphere.center.length() + mesh.boundingSphere.radius) * mesh.scale.x); });
