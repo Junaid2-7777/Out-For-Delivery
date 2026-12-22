@@ -1,6 +1,7 @@
 /** Builders for the sheets that slide over the poster or the street: settings, pause and the first question. */
 import type { Settings } from '../types';
 import type { LiveGoal } from '../play/progress-goals';
+import { PORTRAIT, scooterIcon } from './art';
 import { el } from './dom';
 import { goalLine } from './cards';
 import { TINT, type Tab } from './press';
@@ -32,7 +33,7 @@ export function settingsForm(s: Settings, set: (s: Settings) => void, back: () =
 
 /** Asked once, before the very first ride. */
 export function firstRide(): HTMLElement {
-  return el(`<div class="pr ask" role="dialog" aria-label="First shift?"><button tabindex="-1" class="a" data-k="learn"><i></i><span><b>Show me how</b><small>A nine second tour, then a hint when you need one.</small></span></button><button tabindex="-1" class="b" data-k="ride"><i></i><span><b>Just ride</b><small>No tour, no hints. How to play keeps both for later.</small></span></button><h2>First shift?</h2></div>`);
+  return el(`<div class="pr ask" role="dialog" aria-label="First shift?"><button tabindex="-1" class="a" data-k="learn"><i></i><em class="ask-four">${(['dogs', 'cop', 'uncle', 'rival'] as const).map((k) => PORTRAIT[k]).join('')}</em><span><b>Show me how</b><small>A nine second tour, then hints as you ride.</small></span></button><button tabindex="-1" class="b" data-k="ride"><i></i><em class="ask-go">${scooterIcon}</em><span><b>Just ride</b><small>No hints. How to play has them for later.</small></span></button><h2>First shift?</h2></div>`);
 }
 
 export function pauseScreen(goals: readonly LiveGoal[]): HTMLElement {
