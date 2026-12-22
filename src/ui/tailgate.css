@@ -1,1 +1,40 @@
-.tg { position: absolute; inset: 0; }
+/* The tailgate once the code is here: lettering on the panels, the idle, the smoke. The truck's own shape and colours are inline in index.html. */
+.tg { font: 600 calc(var(--u) * 24)/1.05 Khand, sans-serif; color: var(--ink); pointer-events: none; touch-action: none; }
+.tg.load .tg-back { opacity: 1; } .tg:not(.load) .tg-back { opacity: 0; }
+.tg.up .tg-truck { animation: tg-idle .34s steps(2, jump-none) infinite; } @keyframes tg-idle { to { transform: translateY(calc(var(--u) * 1.4)); } } .tg.gone .tg-truck { animation: none; }
+.tg.gone :is(button) { pointer-events: none; }
+
+/* panels: cream until chosen, then a stroke of ink-pink across them */
+.ofd .tg-mode, .ofd .tg-tab { position: relative; overflow: hidden; min-width: 0; border: calc(var(--u) * 4) solid var(--ink); border-radius: calc(var(--u) * 9); background: var(--cream); display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; isolation: isolate; pointer-events: auto; }
+.tg-mode::before, .tg-tab::before { content: ''; position: absolute; z-index: -1; inset: -2% -4%; background: var(--pink); clip-path: polygon(0 4%, 96% 0, 100% 14%, 97% 26%, 100% 41%, 96% 55%, 99% 70%, 95% 84%, 98% 100%, 0 97%); transform: translateX(-106%); transition: transform .24s cubic-bezier(.4, 0, .2, 1); } .tg-tab::before { background: var(--ink); }
+.tg-mode.on::before, .tg-tab.on::before { transform: none; } .ofd .tg-mode.on, .ofd .tg-tab.on { color: var(--cream); }
+.ofd .tg-mode b { font: 700 calc(var(--u) * 45)/.9 'Passion One', sans-serif; letter-spacing: -.01em; white-space: nowrap; padding-top: .1em; } .ofd .tg-mode small { font: 600 calc(var(--u) * 19)/1 Khand, sans-serif; white-space: nowrap; }
+.ofd .tg-mode:first-child b { font-size: calc(var(--u) * 98); } .ofd .tg-mode:first-child small { font-size: calc(var(--u) * 25); }
+.tg-mode:active, .tg-tab:active { transform: scale(.98); }
+.ofd .tg-tab b { font: 600 calc(var(--u) * 26)/1 Khand, sans-serif; padding-top: .16em; white-space: nowrap; } .ofd .tg-tab small { font: 600 calc(var(--u) * 16)/1 Khand, sans-serif; white-space: nowrap; }
+.tg-slogan { display: grid; place-items: center; text-align: center; border: calc(var(--u) * 4) solid var(--ink); border-radius: calc(var(--u) * 9); background: var(--ink); color: var(--cream); padding: 0 calc(var(--u) * 14); font: 400 calc(var(--u) * 29)/1.05 Kalam, cursive; pointer-events: auto; cursor: pointer; }
+.tg-plate { display: flex; align-items: center; justify-content: center; gap: .35em; white-space: nowrap; } .ofd .tg-plate b { font: 700 calc(var(--u) * 42)/1 'Passion One', sans-serif; padding-top: .1em; } .tg-plate small { font: 600 calc(var(--u) * 20)/1 Khand, sans-serif; padding-top: .15em; }
+
+/* wet paint: the panels appear on the bare tailgate one after another */
+.ofd .tg-slogan { position: relative; overflow: hidden; } :is(.tg-mode, .tg-tab, .tg-slogan)::after { content: ''; position: absolute; inset: -1px; z-index: 2; background: var(--primer); transform: scaleX(0); transform-origin: 100% 50%; pointer-events: none; }
+.tg.load:not(.s4) :is(.tg-mode, .tg-slogan)::after, .tg.load:not(.s5) .tg-tab::after { transform: none; } .tg.load:not(.s5) .tg-plate > * { opacity: 0; }
+.tg.load :is(.tg-mode, .tg-tab, .tg-slogan) { pointer-events: none; } .tg.load :is(.tg-mode, .tg-tab, .tg-slogan)::after { transition: transform .34s cubic-bezier(.4, 0, .2, 1); } .tg.load :is(.tg-mode, .tg-tab):nth-child(2)::after { transition-delay: .09s; } .tg.load :is(.tg-mode, .tg-tab):nth-child(3)::after { transition-delay: .18s; } .tg.load :is(.tg-mode, .tg-tab):nth-child(4)::after { transition-delay: .27s; }
+
+/* the lookers-on */
+.tg-dog { position: absolute; left: 96%; bottom: calc(var(--u) * 22); width: calc(var(--u) * 170); opacity: 0; }
+.tg-charm { position: absolute; z-index: 1; left: 50%; bottom: calc(var(--u) * -4); width: calc(var(--u) * 26); margin-left: calc(var(--u) * -13); transform-origin: 50% 0; } .tg.load .tg-dog, .tg.load .tg-mirror { visibility: hidden; }
+.tg-dog svg, .tg-mirror svg { width: 100%; height: auto; }
+.tg-mirror { position: absolute; right: calc(100% - var(--u) * 4); top: 27%; width: calc(var(--u) * 78); height: calc(var(--u) * 104); border: calc(var(--u) * 6) solid var(--ink); border-radius: calc(var(--u) * 16); background: #8fc4e6; } .tg-mirror em { position: absolute; inset: 0; overflow: hidden; border-radius: calc(var(--u) * 9); display: grid; align-items: end; } .tg-mirror::after { content: ''; position: absolute; left: 40%; right: calc(var(--u) * -12); top: calc(100% + var(--u) * 5); height: calc(var(--u) * 10); background: var(--ink); } .tg-mirror u { position: absolute; left: -22%; top: -20%; width: 70%; transform: scale(0); }
+.tg-smoke { position: absolute; left: 0; right: 0; bottom: 0; } .tg-smoke u { position: absolute; left: 34%; bottom: 0; width: 32%; opacity: 0; }
+
+@media (orientation: portrait) and (max-width: 1100px) {
+  .tg .tg-mirror { display: none; } .tg-charm { width: calc(var(--u) * 15); margin-left: calc(var(--u) * -7.5); } .tg-dog { width: calc(var(--u) * 96); left: 74%; bottom: calc(var(--u) * 6); }
+  .ofd .tg-mode, .ofd .tg-tab, .tg-slogan { border-width: calc(var(--u) * 3); } .ofd .tg-mode b { font-size: calc(var(--u) * 33); } .ofd .tg-mode small { font-size: calc(var(--u) * 15); } .ofd .tg-mode:first-child b { font-size: calc(var(--u) * 62); } .ofd .tg-mode:first-child small { font-size: calc(var(--u) * 17); }
+  .ofd .tg-tab b { font-size: calc(var(--u) * 20); } .ofd .tg-tab small { font-size: calc(var(--u) * 13); } .tg-slogan { font-size: calc(var(--u) * 16); padding: 0 calc(var(--u) * 8); } .ofd .tg-plate b { font-size: calc(var(--u) * 29); } .tg-plate small { font-size: calc(var(--u) * 15); }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .tg-charm { display: none !important; } .tg-mirror { width: calc(var(--u) * 50); height: calc(var(--u) * 66); border-width: calc(var(--u) * 4); } .tg-dog { width: calc(var(--u) * 92); bottom: calc(var(--u) * 8); }
+  .ofd .tg-mode, .ofd .tg-tab, .tg-slogan { border-width: calc(var(--u) * 3); } .ofd .tg-mode b { font-size: calc(var(--u) * 29); } .ofd .tg-mode small { font-size: calc(var(--u) * 14); } .ofd .tg-mode:first-child b { font-size: calc(var(--u) * 42); } .ofd .tg-mode:first-child small { font-size: calc(var(--u) * 15); }
+  .ofd .tg-tab b { font-size: calc(var(--u) * 19); } .ofd .tg-tab small { display: none; } .tg-slogan { font-size: calc(var(--u) * 15); } .ofd .tg-plate b { font-size: calc(var(--u) * 24); } .tg-plate small { font-size: calc(var(--u) * 14); }
+}
+.calm .tg *, .calm .tg *::before, .calm .tg *::after { animation: none !important; transition-duration: .01s !important; transition-delay: 0s !important; }
