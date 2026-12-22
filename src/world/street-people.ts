@@ -27,8 +27,8 @@ const FINERY = [COLOURS.marigold, COLOURS.terracotta, 0x7a5aa8, COLOURS.mustard,
 const WHITES = new THREE.Color(COLOURS.offwhite), INKED = new THREE.Color(0x7a5aa8);
 const GRAVITY = 17;
 export const AMBIENT = 23, CUSTOMERS = 3;
-/** centre of the cricket pitch, and half its length */
-export const PITCH = { x: colX(8.5), z: rowZ(18.6), half: 8.5 };
+/** centre of the cricket strip painted by the city (city-ground.ts) */
+const PITCH = { x: -58, z: 42 };
 const FIELD: readonly (readonly [number, number])[] = [[-1, 9.5], [1.2, -20], [0, -11], [-2.4, 8], [-13, -7], [14, -4], [-15, 9], [16, 10], [-7, 17], [8, 17], [3, 12.2]]; // batter, bowler, umpire, runner, fielders, keeper
 
 /** Everybody on foot. Nobody can be run over: they are far too experienced for that. */

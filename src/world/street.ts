@@ -3,11 +3,11 @@ import type { Body, Condition, GameCtx, System } from '../types';
 import { CFG, COLOURS } from '../game/config';
 import { Rng } from '../game/rng';
 import { makeRig, REST_POSE, type Rig } from '../render/models';
-import { inkMaterial, printMaterial } from '../render/print';
+import { inkMaterial } from '../render/print';
 import { collideBodies } from './collide';
 import { colX, rowZ } from './map';
 import { Crowd } from './street-crowd';
-import { AMBIENT, CUSTOMERS, People, PITCH } from './street-people';
+import { AMBIENT, CUSTOMERS, People } from './street-people';
 import { Furniture } from './street-props';
 import { HAZARDS } from './traffic-lanes';
 import type { RailVehicle } from './traffic';
@@ -32,7 +32,7 @@ export class StreetLife implements System {
   private cow: Body = { x: 0, z: 0, h: 0, y: 0, vy: 0, vx: 0, vz: 0, px: 0, pz: 0, ph: 0, py: 0, r: 0.95, mass: 1e6 };
   private cowRig: Rig | null = null; private cowAt = -9; private cowPose = { ...REST_POSE, rest: true };
   private coaches: Rig[] = []; private trainPose = { ...REST_POSE, speed: TRAIN.speed }; private trainDir = 1; private trainIn = 9;
-  private lamps: THREE.InstancedMesh | null = null; private pitch = new THREE.Group();
+  private lamps: THREE.InstancedMesh | null = null;
   private cond: Condition = 'clear_evening'; private rng = new Rng(3); private wired = false;
   private m = new THREE.Matrix4(); private col = new THREE.Color();
   private lampInk = { red: new THREE.Color(COLOURS.danger), amber: new THREE.Color(COLOURS.marigold), cream: new THREE.Color(COLOURS.cream), ball: new THREE.Color(COLOURS.terracotta) };
@@ -47,10 +47,6 @@ export class StreetLife implements System {
     const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), inkMaterial(0xffffff), MAX_LAMPS);
     lamps.frustumCulled = false; lamps.count = 0; lamps.instanceMatrix.setUsage(THREE.DynamicDrawUsage); lamps.setColorAt(0, this.col); lamps.instanceColor!.setUsage(THREE.DynamicDrawUsage);
     this.lamps = lamps; this.group.add(lamps);
-    // The cricket strip and two sets of stumps, laid out only on match day.
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(3, PITCH.half * 2 + 3).rotateX(-Math.PI / 2), printMaterial({ vertexColors: false, color: COLOURS.sand }));
-    strip.position.set(PITCH.x, 0.03, PITCH.z); strip.receiveShadow = true; this.pitch.add(strip);
-    this.pitch.visible = false; this.group.add(this.pitch);
   }
 
   private ready(ctx: GameCtx): void {
@@ -63,7 +59,7 @@ export class StreetLife implements System {
 
   reset(ctx: GameCtx): void {
     this.ready(ctx);
-    this.rng = new Rng(ctx.run.seed ^ 0x77); this.cond = 'clear_evening'; this.pitch.visible = false;
+    this.rng = new Rng(ctx.run.seed ^ 0x77); this.cond = 'clear_evening';
     const old = this.cow.x, s = ctx.map.spawn;
     for (let i = 0; i < 20; i++) { const [x, z, h] = this.rng.pick(COW_SPOTS); this.cow.x = x; this.cow.z = z; this.cow.h = h; if (x !== old && Math.hypot(x - s.x, z - s.z) > 25) break; }
     this.cowAt = -9;
@@ -76,7 +72,7 @@ export class StreetLife implements System {
     this.cond = c;
     if (c === 'road_work') { this.furniture!.roadwork(true); for (const z of [66, 60, 54, 48]) HAZARDS.push({ x: -7, z, r: 1.3 }); }
     if (c === 'wedding_season') this.people!.startWedding();
-    if (c === 'match_day') { this.people!.startMatch(); this.pitch.visible = true; }
+    if (c === 'match_day') this.people!.startMatch();
   }
 
   step(ctx: GameCtx, dt: number): void {
@@ -150,21 +146,15 @@ export class StreetLife implements System {
       if (v.blink && flash && v.kind !== 'cyclist') for (let s = -1; s <= 1; s += 2) {
         if (v.blink !== 2 && s !== v.blink) continue;
         const o = s * (half + (two ? 0.2 : 0.3));
-        n = this.box(n, v, fx, fz, rear + 0.1, o, up + 0.12, 0.26, 0.26, 0.26, ink.amber); n = this.box(n, v, fx, fz, front - 0.1, o, up + 0.12, 0.26, 0.26, 0.26, ink.amber);
+        n = this.box(n, v, fx, fz, rear + 0.1, o, up + 0.12, 0.2, 0.2, 0.2, ink.amber); n = this.box(n, v, fx, fz, front - 0.1, o, up + 0.12, 0.2, 0.2, 0.2, ink.amber);
       }
       if (v.honk > 0) { const k = 1 - v.honk / 0.35; for (let s = -1; s <= 1; s++) n = this.box(n, v, fx, fz, front + 0.7 + k * 0.7, s * (0.45 + k * 0.35), up + 0.5, 0.11, 0.11, 0.75 * (1 - k * 0.6), ink.cream, s * 0.55); }
     }
     const b = this.people!.ball;
     if (this.people!.match) {
       if (b.live) n = this.box(n, b, 0, 1, 0, 0, 0.1, 0.24, 0.24, 0.24, ink.ball);
-      for (const e of [-1, 1]) for (let i = -1; i <= 1; i++) { this.v3.set(PITCH.x + i * 0.22, 0.5, PITCH.z + e * PITCH.half); n = this.stump(n, this.v3.x, this.v3.z, ink.cream); }
       const bat = this.people!.list[AMBIENT - 1]; if (bat.state === 'field') n = this.box(n, bat, Math.sin(bat.h), Math.cos(bat.h), 0.55, -0.2, 0.75 - bat.armR * 0.12, 0.16, 0.16, 1.0, ink.cream, bat.armR * 0.7);
     }
     const l = this.lamps!; l.count = n; l.visible = n > 0; l.instanceMatrix.needsUpdate = true; if (l.instanceColor) l.instanceColor.needsUpdate = true;
-  }
-  private stump(n: number, x: number, z: number, ink: THREE.Color): number {
-    if (n >= MAX_LAMPS) return n;
-    this.m.makeScale(0.09, 1, 0.09).setPosition(x, 0.5, z); this.lamps!.setMatrixAt(n, this.m); this.lamps!.setColorAt(n, ink);
-    return n + 1;
   }
 }

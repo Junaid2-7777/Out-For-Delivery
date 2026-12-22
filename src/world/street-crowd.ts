@@ -79,7 +79,7 @@ export class Crowd {
       anim.setUsage(THREE.DynamicDrawUsage); ink.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('aAnim', anim); g.setAttribute('aInk', ink);
       const mesh = new THREE.InstancedMesh(g, mat, max);
-      mesh.customDepthMaterial = depth; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.count = 0;
+      mesh.customDepthMaterial = depth; mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = 0;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.group.add(mesh); this.meshes.push({ mesh, anim, ink });
     }

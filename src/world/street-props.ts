@@ -102,7 +102,7 @@ export class Furniture {
       '.': ['pots', 'chairs', 'drums', 'bench', 'crates', 'cones', 'pots', 'fruit'], c: ['pots', 'pots', 'chairs', 'bench', 'drums'],
       m: ['fruit', 'shade', 'crates', 'fruit', 'shade', 'pots', 'drums'], '=': ['bench', 'cones', 'drums', 'pots', 'crates'],
     };
-    const odds: Record<string, number> = { '.': 0.3, c: 0.4, m: 0.62, '=': 0.3 };
+    const odds: Record<string, number> = { '.': 0.46, c: 0.6, m: 0.85, '=': 0.4 };
     for (let row = 1; row < ROWS - 1; row++) for (let col = 3; col < COLS; col++) {
       const ch = m.char(col, row);
       if (!(ch in menu)) continue;
