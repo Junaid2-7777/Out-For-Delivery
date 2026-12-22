@@ -12,6 +12,8 @@ import { printMaterial } from './print';
 /** Builds the whole static city once, and animates the few parts that move. */
 export class City {
   readonly group = new THREE.Group();
+  /** Poured scenery: never moves, so three.js need not walk its matrices every frame. */
+  private still = new THREE.Group();
   private birds = new Birds();
   private beam = new Beam(LIGHT.x, LIGHT.z);
   private signals: Signals; private rides = new Rides();
@@ -24,7 +26,8 @@ export class City {
     this.bake(L.leaf, leafMaterial(), true);
     this.bake(L.glow, glowMaterial(signs.texture), false);
     this.bake([L.decal], printMaterial({ map: words.texture, transparent: true }), false);
-    this.group.add(makeSea(), makeSea(waterPatches(map)), this.rides.group, makeClouds(), this.birds.mesh, this.signals.mesh, this.beam.mesh);
+    this.still.updateMatrixWorld = () => {};
+    this.group.add(this.still, makeSea(), makeSea(waterPatches(map)), this.rides.group, makeClouds(), this.birds.mesh, this.signals.mesh, this.beam.mesh);
   }
   /** Solid and detail share one mesh a chunk, solid first; the sun is shown only that first part. */
   private blocks(L: Layers): void {
@@ -38,7 +41,7 @@ export class City {
   private bake(list: Geo[], m: THREE.Material, cast: boolean): void {
     for (const g of list) {
       if (!g.tris) continue;
-      const mesh = new THREE.Mesh(g.build(), m); mesh.castShadow = cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; this.group.add(mesh);
+      const mesh = new THREE.Mesh(g.build(), m); mesh.castShadow = cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; this.still.add(mesh);
     }
   }
   /** Shows the state of the signals: pass Traffic.lights whenever convenient. */

@@ -59,6 +59,8 @@ export class People {
         }
       }
     }
+    // the fair and the quay are open ground, so their crowds get lines of their own
+    for (const [axis, line, from, to] of [['x', 206.6, 137, 162], ['x', 206.6, 166, 198], ['x', 206.6, 213, 262], ['x', 231.5, 138, 188], ['x', 232.5, 219, 238], ['z', 169.5, 208, 239], ['z', 228, 208, 243], ['z', 259.5, 208, 246], ['x', 253.5, -104, -52], ['x', 203, -82, -54], ['z', -28, 206, 230], ['x', 62, 226, 262], ['x', 38, 136, 192]] as const) this.runs.push({ axis, line, from, to, market: true });
     for (let i = 0; i < AMBIENT + CUSTOMERS; i++) {
       this.list.push({
         id: i, role: i < AMBIENT ? 'walk' : 'customer', state: 'walk', t: 0, x: 0, y: 0, z: 0, h: 0, tilt: 0, roll: 0, legs: 0, armL: 0, armR: 0, headYaw: 0,

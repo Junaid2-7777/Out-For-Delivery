@@ -18,7 +18,7 @@ export function makeSea(still?: THREE.BufferGeometry): THREE.Mesh {
   m.onBeforeCompile = (s, r) => {
     base.call(m, s, r);
     s.fragmentShader = s.fragmentShader.replace('void main() {', `${NOISE}
-      float shoreAt(float z) { return -134.2 + 0.8 * sin(z * 0.13) + 0.45 * sin(z * 0.41 + 1.3) + smoothstep(196.0, 203.0, z) * 14.6; }
+      float shoreAt(float z) { return -134.2 + 0.8 * sin(z * 0.13) + 0.45 * sin(z * 0.41 + 1.3) + smoothstep(196.0, 203.0, z) * 19.0; }
       float cut(vec2 p, float gap, float len, float thick, float seed) { // one family of tapered strokes
         float row = floor(p.x / gap), a = ch1(vec2(row, seed));
         float q = p.y / len + a * 17.0, k = fract(q), on = step(0.42, ch1(vec2(floor(q), row + seed)));
@@ -32,7 +32,7 @@ export function makeSea(still?: THREE.BufferGeometry): THREE.Mesh {
         float off = ${still ? '16.0; //' : ''} edge - sp.x; // metres out from the lapping edge
         float torn = -176.0 + 1.4 * sin(sp.y * 0.27) + 1.6 * cn(sp * 0.9);
         float far = (sp.y > 0.0 ? ${(SOUTH + 3.5).toFixed(1)} : ${(HALF_H + 3.5).toFixed(1)}) + 1.4 * sin(sp.x * 0.31) + 1.2 * cn(sp * 0.8 + 9.0);
-        if (${still ? 'sp.x > -120.1 ? false : ' : ''}off < 0.0 || sp.x < torn || abs(sp.y) > far) discard;
+        if (${still ? "" : "(sp.y > 199.6 && sp.x > (sp.y < 260.9 ? -120.9 : -119.9)) || "}off < 0.0 || sp.x < torn || abs(sp.y) > far) discard;
         vec3 sea = ${glCol(C.sea)}, lite = ${glCol(C.seaLight)}, paper = ${glCol(C.cream)};
         float bank = off + 1.3 * sin(sp.y * 0.19 + 1.0) + 0.6 * sin(sp.y * 0.53 - t * 0.25);
         vec3 col = mix(sea, mix(sea, lite, 0.62), 1.0 - step(4.2, bank));
