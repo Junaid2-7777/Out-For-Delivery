@@ -132,7 +132,7 @@ renderer:    antialias off, stencil off, depth off (the composer handles it),
              powerPreference "high-performance"
 pixel ratio: min(devicePixelRatio, 1.5); 1.0 on the low tier
 colour:      sRGB output; ACES tone mapping in the composer
-camera:      perspective, fov 35, pitch ~55 deg, ~40 m from the player
+camera:      perspective, fov 34, pitch ~57 deg, ~50 m away; turns with the rider so the way ahead is up, eased by a critically damped spring
 sun:         #FFF1D6, intensity 2.5, soft shadows, 1536 map (1024 or 768 lower),
              orthographic box fitted to the view, snapped to its own texels
 fill:        hemisphere light, sky #BCD7FF, ground #C9A27A, intensity 0.9
