@@ -524,7 +524,10 @@ export class Director implements System {
     }
     if (!best) return false;
     const m = ctx.map, wide = m.row(best.z) === 13 || m.row(best.z) === 14 ? 'x' : m.col(best.x) === 14 || m.col(best.x) === 15 ? 'z' : null;
-    const cx = wide === 'z' ? colX(14) + 5 : best.x, cz = wide === 'x' ? rowZ(13) + 5 : best.z, off = wide ? 4 : 1.9, along = best.axis === 'x';
+    // Never hidden under the railway: stand in the light, on the side you come from.
+    const roof = best.ch === 'u' ? (p.x > best.x ? 13 : -13) : 0;
+    if (roof && this.inView(ctx, best.x + roof, best.z)) return false;
+    const cx = wide === 'z' ? colX(14) + 5 : best.x + roof, cz = wide === 'x' ? rowZ(13) + 5 : best.z, off = wide ? 4 : 1.9, along = best.axis === 'x';
     for (let i = 0; i < 2; i++) {
       const o = i ? off : -off, a = new Agent(this.nextId++, 'cop', 'Police naka');
       a.slot = 2 + i; a.nav = null; a.tactic = 'roadblock_favourite'; a.parked = true; a.state = 'search'; a.timer = 99;

@@ -83,8 +83,8 @@ export class Agent implements Chaser {
   setPhase(p: Phase, t: number): void { this.phase = p; this.phaseT = t; }
 
   stun(t: number, spin: number): void {
-    if (this.state === 'wrecked') return;
-    this.state = 'stunned'; this.timer = t; this.spin = spin; this.parked = false; this.dazed = 2;
+    if (this.state === 'wrecked' || this.parked) return;
+    this.state = 'stunned'; this.timer = t; this.spin = spin; this.dazed = 2;
     if (this.phase !== 'flee' && this.phase !== 'leave') this.setPhase('none', 0);
   }
 

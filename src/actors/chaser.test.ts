@@ -106,6 +106,27 @@ describe('chasers', () => {
     }
   }, 20000);
 
+  it('rival steals, and gives up the order one way or the other', () => {
+    let stolen = 0, back = 0, gone = 0;
+    for (const seed of [2, 3, 4, 8, 21, 34]) {
+      const r = sim(seed, 90, { heat: 4.5, grudges: [g('rival', 'faster_steal')], each: (ctx) => { if (ctx.run.order!.timeLeft === -100) { gone++; } } });
+      stolen += r.log.stolen ?? 0; back += r.log.recovered ?? 0;
+    }
+    expect(stolen).toBeGreaterThan(0); expect(back + gone).toBeGreaterThan(0);
+  }, 20000);
+
+  it('oil spins them, biscuits feed the dogs', () => {
+    let spun = 0, ate = 0;
+    sim(6, 25, { heat: 3, each: (ctx) => {
+      const near = ctx.chasers.find((c) => c.kind !== 'dogs' && c.state === 'chase');
+      ctx.items.length = 0;
+      if (near && ctx.time > 12) ctx.items.push({ id: 1, kind: 'oil', x: near.x, z: near.z, r: 1.5, ttl: 9, y: 0 });
+      if (ctx.time < 6) ctx.items.push({ id: 2, kind: 'biscuits', x: -20, z: 50, r: 1.4, ttl: 9, y: 0 });
+      for (const c of ctx.chasers) { if (c.kind !== 'dogs' && (c.state === 'stunned' || c.state === 'wrecked')) spun++; if (c.state === 'eating') ate++; }
+    } });
+    expect(spun).toBeGreaterThan(0); expect(ate).toBeGreaterThan(0);
+  });
+
   it('fill the bust ring when the player stops beside the cop', () => {
     let bust = 0;
     sim(5, 40, { heat: 2.2, each: (ctx, t) => { if (t > 8) { ctx.player.vx = ctx.player.vz = 0; } bust = Math.max(bust, ctx.run.bust); } });
