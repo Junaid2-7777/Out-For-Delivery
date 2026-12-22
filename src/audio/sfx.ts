@@ -9,6 +9,7 @@ export class Sfx {
     k.tone(o, t, { f: 170 + 40 * s, to: 42, glide: 0.09, g: 0.5 + 0.45 * s, a: 0.001, d: 0.12 + 0.2 * s });
     k.hiss(o, t, { type: 'lowpass', f: soft ? 1100 : 2600, to: 240, g: 0.3 + 0.45 * s, a: 0.001, d: 0.06 + 0.12 * s });
     if (s > 0.35 && !soft) for (let i = 0; i < 2 + s * 5; i++) k.hiss(o, t + 0.012 + Math.random() * 0.13 * s, { f: 900 + Math.random() * 3200, q: 5, g: 0.4 * s, a: 0.001, d: 0.02 + Math.random() * 0.03 });
+    if (!soft) k.hiss(o, t, { type: 'highpass', f: 2600, g: 0.5 * s, a: 0.001, d: 0.03 + 0.07 * s }); // the crack on top
     if (s > 0.7) { k.tone(o, t + 0.01, { type: 'square', f: 311, to: 290, g: 0.08, d: 0.22, lp: 1800 }); k.tone(o, t + 0.01, { type: 'square', f: 467, to: 440, g: 0.06, d: 0.16, lp: 2200 }); }
   }
   wreck(o: AudioNode, t: number): void {
@@ -27,8 +28,10 @@ export class Sfx {
   }
   whoosh(o: AudioNode, t: number, chain: number): void {
     const s = Math.pow(2, Math.min(12, chain - 1) / 12), k = this.k;
-    k.hiss(o, t, { f: 500 * s, to: 2300 * s, q: 2.2, g: 0.7, a: 0.07, d: 0.2 });
-    k.tone(o, t + 0.05, { type: 'triangle', f: midi(74) * s, g: 0.2, a: 0.004, d: 0.13 }); k.tone(o, t + 0.05, { f: midi(86) * s, g: 0.09, a: 0.003, d: 0.1 });
+    k.hiss(o, t, { f: 500 * s, to: 2300 * s, q: 2.2, g: 1.1, a: 0.06, d: 0.24 });
+    k.tone(o, t, { type: 'sawtooth', f: 210 * s, to: 120 * s, glide: 0.2, g: 0.2, a: 0.05, d: 0.16, lp: 900 }); // the other hull going by
+    k.tone(o, t + 0.05, { type: 'triangle', f: midi(74) * s, g: 0.32, a: 0.004, d: 0.16 }); k.tone(o, t + 0.05, { f: midi(86) * s, g: 0.13, a: 0.003, d: 0.12 });
+    if (chain > 2) k.tone(o, t + 0.12, { type: 'triangle', f: midi(81) * s, g: 0.24, a: 0.004, d: 0.18 });
   }
   bark(o: AudioNode, t: number, size: number, n = 2): void {
     const k = this.k;
@@ -44,20 +47,51 @@ export class Sfx {
   /** the player's: silly, two notes, slightly flat */
   toot(o: AudioNode, t: number, big: boolean): void {
     const k = this.k;
-    [[0, big ? 233 : 466], [0.13, big ? 175 : 349]].forEach(([d, f], i) => { for (const m of [1, 1.26]) k.tone(o, t + d, { type: 'square', f: f * m, g: big ? 0.3 : 0.2, a: 0.008, hold: i ? 0.13 : 0.07, d: 0.05, lp: big ? 2200 : 3000, q: 2, vib: 14, vibRate: 22 }); });
+    [[0, big ? 233 : 466], [0.13, big ? 175 : 349]].forEach(([d, f], i) => { for (const m of [1, 1.26]) k.tone(o, t + d, { type: 'square', f: f * m, g: big ? 0.24 : 0.13, a: 0.008, hold: i ? 0.13 : 0.07, d: 0.05, lp: big ? 2200 : 3000, q: 2, vib: 14, vibRate: 22 }); });
   }
   honk(o: AudioNode, t: number, f: number, len: number): void { for (const m of [1, 1.19]) this.k.tone(o, t, { type: 'sawtooth', f: f * m, g: 0.22, a: 0.012, hold: len, d: 0.05, lp: 1700, q: 1.5 }); }
-  whistle(o: AudioNode, t: number): void { for (const [d, l] of [[0, 0.09], [0.16, 0.34]]) { this.k.tone(o, t + d, { type: 'triangle', f: 2350, g: 0.26, a: 0.012, hold: l, d: 0.05, vib: 130, vibRate: 34 }); this.k.hiss(o, t + d, { f: 2500, q: 6, g: 0.3, a: 0.01, hold: l, d: 0.04 }); } }
+  whistle(o: AudioNode, t: number): void { for (const [d, l] of [[0, 0.09], [0.16, 0.34]]) { this.k.tone(o, t + d, { type: 'triangle', f: 2350, g: 0.15, a: 0.012, hold: l, d: 0.05, vib: 130, vibRate: 34 }); this.k.hiss(o, t + d, { f: 2500, q: 6, g: 0.18, a: 0.01, hold: l, d: 0.04 }); } }
   bell(o: AudioNode, t: number, n: number, g = 0.3, d = 0.6): void { const f = midi(n), k = this.k; k.tone(o, t, { f, g, a: 0.002, d }); k.tone(o, t, { f: f * 2.01, g: g * 0.35, a: 0.002, d: d * 0.6 }); k.tone(o, t, { f: f * 3.98, g: g * 0.16, a: 0.001, d: d * 0.22 }); }
   stamp(o: AudioNode, t: number): void { this.k.tone(o, t, { f: 125, to: 48, glide: 0.06, g: 0.8, a: 0.001, d: 0.13 }); this.k.hiss(o, t, { type: 'lowpass', f: 1500, to: 300, g: 0.6, a: 0.001, d: 0.05 }); }
   delivered(o: AudioNode, t: number, perfect: boolean, tier: number): void {
-    this.bell(o, t, 78, 0.34, 0.5); this.bell(o, t + 0.13, 74, 0.38, 0.9); // the doorbell
-    if (perfect) { this.bell(o, t + 0.3, 81, 0.26, 0.5); this.bell(o, t + 0.39, 86, 0.28, 0.9); }
+    this.bell(o, t, 78, 0.24, 0.5); this.bell(o, t + 0.13, 74, 0.28, 0.9); // the doorbell
+    if (perfect) { // a flourish: up the ladder, then the whole band on the top step
+      this.run(o, t + 0.2, [74, 78, 81, 86, 90], 0.05, 0.22); this.brass(o, t + 0.47, [62, 69, 74, 78], 0.3, 0.12); this.bell(o, t + 0.47, 93, 0.2, 1.1);
+      this.k.hiss(o, t + 0.47, { type: 'highpass', f: 5000, g: 0.28, d: 0.7 });
+    }
     const c = t + 0.3; // till: lever, drawer, ring
     this.k.hiss(o, c, { f: 3200, q: 1.4, g: 0.4, d: 0.025 }); this.k.hiss(o, c + 0.07, { f: 1900, q: 1.4, g: 0.45, d: 0.05 });
     this.bell(o, c + 0.1, 98, 0.14, 0.45); this.bell(o, c + 0.1, 103, 0.1, 0.4);
     for (let i = 0; i < tier * 3; i++) this.bell(o, c + 0.2 + i * 0.05, 93 + (i % 3) * 5, 0.09, 0.16);
-    this.stamp(o, t + 0.52);
+    this.stamp(o, t + 0.47);
+  }
+  /** Coins out of the till: each tier starts higher and runs longer. */
+  bank(o: AudioNode, t: number, tier: number): void {
+    const from = [74, 78, 81][tier - 1], k = this.k;
+    this.run(o, t, [from, from + (tier === 2 ? 3 : 4), from + (tier === 2 ? 8 : tier === 3 ? 5 : 7), 86 + (tier > 1 ? 4 : 0)].slice(0, 2 + tier), 0.075, 0.24, 'square', 0.12);
+    for (let i = 0; i < 2 + tier * 3; i++) { this.bell(o, t + 0.06 + i * 0.055, 98 + (i * 5) % 12, 0.11, 0.14); k.hiss(o, t + 0.06 + i * 0.055, { f: 6500, q: 3, g: 0.12, d: 0.02 }); }
+    if (tier === 3) this.brass(o, t + 0.3, [62, 66, 69, 74], 0.28, 0.11);
+  }
+  /** One heartbeat, with enough knock in it for a laptop speaker. */
+  heart(o: AudioNode, t: number, v: number): void {
+    for (const [d, g] of [[0, 1], [0.13, 0.7]]) { this.k.tone(o, t + d, { f: 118, to: 52, glide: 0.07, g: 0.75 * v * g, a: 0.003, d: 0.16 }); this.k.tone(o, t + d, { type: 'triangle', f: 210, to: 105, glide: 0.05, g: 0.35 * v * g, a: 0.002, d: 0.07 }); }
+  }
+  tick(o: AudioNode, t: number, v: number, high: boolean): void {
+    this.k.tone(o, t, { type: 'triangle', f: high ? 1760 : 1175, g: 0.3 * v, a: 0.001, d: 0.045 }); this.k.tone(o, t, { f: high ? 880 : 587, g: 0.2 * v, a: 0.001, d: 0.05 }); this.k.hiss(o, t, { f: 3600, q: 2, g: 0.22 * v, a: 0.001, d: 0.012 });
+  }
+  /** An old enemy is back. Each has a motif short enough to learn. */
+  sting(o: AudioNode, t: number, kind: string): void {
+    const k = this.k;
+    if (kind === 'cop') { this.brass(o, t, [57, 62], 0.09, 0.12); this.brass(o, t + 0.17, [58, 63], 0.09, 0.12); this.brass(o, t + 0.34, [57, 62], 0.09, 0.12); this.brass(o, t + 0.51, [50, 58, 63], 0.32, 0.12); this.stamp(o, t + 0.51); }
+    else if (kind === 'uncle') { for (const [i, n] of [[0, 45], [1, 46], [2, 43], [3, 38]]) this.brass(o, t + i * 0.16, [n, n + 12], i === 3 ? 0.42 : 0.07, 0.14); this.stamp(o, t + 0.48); }
+    else if (kind === 'rival') { this.run(o, t, [81, 82, 81, 78, 81, 86], 0.075, 0.15, 'square', 0.1); this.brass(o, t + 0.45, [62, 66, 73], 0.25, 0.1); }
+    else { k.tone(o, t, { type: 'sawtooth', f: 330, to: 660, glide: 0.28, g: 0.26, a: 0.05, hold: 0.5, d: 0.4, lp: 1500, lpTo: 800, q: 4, vib: 25, vibRate: 5 }); k.tone(o, t + 0.22, { type: 'sawtooth', f: 262, to: 494, glide: 0.3, g: 0.16, a: 0.06, hold: 0.4, d: 0.45, lp: 1300, lpTo: 700, q: 4, vib: 25, vibRate: 4.4 }); this.brass(o, t + 0.1, [38, 45], 0.5, 0.14); }
+  }
+  /** Heat up: a crooked chord leaning home, topped one step higher each level. */
+  heatUp(o: AudioNode, t: number, level: number): void {
+    const top = [69, 69, 70, 74, 75, 78][Math.min(5, level)];
+    this.brass(o, t, [51, 58, 63], 0.06); this.brass(o, t + 0.17, [50, 57, 62, top], 0.24, 0.13); this.k.tone(o, t + 0.17, { f: 140, to: 50, glide: 0.08, g: 0.5, a: 0.001, d: 0.2 });
+    if (level >= 4) for (let i = 0; i < level - 2; i++) this.k.hiss(o, t + 0.36 + i * 0.08, { f: 1700, q: 1, g: 0.3, a: 0.001, d: 0.05 });
   }
   run(o: AudioNode, t: number, notes: number[], gap: number, g = 0.24, type: OscillatorType = 'triangle', d = 0.16): void { notes.forEach((n, i) => this.k.tone(o, t + i * gap, { type, f: midi(n), g, a: 0.004, d: i === notes.length - 1 ? d * 2 : d, lp: 4200 })); }
   brass(o: AudioNode, t: number, notes: number[], len: number, g = 0.15): void { for (const n of notes) for (const e of [-7, 7]) this.k.tone(o, t, { type: 'sawtooth', f: midi(n) * 0.98, to: midi(n), glide: 0.05, detune: e, g, a: 0.018, hold: len, d: 0.14, lp: 2600, lpTo: 900, q: 1 }); }

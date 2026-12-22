@@ -1,6 +1,7 @@
 import type { Chaser, GameCtx } from '../types';
 import { CFG } from '../game/config';
 import { clamp, damp } from '../game/math';
+import { PRINT } from '../render/print';
 import { Kit, saturator } from './kit';
 import { Music } from './music';
 import { Sfx } from './sfx';
@@ -26,7 +27,7 @@ export class GameAudio {
   private skid!: GainNode; private skidF!: BiquadFilterNode; private sing!: OscillatorNode; private singG!: GainNode; private whine!: OscillatorNode; private whineG!: GainNode; private windG!: GainNode; private chargeO!: OscillatorNode; private chargeG!: GainNode;
   private siren!: Loop; private growl!: Loop; private rev!: Loop; private revO!: OscillatorNode; private train!: Loop;
   private gate = new Map<string, number>();
-  private rpm = 0; private load = 0; private wasSpeed = 0; private barkT = 0; private uncleT = 0; private trainLevel = 0; private trainPan = 0;
+  private rpm = 0; private load = 0; private wasSpeed = 0; private hot = 0; private heartT = 0; private tickAt = 0; private barkT = 0; private uncleT = 0; private trainLevel = 0; private trainPan = 0;
 
   constructor(private ctx: GameCtx) { this.wire(); }
 
@@ -58,11 +59,11 @@ export class GameAudio {
 
     const noise = ac.createBufferSource(); noise.buffer = this.kit.noise; noise.loop = true; noise.start();
     // Two-stroke: a buzzy pair an octave apart, chopped by its own firing, plus exhaust rasp.
-    this.eng = this.gain(0); this.engAm = this.gain(0.75); this.engLp = this.filter('lowpass', 700, 1.6);
+    this.eng = this.gain(0); this.engAm = this.gain(0.75); this.engLp = this.filter('lowpass', 600, 0.8);
     this.engA = this.osc('sawtooth', 60); this.engB = this.osc('square', 30); this.engLfo = this.osc('square', 15);
-    const ga = this.gain(0.5), gb = this.gain(0.42), lg = this.gain(0.25), dirt = saturator(ac, 2.6);
+    const ga = this.gain(0.46), gb = this.gain(0.16), lg = this.gain(0.2), dirt = saturator(ac, 1.7), body = this.filter('highpass', 105, 0.6); // no sub: that belongs to the bass
     this.engA.connect(ga).connect(dirt); this.engB.connect(gb).connect(dirt); this.engLfo.connect(lg).connect(this.engAm.gain);
-    dirt.connect(this.engLp).connect(this.engAm).connect(this.eng).connect(this.worldBus);
+    dirt.connect(this.engLp).connect(this.engAm).connect(body).connect(this.eng).connect(this.worldBus);
     this.exhF = this.filter('bandpass', 900, 1.4); this.exh = this.gain(0.2); noise.connect(this.exhF).connect(this.exh).connect(this.engAm);
     this.whine = this.osc('sawtooth', 700); this.whineG = this.gain(0); this.whine.connect(this.filterTo('bandpass', 1900, 3, this.whineG)); this.whineG.connect(this.worldBus);
     this.windG = this.gain(0); noise.connect(this.filterTo('bandpass', 520, 0.6, this.windG)); this.windG.connect(this.worldBus);
@@ -72,7 +73,7 @@ export class GameAudio {
     const flutter = this.osc('sine', 27), fg = this.gain(24); flutter.connect(fg).connect(this.sing.frequency);
     this.chargeO = this.osc('triangle', 440); this.chargeG = this.gain(0); this.chargeO.connect(this.chargeG).connect(this.worldBus);
 
-    const s = this.osc('square', 760), wail = this.osc('triangle', 0.62), wg = this.gain(270), sl = this.filter('lowpass', 1900, 1.2); wail.connect(wg).connect(s.frequency); s.connect(sl); this.siren = this.loop(sl, this.worldBus);
+    const s = this.osc('square', 760), wail = this.osc('triangle', 0.62), wg = this.gain(270), sl = this.filter('lowpass', 1300, 0.8); wail.connect(wg).connect(s.frequency); s.connect(sl); this.siren = this.loop(sl, this.worldBus);
     const gr = this.osc('sawtooth', 74), gl = this.osc('sine', 23), gm = this.gain(0.5), gd = this.gain(0.5), gf = this.filter('lowpass', 520, 4); gl.connect(gd).connect(gm.gain); gr.connect(gf).connect(gm); this.growl = this.loop(gm, this.worldBus);
     this.revO = this.osc('sawtooth', 62); const rf = this.filter('lowpass', 480, 3); this.revO.connect(rf); this.rev = this.loop(rf, this.worldBus);
     const tf = this.filter('lowpass', 170, 0.8), tm = this.gain(0.6), tl = this.osc('square', 3.4), tg = this.gain(0.35), tgl = this.filter('lowpass', 30); tl.connect(tgl).connect(tg).connect(tm.gain); noise.connect(tf).connect(tm); this.train = this.loop(tm, this.worldBus);
@@ -109,7 +110,7 @@ export class GameAudio {
       this.music.muffle(e.phase === 'picking' || e.phase === 'ending');
       this.sfxBus.gain.setTargetAtTime(e.phase === 'paused' ? 0 : 1, t, 0.03); this.duck.gain.cancelScheduledValues(t); this.duck.gain.setTargetAtTime(e.phase === 'paused' ? 0 : 1, t, 0.04);
     });
-    bus.on('runStart', () => { if (!this.ac) return; this.music.rewind(); this.barkT = this.uncleT = 0; });
+    bus.on('runStart', () => { if (!this.ac) return; this.music.rewind(); this.barkT = this.uncleT = this.heartT = this.tickAt = this.hot = 0; });
     bus.on('impact', (e) => {
       if (!this.ok('impact', 0.05)) return; const s = clamp(e.strength / 16, 0.1, 1.2);
       this.fx.impact(this.at(e.x, e.z), this.t, s, e.with === 'cow' || e.with === 'chaser'); if (s > 0.55 && !this.title) this.dip(0.4, 0.12);
@@ -119,13 +120,13 @@ export class GameAudio {
     bus.on('bite', (e) => { if (this.ok('bite', 0.12)) { this.fx.snap(this.at(e.x, e.z), this.t); this.dip(0.6, 0.1); } });
     bus.on('nearMiss', (e) => { if (this.ok('near', 0.08)) this.fx.whoosh(this.at(e.x, e.z), this.t, e.count); });
     bus.on('drift', (e) => { if (e.seconds > CFG.score.driftMin && this.ok('drift', 0.1)) this.kit.tone(this.sfxBus, this.t, { type: 'triangle', f: 900, to: 1350, glide: 0.04, g: 0.13, d: 0.06 }); });
-    bus.on('driftBoost', (e) => { if (!this.ok('boost', 0.1) || this.title) return; this.kit.hiss(this.sfxBus, this.t, { f: 700, to: 3000, q: 1.2, g: 0.42 + e.tier * 0.12, a: 0.015, d: 0.28 }); this.fx.run(this.sfxBus, this.t, e.tier > 1 ? [74, 78, 86] : [74, 81], 0.045, 0.16); });
+    bus.on('driftBoost', (e) => { if (!this.ok('boost', 0.1) || this.title) return; this.kit.hiss(this.sfxBus, this.t, { f: 500, to: 3600, q: 0.9, g: 0.6 + e.tier * 0.18, a: 0.02, d: 0.24 + e.tier * 0.08 }); this.kit.tone(this.sfxBus, this.t, { type: 'sawtooth', f: 90, to: 190 + e.tier * 60, glide: 0.18, g: 0.18 + e.tier * 0.06, a: 0.008, d: 0.24, lp: 1300 }); this.fx.run(this.sfxBus, this.t, e.tier > 1 ? [74, 78, 81, 86] : [74, 81], 0.045, 0.2); });
     bus.on('land', (e) => { if (this.ok('land', 0.1)) this.fx.thud(this.at(e.x, e.z), this.t, clamp(e.strength / 9, 0, 1)); });
     bus.on('propBreak', (e) => { if (this.ok('prop', 0.045)) this.fx.smash(this.at(e.x, e.z, 0.85), this.t, e.kind); });
     bus.on('horn', () => { if (this.ok('horn', 0.2)) this.fx.toot(this.sfxBus, this.t, ctx.run.upgrades.includes('airhorn')); });
     bus.on('redLight', () => { if (this.ok('red', 0.5)) { this.kit.tone(this.sfxBus, this.t, { type: 'square', f: 988, g: 0.09, d: 0.03, hold: 0.02, lp: 3000 }); this.kit.hiss(this.sfxBus, this.t + 0.06, { type: 'highpass', f: 3000, g: 0.3, d: 0.05 }); } });
-    bus.on('heat', (e) => { if (this.title || !this.ok('heat', 0.5)) return; if (e.up) { this.fx.brass(this.sfxBus, this.t, [50, 57, 62], 0.06); this.fx.brass(this.sfxBus, this.t + 0.17, [51, 58, 63 + Math.min(e.level, 5)], 0.26); } else this.fx.run(this.sfxBus, this.t, [69, 66, 62], 0.08, 0.12); });
-    bus.on('chaserSpawn', (e) => { const c = e.chaser; if (!this.ok('spawn' + c.kind, 0.6)) return; if (c.kind === 'cop') this.fx.whistle(this.sfxBus, this.t); else if (c.kind === 'uncle') this.fx.honk(this.at(c.x, c.z, 1.6), this.t, 246, 0.75); else if (c.kind === 'rival') this.fx.run(this.sfxBus, this.t, [86, 85, 82, 81], 0.06, 0.15, 'square'); });
+    bus.on('heat', (e) => { if (this.title || !this.ok('heat', 0.5)) return; if (e.up) this.fx.heatUp(this.sfxBus, this.t, e.level); else this.fx.run(this.sfxBus, this.t, [69, 66, 62], 0.08, 0.12); });
+    bus.on('chaserSpawn', (e) => { const c = e.chaser; if (!this.ok('spawn' + c.kind, 0.6)) return; if (e.announced) { this.fx.sting(this.sfxBus, this.t + (c.kind === 'cop' ? 0.45 : 0.05), c.kind); this.dip(0.45, 0.35); } if (c.kind === 'cop') this.fx.whistle(this.sfxBus, this.t); else if (c.kind === 'uncle') this.fx.honk(this.at(c.x, c.z, 1.6), this.t, 246, 0.75); else if (c.kind === 'rival' && !e.announced) this.fx.run(this.sfxBus, this.t, [86, 85, 82, 81], 0.06, 0.15, 'square'); });
     bus.on('chaserWake', (e) => { if (e.chaser.kind === 'dogs' && this.ok('wake', 0.25)) this.fx.bark(this.at(e.chaser.x, e.chaser.z, 1.2), this.t, 1, 3); });
     bus.on('chaserWreck', (e) => { if (!this.ok('wreck', 0.1)) return; const o = this.at(e.x, e.z, 1.15); if (e.chaser.kind === 'dogs') this.fx.yelp(o, this.t); else { this.fx.wreck(o, this.t); this.dip(0.3, 0.16); this.fx.run(this.sfxBus, this.t + 0.16, [74, 78, 81], 0.05, 0.16); } });
     bus.on('orderNew', () => { if (ctx.run.time > 0.5 && this.ok('order', 0.3)) { this.fx.bell(this.sfxBus, this.t, 81, 0.22, 0.25); this.fx.bell(this.sfxBus, this.t + 0.09, 86, 0.22, 0.25); this.fx.bell(this.sfxBus, this.t + 0.24, 81, 0.18, 0.3); } });
@@ -135,14 +136,20 @@ export class GameAudio {
     bus.on('orderStolen', () => { if (this.ok('stolen', 0.5)) { this.fx.run(this.sfxBus, this.t, [81, 78, 75, 70], 0.09, 0.22, 'square', 0.12); this.dip(0.45, 0.25); } });
     bus.on('orderRecovered', () => { if (this.ok('recover', 0.5)) this.fx.run(this.sfxBus, this.t, [70, 74, 78, 86], 0.07, 0.22); });
     bus.on('orderDone', (e) => {
-      if (!this.ok('done', 0.4)) return; const r = e.result, tier = r.multiplier >= 4 ? 3 : r.multiplier >= 3 ? 2 : r.multiplier >= 2 ? 1 : 0;
-      if (r.delivered) { this.fx.delivered(this.sfxBus, this.t, r.outcome === 'perfect', tier); this.dip(0.5, 0.3); } else { this.fx.brass(this.sfxBus, this.t, [58, 61], 0.12); this.fx.brass(this.sfxBus, this.t + 0.24, [54, 57], 0.35); }
+      if (!this.ok('done', 0.4)) return; const r = e.result;
+      if (r.delivered) { this.fx.delivered(this.sfxBus, this.t, r.outcome === 'perfect', 0); this.dip(0.45, 0.35); } else { this.fx.brass(this.sfxBus, this.t, [58, 61], 0.12); this.fx.brass(this.sfxBus, this.t + 0.24, [54, 57], 0.35); }
+    });
+    bus.on('bank', (e) => { if (this.ok('bank', 0.4)) this.fx.bank(this.sfxBus, this.t + 0.72, e.tier); });
+    bus.on('popup', (e) => { // a small tick beside the words; the big events bring their own sound
+      if (this.title || e.tone === 'info' || !this.ok('popup', 0.35)) return;
+      if (e.tone === 'good') { this.fx.bell(this.sfxBus, this.t + 0.02, 86, 0.1, 0.12); this.fx.bell(this.sfxBus, this.t + 0.08, 90, 0.1, 0.2); }
+      else this.kit.tone(this.sfxBus, this.t + 0.02, { type: 'square', f: 156, to: 110, glide: 0.1, g: 0.13, d: 0.12, lp: 900 });
     });
     bus.on('upgradeOffer', () => { if (this.ok('offer', 0.4)) this.fx.run(this.sfxBus, this.t, [74, 75, 78, 79, 81], 0.045, 0.15); });
     bus.on('upgradePicked', () => { if (this.ok('pick', 0.2)) { this.fx.stamp(this.sfxBus, this.t); this.fx.bell(this.sfxBus, this.t + 0.05, 86, 0.25, 0.5); } });
     bus.on('upgradeUsed', (e) => {
       if (!this.ok('use', 0.15)) return; const t = this.t, o = this.sfxBus, k = this.kit;
-      if (e.id === 'nitro') { k.hiss(o, t, { type: 'lowpass', f: 300, to: 4000, g: 0.6, a: 0.02, d: 0.5 }); k.tone(o, t, { type: 'sawtooth', f: 110, to: 440, glide: 0.3, g: 0.25, d: 0.4, lp: 1800 }); this.dip(0.6, 0.2); }
+      if (e.id === 'nitro') { k.hiss(o, t, { type: 'lowpass', f: 300, to: 4000, g: 0.95, a: 0.02, d: 0.55 }); k.tone(o, t, { type: 'sawtooth', f: 110, to: 440, glide: 0.3, g: 0.34, d: 0.4, lp: 1800 }); this.dip(0.6, 0.2); }
       else if (e.id === 'handbrake') k.tone(o, t, { type: 'triangle', f: 1250, to: 640, g: 0.3, a: 0.01, hold: 0.12, d: 0.15 });
       else { k.hiss(o, t, { f: 900, to: 2200, q: 1.5, g: 0.4, a: 0.03, d: 0.12 }); k.tone(o, t + 0.08, { f: 320, to: 620, glide: 0.06, g: 0.3, d: 0.08 }); }
     });
@@ -163,25 +170,36 @@ export class GameAudio {
   update(ctx: GameCtx, dt: number, timeScale: number): void {
     const ac = this.ac; if (!ac || ac.state !== 'running') return;
     const t = ac.currentTime, r = ctx.run, p = ctx.player, set = (a: AudioParam, v: number, k = 0.03) => a.setTargetAtTime(v, t, k);
-    const m = this.music; m.heat = Math.floor(r.heat); m.mood = r.phase === 'title' ? 'title' : r.phase === 'summary' ? 'mellow' : 'run';
+    const m = this.music; m.heat = Math.floor(r.heat); m.night = PRINT.uNight.value; m.mood = r.phase === 'title' ? 'title' : r.phase === 'summary' ? 'mellow' : 'run';
     if (r.phase !== 'paused') m.pump();
     const live = r.phase === 'playing' || r.phase === 'ending' || r.phase === 'picking', amb = live ? 1 : r.phase === 'title' ? 0.16 : 0, bend = 0.55 + 0.45 * clamp(timeScale, 0, 1);
 
     // Engine: three fake gears, so speed reads as a climbing saw.
     const sp = p.speed, acc = dt > 0 ? (sp - this.wasSpeed) / Math.max(dt * Math.max(timeScale, 0.05), 0.004) : 0; this.wasSpeed = sp;
     this.load += (clamp(acc / 12, -0.4, 1) - this.load) * damp(8, dt);
-    const gear = sp < 6 ? 0 : sp < 12 ? 1 : 2, lo = [0, 6, 12][gear], hi = [6, 12, 19][gear], u = clamp((sp - lo) / (hi - lo), 0, 1.35);
+    const push = Math.max(0, this.load), gear = sp < 6 ? 0 : sp < 12 ? 1 : 2, lo = gear * 6, u = clamp((sp - lo) / (gear === 2 ? 7 : 6), 0, 1.35);
     this.rpm += ((gear ? 0.42 : 0.12) + u * (gear ? 0.58 : 0.8) + (p.drifting ? 0.1 : 0) + (p.boost > 0 ? 0.12 : 0) - this.rpm) * damp(11, dt);
-    const f = (62 + this.rpm * 82) * bend * (p.nitro > 0 ? 1.22 : 1);
+    // Never one held note: it hunts a little, and settles back once you are cruising.
+    const f = (80 + this.rpm * 88) * (1 + 0.018 * Math.sin(t * 1.9) + 0.014 * Math.sin(t * 0.73 + 1)) * (1 + 0.06 * this.load) * bend * (p.nitro > 0 ? 1.22 : 1);
     set(this.engA.frequency, f, 0.02); set(this.engB.frequency, f * 0.502, 0.02); set(this.engLfo.frequency, f * 0.25, 0.02);
-    set(this.engLp.frequency, 420 + this.rpm * 1500 + Math.max(0, this.load) * 900); set(this.exhF.frequency, 600 + this.rpm * 1300); set(this.exh.gain, 0.12 + Math.max(0, this.load) * 0.35);
-    set(this.eng.gain, amb * (p.alive ? 0.105 + 0.05 * Math.max(0, this.load) : 0), 0.05);
-    set(this.whine.frequency, (900 + (CFG.upgrades.nitroTime - p.nitro) * 700) * bend); set(this.whineG.gain, amb * (p.nitro > 0 ? 0.2 : 0), 0.06); set(this.windG.gain, amb * clamp((sp - 9) / 17, 0, 1) * 0.11, 0.1);
+    set(this.engLp.frequency, 340 + this.rpm * 420 + push * 900 + (p.nitro > 0 ? 500 : 0)); set(this.exhF.frequency, 500 + this.rpm * 600); set(this.exh.gain, 0.1 + push * 0.35);
+    set(this.eng.gain, amb * (p.alive ? (0.085 + 0.1 * push + (p.boost > 0 || p.nitro > 0 ? 0.05 : 0)) * (1 - 0.3 * ctx.settings.music) : 0), 0.09);
+    set(this.whine.frequency, (900 + (CFG.upgrades.nitroTime - p.nitro) * 700) * bend); set(this.whineG.gain, amb * (p.nitro > 0 ? 0.11 : 0), 0.06); set(this.windG.gain, amb * clamp((sp - 9) / 17, 0, 1) * 0.11, 0.1);
 
     const surf = ctx.map.surface(p.x, p.z), loose = surf === 'dust' || surf === 'sand', slip = p.grounded ? clamp((Math.abs(p.slip) - 2.4) / 8, 0, 1) : 0;
-    set(this.skidF.frequency, (loose ? 520 : 1250 + slip * 900) * bend); set(this.skid.gain, amb * (loose ? 0.1 * clamp(sp / 16, 0, 1) + slip * 0.3 : slip * 0.42));
+    set(this.skidF.frequency, (loose ? 520 : 1250 + slip * 900) * bend); set(this.skid.gain, amb * (loose ? 0.1 * clamp(sp / 16, 0, 1) + slip * 0.3 : slip * 0.34));
     set(this.sing.frequency, (690 + slip * 330 + p.steer * 25) * bend); set(this.singG.gain, amb * (loose ? 0 : slip * 0.07));
-    const at = CFG.scooter.boostAt, ch = clamp(p.charge / at[1], 0, 1); set(this.chargeO.frequency, 330 * Math.pow(2, ch * 1.2)); set(this.chargeG.gain, live && p.charge > 0.1 ? 0.025 + 0.035 * ch : 0);
+    const at = CFG.scooter.boostAt, ch = clamp(p.charge / at[1], 0, 1); set(this.chargeO.frequency, 330 * Math.pow(2, ch * 1.2)); set(this.chargeG.gain, live && p.charge > 0.1 ? 0.03 + 0.04 * ch : 0);
+    const hot = p.charge >= at[1] ? 2 : p.charge >= at[0] ? 1 : 0; if (hot > this.hot && live) this.fx.bell(this.sfxBus, this.t, hot > 1 ? 93 : 86, 0.2, 0.16); this.hot = hot;
+
+    // The ring is closing: a heart that quickens, and the band goes under water.
+    const bust = r.phase === 'playing' ? clamp(r.bust, 0, 1) : 0; m.squeeze(bust > 0.12 ? bust : 0); this.heartT -= dt;
+    if (bust > 0.06 && this.heartT <= 0) { this.heartT = 0.82 - 0.46 * bust; this.fx.heart(this.sfxBus, this.t, 0.45 + 0.55 * bust); }
+    // The last ten seconds of an order: once a second, then twice, then it is late.
+    const o = r.phase === 'playing' ? r.order : null, left = o ? o.timeLeft : 99, tick = left > 10 ? 0 : left > 4 ? 11 - Math.ceil(left) : left > 0 ? 7 + Math.floor((4 - left) * 2) : 15;
+    if (tick > this.tickAt) { if (tick < 15) this.fx.tick(this.sfxBus, this.t, 0.55 + tick * 0.045, tick >= 7 && tick % 2 === 1); else this.fx.run(this.sfxBus, this.t, [70, 63], 0.12, 0.16); }
+    this.tickAt = tick;
+
 
     let cop: Chaser | null = null, dog: Chaser | null = null, unc: Chaser | null = null, cd = 70, dd = 14, ud = 55;
     if (live) for (const c of ctx.chasers) {
@@ -189,7 +207,7 @@ export class GameAudio {
       if (c.kind === 'cop' && d < cd) { cd = d; cop = c; } else if (c.kind === 'dogs' && d < dd) { dd = d; dog = c; } else if (c.kind === 'uncle' && d < ud) { ud = d; unc = c; }
     }
     const pan = (l: Loop, c: Chaser | null, g: number) => { set(l.g.gain, c ? g : 0, 0.12); if (c) set(l.pan.pan, clamp((c.x - p.x) / 26, -0.8, 0.8), 0.08); };
-    pan(this.siren, cop, 0.012 + 0.075 * Math.pow(1 - cd / 70, 2)); pan(this.growl, dog, 0.22 * (1 - dd / 14)); pan(this.rev, unc, 0.2 * (1 - ud / 55) * (0.5 + 0.5 * (unc?.alert ?? 0)));
+    pan(this.siren, cop, 0.012 + 0.07 * Math.pow(1 - cd / 70, 2)); pan(this.growl, dog, 0.13 * (1 - dd / 14)); pan(this.rev, unc, 0.13 * (1 - ud / 55) * (0.5 + 0.5 * (unc?.alert ?? 0)));
     if (unc) set(this.revO.frequency, (48 + Math.hypot(unc.vx, unc.vz) * 3.4 + unc.alert * 26) * bend, 0.05);
     this.barkT -= dt; if (dog && this.barkT <= 0 && this.ok('bark', 0.3)) { this.barkT = 0.45 + Math.random() * 0.9; this.fx.bark(this.at(dog.x, dog.z), this.t, 0.85 + (dog.id % 4) * 0.12, 1 + (Math.random() * 2.4 | 0)); }
     this.uncleT -= dt; if (unc && unc.alert > 0.85 && this.uncleT <= 0) { this.uncleT = 2.2; this.fx.honk(this.at(unc.x, unc.z, 1.4), this.t, 246, 0.5); }
