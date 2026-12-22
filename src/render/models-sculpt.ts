@@ -59,17 +59,17 @@ export class Sculpt {
 
   /** Rounded slab, base centred on `at`: w across x, h up, d along z. r corner radius, b edge bevel, top scales the lid. */
   slab(ink: Ink, w: number, h: number, d: number, at: V3, o: { r?: number; b?: number; top?: [number, number]; shift?: number; rot?: V3; q?: number } = {}): this {
-    const r = Math.min(o.r ?? 0.08, w / 2 - 0.001, d / 2 - 0.001), b = Math.min(o.b ?? 0.04, h / 2.01), q = o.q ?? 2, [tx, tz] = o.top ?? [1, 1], sh = o.shift ?? 0;
+    const r = Math.min(o.r ?? 0.08, w / 2 - 0.001, d / 2 - 0.001), b = Math.min(o.b ?? 0.04, h / 2.01), q = r <= 0.03 ? 0 : o.q ?? 2, [tx, tz] = o.top ?? [1, 1], sh = o.shift ?? 0;
     const ring = (y: number, inset: number): V3[] => {
       const t = y / h, sx = 1 + (tx - 1) * t, sz = 1 + (tz - 1) * t, out: V3[] = [];
       const rr = Math.max(0.004, r - inset), hx = w / 2 - inset - rr, hz = d / 2 - inset - rr;
       for (let c = 0; c < 4; c++) for (let k = 0; k <= q; k++) {
-        const a = -(c + k / q) * Math.PI / 2, cx = c === 0 || c === 3 ? hx : -hx, cz = c < 2 ? -hz : hz;
+        const a = -(c + (q ? k / q : 0.5)) * Math.PI / 2, cx = c === 0 || c === 3 ? hx : -hx, cz = c < 2 ? -hz : hz;
         out.push([(cx + Math.cos(a) * rr) * sx, y, (cz + Math.sin(a) * rr) * sz + sh * t]);
       }
       return out;
     };
-    if (b < 0.003) return this.loft(ink, [ring(0, 0), ring(h, 0)], at, o.rot, 0.95);
+    if (b <= 0.012) return this.loft(ink, [ring(0, 0), ring(h, 0)], at, o.rot, 0.95);
     // Wall and chamfers are skinned apart, so each plane prints as one flat tone.
     const r0 = ring(0, b), r1 = ring(b, 0), r2 = ring(h - b, 0), r3 = ring(h, b);
     return this.loft(ink, [r1, r2], at, o.rot, 0.95, false).loft(ink, [r0, r3], at, o.rot, 0.95, true, false).loft(ink, [r0, r1], at, o.rot, 0.95, false).loft(ink, [r2, r3], at, o.rot, 0.95, false);
