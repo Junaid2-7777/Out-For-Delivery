@@ -1,0 +1,99 @@
+import * as THREE from 'three';
+import { Game } from './game/game';
+import { Input } from './game/input';
+import { ChaseCamera } from './render/camera';
+import { Stage } from './render/scene';
+import { City } from './render/city';
+import { ActorViews } from './render/views';
+import { Fx } from './render/fx';
+import { Markers } from './render/markers';
+import { loadModels } from './render/models';
+import { GameAudio } from './audio/audio';
+import { UI } from './ui/ui';
+import type { Debrief, ModeId } from './types';
+import { clamp, damp } from './game/math';
+
+async function boot(): Promise<void> {
+  const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
+  const params = new URLSearchParams(location.search);
+  const game = new Game(), { ctx } = game, input = new Input(), rig = new ChaseCamera();
+  const stage = new Stage(canvas, rig.cam);
+  const audio = new GameAudio(ctx);
+  const start = (mode: ModeId) => { audio.unlock(); game.start(mode); fx.reset(); markers.reset(); rig.snap(ctx); ui.showHud(); };
+  const title = () => { game.attract(); fx.reset(); markers.reset(); rig.snap(ctx); ui.showTitle(); };
+  const pause = (on: boolean) => { game.pause(on); ui.showPause(ctx.run.phase === 'paused'); };
+  const ui = new UI(document.querySelector<HTMLElement>('#ui')!, ctx, input, game.store, {
+    start, restart: () => start(ctx.run.mode), pick: (id) => game.pick(id), pause, title, settings: (s) => game.setSettings(s),
+  });
+
+  ui.loading(0.1);
+  await loadModels();
+  ui.loading(0.6);
+  const city = new City(ctx.map), views = new ActorViews(), fx = new Fx(ctx), markers = new Markers(ctx);
+  game.street.build(ctx);
+  stage.scene.add(city.group, views.group, fx.group, markers.group, game.street.group);
+  ui.loading(0.85);
+
+  game.onOffer = (c) => (game.autopilot ? game.pick(c[0]) : ui.showPicker(c));
+  game.onSummary = (s) => {
+    const save = (d: Debrief) => { game.store.data.grudges = d.grudges; game.store.save(); };
+    const d = game.writer.debrief(ctx, s, (better) => { save(better); if (ctx.run.phase === 'summary') ui.updateDebrief(better); });
+    save(d); ui.showSummary(s, d);
+  };
+  input.on((a) => {
+    audio.unlock();
+    const ph = ctx.run.phase;
+    if (a === 'restart' && ph !== 'title') start(ctx.run.mode);
+    if (a === 'pause' && (ph === 'playing' || ph === 'paused')) pause(ph === 'playing');
+  });
+  window.addEventListener('resize', () => stage.resize());
+  document.addEventListener('visibilitychange', () => { if (document.hidden && ctx.run.phase === 'playing' && !params.has('auto')) pause(true); });
+
+  // Feel: every impact jolts the camera and knocks the ink plates out of register.
+  const { bus } = ctx;
+  bus.on('impact', (e) => {
+    const k = clamp(e.strength / 18, 0, 1);
+    rig.addTrauma(k * 0.75); rig.kick(-e.nx * k * 1.2, -e.nz * k * 1.2);
+    stage.mis = Math.max(stage.mis, k * 11); stage.print.dir(e.nx || 0.7, -e.nz || 0.3);
+    if (e.heavy && ctx.run.phase === 'playing' && !ctx.settings.reducedMotion) stage.flash = 0.6;
+  });
+  bus.on('bite', () => { rig.addTrauma(0.28); stage.mis = Math.max(stage.mis, 5); });
+  bus.on('chaserWreck', () => { rig.addTrauma(0.35); stage.mis = Math.max(stage.mis, 6); });
+  bus.on('land', (e) => rig.addTrauma(clamp(e.strength / 30, 0, 0.3)));
+  bus.on('runEnd', () => { stage.mis = 16; });
+
+  title();
+  const ppos = new THREE.Vector3();
+  await stage.renderer.compileAsync(stage.scene, rig.cam).catch(() => {});
+  ui.loading(1);
+  if (params.has('mode')) start(params.get('mode') as ModeId);
+  if (params.has('auto')) game.autopilot = true;
+
+  const q = ctx.settings.quality; if (q !== 'auto') stage.setTier(q);
+  bus.on('settings', (s) => { if (s.quality !== 'auto') stage.setTier(s.quality); });
+
+  let last = performance.now(), clock = 0;
+  const tick = (now: number) => {
+    requestAnimationFrame(tick);
+    const real = Math.min(0.25, Math.max(0, (now - last) / 1000)); last = now; clock += real;
+    const dt = game.frame(real, input.poll());
+    const p = ctx.player, a = game.alpha;
+    const vis = ctx.run.phase === 'paused' ? 0 : dt;
+    views.update(ctx, a, vis);
+    ppos.copy(views.player.root.position);
+    rig.zoom += ((ctx.run.phase === 'summary' ? -14 : ctx.run.phase === 'ending' ? -20 : ctx.run.phase === 'title' ? 6 : 0) - rig.zoom) * damp(2.5, real);
+    rig.update(ctx, ppos.x, ppos.z, ctx.run.phase === 'paused' ? 0 : real);
+    fx.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, vis);
+    markers.update(ctx, game.route, ppos.x, ppos.z, vis);
+    game.street.update(ctx, vis); city.update(ctx, vis);
+    audio.update(ctx, real, game.timeScale);
+    ui.update(ctx, rig.cam, game.route, real);
+    stage.speed += ((p.nitro > 0 && !ctx.settings.reducedMotion ? 1 : 0) - stage.speed) * damp(8, real);
+    stage.render(rig.focus, ppos, real, clock);
+    stage.watch(real, ctx.settings.quality === 'auto' && !document.hidden && !params.has('auto'));
+  };
+  requestAnimationFrame(tick);
+  if (import.meta.env.DEV) Object.assign(window, { __game: game, __stage: stage, __cam: rig, __input: input, THREE });
+}
+
+void boot();

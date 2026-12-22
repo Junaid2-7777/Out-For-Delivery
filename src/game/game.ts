@@ -1,0 +1,241 @@
+import type { Chaser, ChaserKind, EndCause, GameCtx, ModeId, RunState, RunSummary, Settings, UpgradeId } from '../types';
+import { WorldMap } from '../world/map';
+import { FlowField } from '../world/flow';
+import { Traffic } from '../world/traffic';
+import { StreetLife } from '../world/street';
+import { Director } from '../actors/director';
+import { Scooter, type Controls } from '../actors/scooter';
+import { Orders } from '../play/orders';
+import { Scoring } from '../play/scoring';
+import { Upgrades } from '../play/upgrades';
+import { ShiftWriter } from '../ai/writer';
+import { Store } from '../save/store';
+import { Bus } from './bus';
+import { CFG } from './config';
+import { angleDelta, clamp } from './math';
+import { Rng, daySeed } from './rng';
+
+const STEP = 1 / CFG.sim.hz;
+
+export function freshRun(mode: ModeId, seed: number): RunState {
+  return {
+    mode, seed, phase: 'title', time: 0, earnings: 0, multiplier: 1, multiplierHold: 0, heat: mode === 'rush' ? 3 : mode === 'free' ? 0 : 1,
+    scooterHp: CFG.scooter.hp, maxHp: CFG.scooter.hp, bust: 0, order: null, deliveries: 0, failures: 0, results: [], upgrades: [], active: null,
+    stats: { nearMisses: 0, wrecks: 0, chaserOnChaser: 0, redLights: 0, bites: 0, topSpeed: 0, bestMultiplier: 1, bestDrift: 0, propsBroken: 0, distance: 0 },
+    style: { leftTurns: 0, rightTurns: 0, driftTime: 0, zoneTime: {}, lostChasersAt: {} },
+    metKinds: [], condition: 'clear_evening', calm: 0,
+  };
+}
+
+/** Owns the simulation and the rules of a run. Knows nothing about rendering. */
+export class Game {
+  readonly ctx: GameCtx;
+  readonly store = new Store();
+  readonly writer: ShiftWriter;
+  readonly route: FlowField;
+  readonly traffic = new Traffic();
+  readonly street = new StreetLife();
+  readonly director = new Director();
+  readonly orders: Orders;
+  readonly scoring: Scoring;
+  readonly upgrades: Upgrades;
+  /** 0..1 position between the last two fixed steps */
+  alpha = 0;
+  timeScale = 1;
+  autopilot = false;
+  private acc = 0;
+  private hitStop = 0; private slowT = 0; private slowTo = 1;
+  private endT = 0; private offerT = -1; private lastHeat = 1; private summary: RunSummary | null = null;
+  private pilot: Controls = { steer: 0, drift: false, brake: false, horn: false, use: false };
+  private pilotAim = { x: 0, z: 0 }; private stuck = 0;
+  onOffer: (c: UpgradeId[]) => void = () => {};
+  onSummary: (s: RunSummary) => void = () => {};
+
+  constructor() {
+    const map = new WorldMap(), bus = new Bus(), seed = (Math.random() * 2 ** 31) | 0;
+    this.ctx = { map, bus, rng: new Rng(seed), time: 0, run: freshRun('shift', seed), player: new Scooter(), chasers: [], vehicles: [], settings: this.store.data.settings, items: [] };
+    this.route = new FlowField(map);
+    this.writer = new ShiftWriter(this.ctx, this.store);
+    this.orders = new Orders(this.writer, this.route);
+    this.scoring = new Scoring(this.ctx);
+    this.upgrades = new Upgrades(this.ctx);
+    this.wire();
+  }
+
+  private wire(): void {
+    const { ctx } = this, { bus } = ctx, H = CFG.heat;
+    bus.on('impact', (e) => {
+      const o = ctx.run.order;
+      if (ctx.run.phase !== 'playing') return;
+      if (e.with === 'prop') return;
+      if (o && e.strength > 5) { o.hits++; this.orders.damage(ctx, clamp((e.strength - 5) * 1.6, 2, 30)); }
+      if (e.strength > 9) this.freeze(CFG.feel.hitStop * clamp(e.strength / 18, 0.5, 1.4));
+      if (e.with === 'vehicle' && e.strength > 4) this.heat(H.vehicleHit);
+      if (e.heavy) this.hurt(null); else if (e.strength > 7) this.scoring.halve(ctx, 'Ouch');
+    });
+    bus.on('bite', () => {
+      const r = ctx.run; if (r.phase !== 'playing') return;
+      r.stats.bites++; if (r.order) r.order.bites++;
+      ctx.player.slowed = 0.55; this.orders.damage(ctx, 7); this.scoring.halve(ctx, 'Bitten');
+    });
+    bus.on('land', (e) => { if (e.strength > 5.5) this.orders.damage(ctx, (e.strength - 5) * 2.5); });
+    bus.on('redLight', () => { if (!ctx.run.upgrades.includes('tatkal')) this.heat(H.redLight); });
+    bus.on('nearMiss', () => { if (ctx.settings.slowmo) this.slow(CFG.feel.nearMissSlow, CFG.feel.nearMissSlowTime); });
+    bus.on('chaserWreck', () => { this.freeze(0.05); if (ctx.settings.slowmo) this.slow(0.4, 0.28); });
+    bus.on('chaserWake', (e) => this.met(e.chaser.kind));
+    bus.on('chaserSpawn', (e) => { if (e.chaser.kind !== 'dogs') this.met(e.chaser.kind); });
+    bus.on('orderDone', (e) => {
+      const r = ctx.run;
+      this.scoring.bank(ctx);
+      if (e.result.delivered) { this.heat(H.delivery); r.calm = H.relax; this.offerT = 0.55; }
+      else if (r.failures >= CFG.order.maxFailures && r.mode !== 'free') this.end('deactivated', null);
+      else this.offerT = -0.8; // no upgrade, but the next order still comes
+    });
+  }
+
+  private met(k: ChaserKind): void { if (!this.ctx.run.metKinds.includes(k)) this.ctx.run.metKinds.push(k); }
+  heat(v: number): void { if (this.ctx.run.mode !== 'free') this.ctx.run.heat = clamp(this.ctx.run.heat + v, 0, 5); }
+  freeze(s: number): void { this.hitStop = Math.max(this.hitStop, s); }
+  slow(to: number, s: number): void { this.slowTo = to; this.slowT = Math.max(this.slowT, s); }
+
+  /** A heavy hit. Chaser rams call this through the director's impact events. */
+  hurt(by: Chaser | null): void {
+    const { run: r, player: p, bus } = this.ctx;
+    if (p.invuln > 0 || r.phase !== 'playing' || r.mode === 'free') return;
+    r.scooterHp--; p.invuln = CFG.scooter.invuln;
+    this.scoring.halve(this.ctx, 'Wrecked');
+    this.orders.damage(this.ctx, 18);
+    if (r.phase !== 'playing') return;
+    const near = by ?? this.nearestChaser(5);
+    bus.emit('playerHurt', { hp: r.scooterHp, by: near?.kind ?? null, byName: near?.name ?? null });
+    if (r.scooterHp <= 0) this.end('wrecked', near);
+  }
+
+  private nearestChaser(max: number): Chaser | null {
+    let best: Chaser | null = null, bd = max;
+    for (const c of this.ctx.chasers) { if (c.dead || c.state === 'sleep') continue; const d = Math.hypot(c.x - this.ctx.player.x, c.z - this.ctx.player.z); if (d < bd) { bd = d; best = c; } }
+    return best;
+  }
+
+  /** Attract mode: the real game, ridden by the autopilot, behind the title. */
+  attract(): void { this.setup('free'); this.autopilot = true; this.setPhase('title'); }
+
+  start(mode: ModeId): void {
+    this.setup(mode); this.autopilot = false;
+    this.setPhase('playing');
+    this.ctx.run.condition = mode === 'daily' || mode === 'shift' ? this.writer.condition() : 'clear_evening';
+    this.writer.beginRun(this.ctx);
+    this.orders.reset(this.ctx);
+    this.director.reset(this.ctx);
+    this.ctx.bus.emit('runStart', { mode });
+  }
+
+  private setup(mode: ModeId): void {
+    const { ctx } = this, seed = mode === 'daily' ? daySeed() : (Math.random() * 2 ** 31) | 0;
+    ctx.rng = new Rng(seed); ctx.time = 0; ctx.run = freshRun(mode, seed);
+    const s = ctx.map.spawn; ctx.player.place(s.x, s.z, s.h, 9);
+    this.hitStop = this.slowT = this.endT = 0; this.offerT = -1; this.acc = 0; this.summary = null;
+    this.lastHeat = Math.floor(ctx.run.heat);
+    this.director.grudges = this.store.data.grudges;
+    this.upgrades.reset(ctx); this.scoring.reset(); this.traffic.reset(ctx); this.street.reset(ctx); this.director.reset(ctx);
+  }
+
+  private setPhase(p: RunState['phase']): void { this.ctx.run.phase = p; this.ctx.bus.emit('phase', { phase: p }); }
+
+  pause(on: boolean): void {
+    if (on && this.ctx.run.phase === 'playing') this.setPhase('paused');
+    else if (!on && this.ctx.run.phase === 'paused') this.setPhase('playing');
+  }
+
+  pick(id: UpgradeId): void {
+    if (this.ctx.run.phase !== 'picking') return;
+    this.upgrades.take(this.ctx, id); this.setPhase('playing'); this.orders.next(this.ctx);
+  }
+
+  setSettings(s: Settings): void { Object.assign(this.ctx.settings, s); this.store.data.settings = this.ctx.settings; this.store.save(); this.ctx.bus.emit('settings', this.ctx.settings); }
+
+  end(cause: EndCause, by: Chaser | null): void {
+    const { run: r, player: p, map, bus } = this.ctx;
+    if (r.phase !== 'playing') return;
+    if (cause !== 'busted') p.alive = false;
+    const d = this.store.data, key = this.store.bestKey(r.mode), best = d.best[key] ?? 0, before = d.rating;
+    const delivered = r.results.length ? r.results.reduce((s, o) => s + o.stars, 0) / r.results.length : before;
+    d.rating = clamp(before * 0.85 + delivered * 0.15, 1, 5);
+    d.deliveries += r.deliveries; d.runs++;
+    if (r.mode !== 'free' && r.earnings > best) d.best[key] = r.earnings;
+    this.store.save();
+    this.summary = {
+      mode: r.mode, cause, by: by?.kind ?? null, byName: by?.name ?? null, zone: map.zone(p.x, p.z), earnings: r.earnings,
+      best: Math.max(best, r.earnings), isBest: r.earnings > best && r.earnings > 0, time: r.time, deliveries: r.deliveries, results: r.results,
+      stats: r.stats, style: r.style, metKinds: r.metKinds, ratingBefore: before, ratingAfter: d.rating,
+    };
+    this.endT = cause === 'quit' ? 0.01 : 1.7;
+    this.setPhase('ending');
+    bus.emit('runEnd', this.summary);
+  }
+
+  /** Advance by a real frame. Returns the scaled time that passed, for effects. */
+  frame(real: number, controls: Controls): number {
+    const { ctx } = this, r = ctx.run;
+    real = Math.min(real, CFG.sim.maxFrame);
+    if (r.phase === 'paused' || r.phase === 'summary') { this.timeScale = r.phase === 'paused' ? 0 : 0.12; if (r.phase === 'paused') return 0; }
+    else if (r.phase === 'picking') this.timeScale = 0.03;
+    else if (r.phase === 'ending') this.timeScale = 0.35;
+    else this.timeScale = this.slowT > 0 ? this.slowTo : 1;
+    this.slowT -= real;
+    if (this.hitStop > 0) { this.hitStop -= real; return 0; }
+    if (r.phase === 'ending' && (this.endT -= real) <= 0) { this.setPhase('summary'); this.onSummary(this.summary!); }
+    const dt = real * this.timeScale;
+    this.acc += dt;
+    const c = this.autopilot ? this.drive() : controls;
+    while (this.acc >= STEP) { this.acc -= STEP; this.step(c); }
+    this.alpha = this.acc / STEP;
+    return dt;
+  }
+
+  private step(c: Controls): void {
+    const { ctx } = this, r = ctx.run, playing = r.phase === 'playing';
+    ctx.time += STEP;
+    const t = this.orders.target(ctx);
+    if (t) this.route.aim(t.x, t.z);
+    ctx.player.step(ctx, c, STEP);
+    this.traffic.step(ctx, STEP);
+    this.street.step(ctx, STEP);
+    if (r.phase !== 'title') this.director.step(ctx, STEP);
+    if (!playing || r.phase !== 'playing') return;
+    r.time += STEP; r.calm = Math.max(0, r.calm - STEP);
+    this.upgrades.control(ctx, c.use, c.horn, c.brake, STEP);
+    this.orders.step(ctx, STEP);
+    this.scoring.step(ctx, STEP);
+    this.heat(CFG.heat.perSecond * STEP);
+    const level = Math.floor(r.heat);
+    if (level !== this.lastHeat) { ctx.bus.emit('heat', { level, up: level > this.lastHeat }); this.lastHeat = level; }
+    if (r.bust >= 1) { this.end('busted', ctx.chasers.find((k) => k.kind === 'cop' && !k.dead) ?? null); return; }
+    if (this.offerT > 0) {
+      this.offerT -= STEP;
+      if (this.offerT <= 0) {
+        this.offerT = -1;
+        const choices = this.upgrades.offer(ctx);
+        if (choices.length) { this.setPhase('picking'); ctx.bus.emit('upgradeOffer', { choices }); this.onOffer(choices); }
+        else this.orders.next(ctx);
+      }
+    } else if (!r.order && this.offerT < 0 && this.offerT > -1) { this.offerT += STEP; if (this.offerT >= -0.01) { this.offerT = -1; this.orders.next(ctx); } }
+  }
+
+  /** Rides toward the order, or wanders between drops on the title screen. Also used by the test harness. */
+  private drive(): Controls {
+    const { ctx } = this, p = ctx.player, c = this.pilot, t = this.orders.target(ctx);
+    if (!t) {
+      const d = ctx.map.drops[Math.floor(ctx.time / 14) % ctx.map.drops.length];
+      this.route.aim(d.x, d.z);
+    }
+    if (!this.route.next(p.x, p.z, this.pilotAim, 3)) { this.pilotAim.x = 0; this.pilotAim.z = 0; }
+    if (t && Math.hypot(t.x - p.x, t.z - p.z) < 14) { this.pilotAim.x = t.x; this.pilotAim.z = t.z; }
+    const want = Math.atan2(this.pilotAim.x - p.x, this.pilotAim.z - p.z), d = angleDelta(p.h, want);
+    this.stuck = p.speed < 2 ? this.stuck + 1 : 0;
+    c.steer = this.stuck > 40 ? 1 : clamp(-d * 2.2, -1, 1);
+    c.drift = Math.abs(d) > 0.75 && p.speed > 9; c.brake = false; c.use = !!ctx.run.active && ctx.run.active.charge >= 1 && Math.floor(ctx.time * 2) % 2 === 0;
+    if (ctx.run.order?.spec.traits.includes('cash') && t && ctx.run.order.phase === 'toDrop' && Math.hypot(t.x - p.x, t.z - p.z) < 9) c.brake = true;
+    return c;
+  }
+}

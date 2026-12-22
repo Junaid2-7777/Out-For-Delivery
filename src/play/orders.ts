@@ -1,0 +1,125 @@
+import type { ActiveOrder, GameCtx, OrderOutcome, OrderResult, OrderSpec, Spot, System } from '../types';
+import type { ShiftWriter } from '../ai/writer';
+import type { FlowField } from '../world/flow';
+import { CFG } from '../game/config';
+import { clamp, dist } from '../game/math';
+
+const O = CFG.order;
+
+/** The first order of every run is handmade and simple, so a run starts with no waiting. */
+const FIRST: Omit<OrderSpec, 'id'>[] = [
+  { customer: 'Mrs. Fernandes', dish: 'Masala dosa, extra chutney', note: 'Straight up the avenue. Even you can manage.', traits: [], tipMult: 1, source: 'handmade' },
+  { customer: 'Gym Bro Nikhil', dish: '12 boiled eggs', note: 'Need protein in 10 min or gains are cancelled.', traits: [], tipMult: 1.1, source: 'handmade' },
+  { customer: 'Night-shift Priya', dish: 'Filter coffee x4', note: 'Stand-up in ten minutes. Please.', traits: [], tipMult: 1.1, source: 'handmade' },
+];
+
+/** Order lifecycle: pickup, drop, clock, condition, theft, pay and stars. */
+export class Orders implements System {
+  private near = false;
+  private lastDrop = '';
+  constructor(private writer: ShiftWriter, private route: FlowField) {}
+
+  reset(ctx: GameCtx): void {
+    ctx.run.order = null; this.lastDrop = ''; this.near = false;
+    if (ctx.run.phase === 'title') return;
+    const spec: OrderSpec = { id: 'first', ...FIRST[ctx.rng.int(0, FIRST.length - 1)] };
+    const pickup = ctx.map.pickups[0], drop = ctx.map.drops[0];
+    this.make(ctx, spec, pickup, drop);
+    this.collect(ctx, ctx.run.order!);
+  }
+
+  private make(ctx: GameCtx, spec: OrderSpec, pickup: Spot, drop: Spot): void {
+    const d = this.pathLength(pickup, drop), cold = spec.traits.includes('cold');
+    const limit = Math.max(O.minTime, O.slack + d * O.secondsPerMetre) * (cold ? 0.8 : 1);
+    const order: ActiveOrder = {
+      spec, pickup, drop, phase: 'toPickup', timeLimit: limit, timeLeft: limit, condition: 100,
+      baseFare: Math.round((O.baseFare + d * O.farePerMetre) / 5) * 5,
+      stopTimer: 0, stolenBy: null, honkedAtDrop: false, bites: 0, hits: 0, nearMisses: 0,
+    };
+    ctx.run.order = order; this.near = false; this.lastDrop = drop.id;
+    ctx.bus.emit('orderNew', { order });
+  }
+
+  private pathLength(a: Spot, b: Spot): number { return Math.abs(a.x - b.x) + Math.abs(a.z - b.z); }
+
+  /** Next order: pickup close to the player, drop a good ride away. */
+  next(ctx: GameCtx): void {
+    const p = ctx.player, spec = this.writer.nextOrder(ctx);
+    const picks = [...ctx.map.pickups].filter((s) => dist(s.x, s.z, p.x, p.z) > 35).sort((a, b) => dist(a.x, a.z, p.x, p.z) - dist(b.x, b.z, p.x, p.z));
+    const pickup = picks[ctx.rng.chance(0.7) ? 0 : 1] ?? ctx.map.pickups[0];
+    const drops = ctx.map.drops.filter((d) => d.id !== this.lastDrop && this.pathLength(pickup, d) > 80 && this.pathLength(pickup, d) < 90 + 60 * (1 + ctx.run.deliveries * 0.4));
+    this.make(ctx, spec, pickup, ctx.rng.pick(drops.length ? drops : ctx.map.drops.filter((d) => this.pathLength(pickup, d) > 60)));
+  }
+
+  private collect(ctx: GameCtx, o: ActiveOrder): void {
+    o.phase = 'toDrop'; o.timeLeft = o.timeLimit;
+    const t = o.spec.traits;
+    ctx.player.turnMul = t.includes('heavy') ? 0.84 : 1;
+    ctx.player.ramMul = t.includes('heavy') ? 1.6 : 1;
+    if (t.includes('vip')) ctx.run.heat = Math.min(5, ctx.run.heat + CFG.heat.vip);
+    ctx.bus.emit('orderPickup', { order: o });
+  }
+
+  target(ctx: GameCtx): Spot | null { const o = ctx.run.order; return o ? (o.phase === 'toPickup' ? o.pickup : o.drop) : null; }
+
+  damage(ctx: GameCtx, amount: number): void {
+    const o = ctx.run.order;
+    if (!o || o.phase !== 'toDrop' || o.stolenBy !== null || o.condition <= 0) return;
+    const a = amount * (o.spec.traits.includes('fragile') ? 2 : 1);
+    o.condition = Math.max(0, o.condition - a);
+    ctx.bus.emit('orderDamage', { amount: a, condition: o.condition });
+    if (o.condition <= 0) this.finish(ctx, 'ruined');
+  }
+
+  step(ctx: GameCtx, dt: number): void {
+    const o = ctx.run.order, p = ctx.player;
+    if (!o || !p.alive) return;
+    if (o.phase === 'toPickup') {
+      if (dist(p.x, p.z, o.pickup.x, o.pickup.z) < O.pickupRadius + 1) this.collect(ctx, o);
+      return;
+    }
+    o.timeLeft -= dt;
+    if (o.spec.traits.includes('spill') && p.driftTime > 0.9) this.damage(ctx, 14 * dt);
+    if (o.stolenBy !== null) return;
+    const d = dist(p.x, p.z, o.drop.x, o.drop.z);
+    if (!this.near && this.route.metres(p.x, p.z) < O.nearAt) { this.near = true; ctx.bus.emit('orderNear', { order: o, distance: d }); }
+    const radius = ctx.run.upgrades.includes('longarm') ? O.longArmRadius : O.dropRadius;
+    if (d < radius) {
+      if (o.spec.traits.includes('cash')) {
+        if (p.speed < O.cashSpeed) o.stopTimer += dt; else o.stopTimer = Math.max(0, o.stopTimer - dt);
+        if (o.stopTimer < O.cashStop) return;
+      }
+      this.finish(ctx, o.timeLeft < 0 ? 'late' : o.condition < 45 ? 'damaged' : o.condition > 92 && o.timeLeft > o.timeLimit * 0.25 ? 'perfect' : 'good');
+    } else o.stopTimer = 0;
+    // Hopelessly late food is cancelled by the customer.
+    if (o.timeLeft < -25) this.finish(ctx, 'ruined');
+  }
+
+  finish(ctx: GameCtx, outcome: OrderOutcome): void {
+    const o = ctx.run.order;
+    if (!o) return;
+    const run = ctx.run, t = o.spec.traits, delivered = outcome !== 'ruined' && outcome !== 'stolen';
+    const lateBy = Math.max(0, -o.timeLeft);
+    const timeShare = clamp(o.timeLeft / o.timeLimit, 0, 1);
+    let tip = 60 * o.spec.tipMult * (0.35 + timeShare * (t.includes('hot') ? 1.6 : 1)) * (o.condition / 100);
+    if (t.includes('vip')) tip *= 3;
+    if (lateBy > 0) tip *= t.includes('cold') ? 0 : 0.25;
+    if (t.includes('quiet') && o.honkedAtDrop) tip = 0;
+    tip *= 1 + t.length * 0.25;
+    const mult = run.multiplier;
+    const rush = run.mode === 'rush' ? 2 : 1;
+    const pay = delivered ? Math.round((o.baseFare + tip) * mult * rush) : 0;
+    let stars = outcome === 'perfect' ? 5 : outcome === 'good' ? 4 : outcome === 'late' ? (lateBy > 10 ? 2 : 3) : outcome === 'damaged' ? 2 : 1;
+    if (t.includes('quiet') && o.honkedAtDrop) stars = Math.max(1, stars - 2);
+    const result: OrderResult = {
+      spec: o.spec, drop: o.drop, outcome, delivered, lateBy, condition: o.condition, pay, tip: delivered ? Math.round(tip) : 0,
+      multiplier: mult, stars, honkedAtDrop: o.honkedAtDrop, bites: o.bites, hits: o.hits, review: null,
+    };
+    result.review = this.writer.reviewFor(ctx, o, result);
+    run.results.push(result);
+    run.order = null;
+    ctx.player.turnMul = 1; ctx.player.ramMul = 1;
+    if (delivered) { run.deliveries++; run.earnings += pay; } else run.failures++;
+    ctx.bus.emit('orderDone', { result });
+  }
+}

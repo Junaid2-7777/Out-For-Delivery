@@ -1,0 +1,64 @@
+import type { GameCtx, System } from '../types';
+import { CFG } from '../game/config';
+
+const S = CFG.score;
+
+/** The multiplier: near misses, drifts and wrecks feed it, hits halve it, a delivery banks it. */
+export class Scoring implements System {
+  private lastZone = '';
+  constructor(ctx: GameCtx) {
+    const { bus } = ctx;
+    bus.on('nearMiss', (e) => {
+      ctx.run.stats.nearMisses++; if (ctx.run.order) ctx.run.order.nearMisses++;
+      this.add(ctx, S.nearMiss * Math.min(3, e.count), e.count > 1 ? `Close call x${e.count}` : 'Close call');
+    });
+    bus.on('drift', (e) => { ctx.run.stats.bestDrift = Math.max(ctx.run.stats.bestDrift, e.seconds); this.add(ctx, e.seconds * S.driftPerSecond, `Drift ${e.seconds.toFixed(1)}s`); });
+    bus.on('chaserWreck', (e) => {
+      ctx.run.stats.wrecks++; if (e.by === 'chaser') ctx.run.stats.chaserOnChaser++;
+      ctx.run.earnings += S.wreckPay;
+      this.add(ctx, e.by === 'chaser' ? S.wreckByChaser : S.wreck, e.by === 'chaser' ? 'They hit each other' : e.by === 'traffic' ? 'Traffic got them' : 'Wrecked');
+      ctx.run.heat = Math.min(5, ctx.run.heat + CFG.heat.wreck);
+    });
+    bus.on('chaserLost', (e) => { const l = ctx.run.style.lostChasersAt; l[e.zone] = (l[e.zone] ?? 0) + 1; });
+    bus.on('propBreak', () => { ctx.run.stats.propsBroken++; });
+    bus.on('redLight', () => { ctx.run.stats.redLights++; });
+  }
+
+  add(ctx: GameCtx, delta: number, reason: string): void {
+    const r = ctx.run;
+    if (r.phase !== 'playing') return;
+    r.multiplier = Math.min(S.max, r.multiplier + delta); r.multiplierHold = 1;
+    r.stats.bestMultiplier = Math.max(r.stats.bestMultiplier, r.multiplier);
+    ctx.bus.emit('multiplier', { value: r.multiplier, delta, reason });
+  }
+
+  halve(ctx: GameCtx, reason: string): void {
+    const r = ctx.run, before = r.multiplier;
+    r.multiplier = Math.max(1, 1 + (r.multiplier - 1) / 2);
+    if (before - r.multiplier > 0.04) ctx.bus.emit('multiplier', { value: r.multiplier, delta: r.multiplier - before, reason });
+  }
+
+  bank(ctx: GameCtx): void { ctx.run.multiplier = 1; ctx.run.multiplierHold = 0; }
+
+  reset(): void { this.lastZone = ''; }
+
+  step(ctx: GameCtx, dt: number): void {
+    const r = ctx.run, p = ctx.player, st = r.style;
+    if (p.skidding && p.drifting && p.speed > 7) p.driftTime += dt;
+    else {
+      if (p.driftTime > S.driftMin && p.alive) ctx.bus.emit('drift', { seconds: p.driftTime });
+      p.driftTime = 0;
+    }
+    if (r.multiplier > 1) {
+      if (p.driftTime > 0) r.multiplierHold = 1;
+      r.multiplierHold = Math.max(0, r.multiplierHold - dt / S.holdSeconds);
+      if (r.multiplierHold <= 0 && !r.upgrades.includes('thermal')) r.multiplier = Math.max(1, r.multiplier - S.decayPerSecond * dt);
+    }
+    r.stats.topSpeed = Math.max(r.stats.topSpeed, p.speed); r.stats.distance += p.speed * dt;
+    if (p.steer < -0.4) st.leftTurns += dt; else if (p.steer > 0.4) st.rightTurns += dt;
+    if (p.drifting) st.driftTime += dt;
+    const zone = ctx.map.zone(p.x, p.z);
+    st.zoneTime[zone] = (st.zoneTime[zone] ?? 0) + dt;
+    this.lastZone = zone;
+  }
+}

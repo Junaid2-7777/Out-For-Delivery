@@ -1,0 +1,169 @@
+/**
+ * The look: a screen-printed city. Few inks, flat colour, shadows laid down as
+ * a second violet ink whose edges break into halftone dots, thin ink key-lines,
+ * and paper everywhere. Dots are anchored to the world, never to the screen, so
+ * the print does not swim as the camera moves.
+ */
+import * as THREE from 'three';
+import { Effect, EffectAttribute, BlendFunction } from 'postprocessing';
+
+/** Uniforms shared by every print material. main.ts updates them once a frame. */
+export const PRINT = {
+  uTime: { value: 0 },
+  uPlayer: { value: new THREE.Vector3() },
+  uCamPos: { value: new THREE.Vector3(0, 50, 30) },
+  /** multiplied over a colour where the shadow ink is laid */
+  uShade: { value: new THREE.Color(0.5, 0.4, 0.74) },
+  uLit: { value: new THREE.Color(1.0, 0.985, 0.95) },
+  uDot: { value: 0.42 },
+  uCut: { value: 1 },
+};
+
+/** Direction from the ground toward the sun. Low and from the north-west, so shadows fall down-right toward the viewer. */
+export const SUN_DIR = new THREE.Vector3(-0.62, 0.78, -0.36).normalize();
+
+export interface PrintOpts {
+  /** world: dots pinned to the ground and walls (static things). none: flat two-tone (things that move). */
+  dots?: 'world' | 'none';
+  /** punch a halftone hole where this surface hides the player. Buildings, trees, bridges. */
+  cutout?: boolean;
+  color?: THREE.ColorRepresentation;
+  vertexColors?: boolean;
+  transparent?: boolean;
+  opacity?: number;
+  side?: THREE.Side;
+  map?: THREE.Texture;
+}
+
+const cache = new Map<string, THREE.MeshLambertMaterial>();
+
+/** Lambert under the hood, so shadows, instancing and vertex colours all work. Identical options share one material. */
+export function printMaterial(o: PrintOpts = {}): THREE.MeshLambertMaterial {
+  const key = JSON.stringify({ ...o, color: o.color === undefined ? 0 : new THREE.Color(o.color).getHex(), map: o.map?.uuid });
+  const found = cache.get(key);
+  if (found) return found;
+  const m = new THREE.MeshLambertMaterial({
+    vertexColors: o.vertexColors ?? true, color: o.color ?? 0xffffff, side: o.side ?? THREE.FrontSide,
+    transparent: o.transparent ?? false, opacity: o.opacity ?? 1, map: o.map ?? null,
+  });
+  applyPrint(m, o);
+  cache.set(key, m);
+  return m;
+}
+
+/** Adds the print shading to any Lambert material. Chain extra onBeforeCompile work after it if needed. */
+export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): void {
+  const dots = (o.dots ?? 'world') === 'world', cut = !!o.cutout;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, PRINT);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPw;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 pw = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          pw = instanceMatrix * pw;
+        #endif
+        vPw = (modelMatrix * pw).xyz;`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vPw;
+        uniform vec3 uShade, uLit, uPlayer, uCamPos; uniform float uDot, uCut, uTime;
+        float dotField(vec2 p, float pitch) {
+          p = mat2(0.866, -0.5, 0.5, 0.866) * p / pitch;
+          vec2 q = fract(p) - 0.5;
+          return length(q) * 1.4142;
+        }`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        ${cut ? `if (uCut > 0.5 && vPw.y > 1.2) {
+          vec3 toP = uPlayer + vec3(0.0, 0.8, 0.0) - uCamPos; float L = length(toP); toP /= L;
+          vec3 rel = vPw - uCamPos; float along = dot(rel, toP);
+          float off = length(rel - toP * along);
+          float hole = smoothstep(7.5, 3.2, off) * step(along, L - 0.8);
+          if (hole > 0.02) {
+            vec2 g = fract(mat2(0.866, -0.5, 0.5, 0.866) * gl_FragCoord.xy / 7.0) - 0.5;
+            if (hole > 0.93 || length(g) * 1.4142 < hole * 1.08) discard;
+          }
+        }` : ''}`)
+      .replace('#include <opaque_fragment>', `
+        float base = max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.001));
+        float lit = max(max(reflectedLight.directDiffuse.r, reflectedLight.directDiffuse.g), reflectedLight.directDiffuse.b) / base;
+        float ink = 1.0 - smoothstep(0.10, 0.62, lit); // how much shadow ink this point wants
+        ${dots ? `
+        vec3 an = abs(normalize(cross(dFdx(vPw), dFdy(vPw))));
+        vec2 uvw = an.y > 0.6 ? vPw.xz : (an.x > an.z ? vPw.zy : vPw.xy);
+        float d = dotField(uvw, uDot);
+        float aa = max(fwidth(d), 0.02);
+        // Edges and glancing faces break into dots; solid shadow keeps a faint paper sparkle.
+        float cover = smoothstep(d - aa, d + aa, ink * 1.18);
+        ink = mix(cover, 1.0, step(0.999, ink)) * (ink > 0.9 ? mix(0.90, 1.0, smoothstep(0.30 - aa, 0.30 + aa, d)) : 1.0);
+        ` : `ink = smoothstep(0.35, 0.65, ink);`}
+        outgoingLight = diffuseColor.rgb * mix(uLit, uShade, ink) + totalEmissiveRadiance;
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => `print-${dots}-${cut}`;
+}
+
+const inks = new Map<string, THREE.MeshBasicMaterial>();
+/** Flat spot ink that ignores light: rings, arrows, beacons, decals. */
+export function inkMaterial(color: THREE.ColorRepresentation, opacity = 1, extra: THREE.MeshBasicMaterialParameters = {}): THREE.MeshBasicMaterial {
+  const key = `${new THREE.Color(color).getHex()}-${opacity}-${JSON.stringify(extra)}`;
+  let m = inks.get(key);
+  if (!m) inks.set(key, (m = new THREE.MeshBasicMaterial({ color, opacity, transparent: opacity < 1, depthWrite: opacity >= 1, ...extra })));
+  return m;
+}
+
+/** Full-screen half of the print: ink key-lines from depth, slipping plates, paper grain, impact flash. */
+export class PrintEffect extends Effect {
+  constructor() {
+    super('PrintEffect', /* glsl */ `
+      uniform float uMis, uFlash, uLine, uSpeed, uFade, uSeed; uniform vec3 uInkCol, uPaperCol; uniform vec2 uMisDir;
+      float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+      // Raw depth is affine in 1/z, so a flat plane has zero second difference: only creases and silhouettes survive.
+      float edge(vec2 uv, vec2 px) {
+        float c = readDepth(uv);
+        float h = readDepth(uv + vec2(px.x, 0.0)) + readDepth(uv - vec2(px.x, 0.0)) - 2.0 * c;
+        float v = readDepth(uv + vec2(0.0, px.y)) + readDepth(uv - vec2(0.0, px.y)) - 2.0 * c;
+        float z = (cameraNear * cameraFar) / (cameraFar - c * (cameraFar - cameraNear));
+        float m = max(abs(h), abs(v)) * z * z * (cameraFar - cameraNear) / (cameraNear * cameraFar);
+        return smoothstep(0.10, 0.34, m);
+      }
+      void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+        vec2 px = texelSize * uLine;
+        vec2 mis = uMisDir * uMis * texelSize;
+        vec3 col = inputColor.rgb;
+        if (uMis > 0.4) { // plates slip: warm inks one way, cool inks the other
+          col.r = texture2D(inputBuffer, uv + mis).r;
+          col.b = texture2D(inputBuffer, uv - mis).b;
+        }
+        float e = edge(uv - mis * 0.6, px);
+        float wob = 0.72 + 0.28 * noise(uv * resolution * 0.035);
+        col = mix(col, uInkCol, e * wob * 0.86);
+        // Speed: the screen edge streaks like a dragged squeegee.
+        vec2 p = uv - 0.5; float ang = atan(p.y, p.x); float rad = length(p * vec2(aspect, 1.0));
+        float streak = step(0.83, noise(vec2(ang * 42.0, floor(uSeed * 18.0) * 7.3))) * smoothstep(0.62, 0.95, rad);
+        col = mix(col, uPaperCol, streak * uSpeed * 0.75);
+        // Paper tooth: ink sits unevenly, and the margins are a touch heavier.
+        float g = hash(floor(uv * resolution)) - 0.5, soft = noise(uv * resolution * 0.012) - 0.5;
+        col *= 1.0 + g * 0.045 + soft * 0.05;
+        col *= 1.0 - 0.16 * smoothstep(0.55, 1.05, rad);
+        if (uFlash > 0.01) { // two-ink impact frame
+          float l = dot(col, vec3(0.299, 0.587, 0.114));
+          col = mix(col, mix(uInkCol, uPaperCol, smoothstep(0.16, 0.2, l)), uFlash);
+        }
+        col = mix(col, uPaperCol, uFade);
+        outputColor = vec4(col, inputColor.a);
+      }`, {
+      attributes: EffectAttribute.DEPTH, blendFunction: BlendFunction.NORMAL,
+      uniforms: new Map<string, THREE.Uniform>([
+        ['uMis', new THREE.Uniform(0)], ['uMisDir', new THREE.Uniform(new THREE.Vector2(1, 0.4))], ['uFlash', new THREE.Uniform(0)],
+        ['uLine', new THREE.Uniform(1)], ['uSpeed', new THREE.Uniform(0)], ['uFade', new THREE.Uniform(0)], ['uSeed', new THREE.Uniform(0)],
+        ['uInkCol', new THREE.Uniform(new THREE.Color(0x2a2050))], ['uPaperCol', new THREE.Uniform(new THREE.Color(0xfff1d8))],
+      ]),
+    });
+  }
+  set(name: 'uMis' | 'uFlash' | 'uLine' | 'uSpeed' | 'uFade' | 'uSeed', v: number): void { this.uniforms.get(name)!.value = v; }
+  get(name: string): number { return this.uniforms.get(name)!.value as number; }
+  dir(x: number, y: number): void { (this.uniforms.get('uMisDir')!.value as THREE.Vector2).set(x, y); }
+}
