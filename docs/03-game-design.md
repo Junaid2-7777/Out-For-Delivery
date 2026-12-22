@@ -86,14 +86,17 @@ The scooter is a point with a heading and a velocity.
 | Grip, normal / drifting | 8 / 2 (sideways velocity multiplied by `exp(-grip * dt)`) |
 | Grip recovery after a drift | 0.25 s |
 | Sideways speed that counts as a skid | 3 m/s (marks, smoke, sound) |
-| Body lean | up to 20 degrees into the turn |
+| Body lean | up to 24 degrees into the turn |
+| Drift release | a slide held 0.3 s kicks +4 m/s for 0.45 s; 0.75 s kicks +6.5 m/s for 0.7 s |
 
-The research defaults assumed 22 m/s. We start lower because the map is small;
-raise it if the city feels slow.
+Live values are in `src/game/config.ts`, which wins over this table. Top speed
+is now 18 m/s, 26 with nitro.
 
 ## The city
 
-One compact district, about 240 m square, on a grid of 10 m tiles. Crossing it
+One compact seaside district, 300 m square, on a grid of 10 m tiles
+(`src/world/map.ts`). A beach closes the west side, and a railway viaduct cuts
+the east side so that its five underpasses are the places to lose a chaser. Crossing it
 at top speed takes about 15 seconds.
 
 | Zone | What it is | How it plays |
@@ -132,6 +135,13 @@ Heat is the chase level, shown as five flame pips at the top of the screen.
 | 3 | The angry uncle. A second dog territory wakes |
 | 4 | The rival rider. A second cop |
 | 5 | Everything respawns faster, and roadblocks appear on the main road |
+
+### Night falls
+
+Every shift starts in low evening sun. Dusk begins about a minute in and it is
+full night by two. Street lamps, headlights and the cop's beacon become the only
+light. It gives each run a visible arc, and staying out late looks like it.
+Rush Hour starts at dusk.
 
 ### The director
 
@@ -263,6 +273,8 @@ The score is **earnings in rupees**.
   - a chaser wrecked by another chaser: +1.0
 - A hit **halves** the multiplier. A delivery **banks** it: the pay is
   multiplied and the multiplier resets to 1.
+- A delivery banked at x2, x3 or x4 pays Rs 50, 100 or 150 more. x3 also
+  refills the held upgrade, and x4 repairs one segment.
 - Wrecks also pay a flat bonus.
 - Survival time is shown but is not the score. Hiding earns nothing.
 

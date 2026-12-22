@@ -68,6 +68,11 @@ api/
 `config.ts` holds every number a designer would touch. Nothing tunable is
 buried in logic.
 
+`src/` is the source of truth for the module list. Added since this was
+written: `render/print.ts` (the look), `render/night.ts` (nightfall),
+`render/markers.ts` (ground markers) and `world/street.ts` (furniture, people,
+the cow and the train).
+
 ## The loop
 
 - Fixed simulation step at **120 Hz**, with an accumulator.

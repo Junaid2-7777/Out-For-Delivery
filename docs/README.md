@@ -23,6 +23,7 @@ customers' reviews and the grudges your chasers now hold against you.
 | [07-build-plan.md](07-build-plan.md) | Milestones against the clock, cut order, demo video, submission |
 | [08-stretch-ideas.md](08-stretch-ideas.md) | What to add if we get ahead of schedule |
 | [09-research-notes.md](09-research-notes.md) | Sources behind the decisions |
+| [10-game-feel-research.md](10-game-feel-research.md) | Numbers for handling, juice, pacing and retention |
 | [CREDITS.md](CREDITS.md) | Third-party assets and their licences |
 
 ## Highlights
@@ -40,8 +41,9 @@ customers' reviews and the grudges your chasers now hold against you.
    who lost you at the flyover waits there next time, and says so.
 6. **AI that never makes you wait.** The AI writes orders, reviews and
    grudges between runs. During play it is never on the critical path.
-7. **A look that rests the eye.** A golden-hour miniature city with one loud
-   colour, Sijjy pink, reserved for you and your objective.
+7. **A city that was screen-printed.** Few inks, halftone shadows pinned to the
+   street, plates that slip out of register when you crash, and night falling
+   over the sheet as the shift wears on.
 
 ## One-line answers for the judges
 
