@@ -273,10 +273,12 @@ export class Director implements System {
   /** Gotcha: the cop rolls up on your outside, nose level with yours, and parks. */
   private pullOver(ctx: GameCtx, a: Agent): void {
     const p = ctx.player, fx = Math.sin(p.h), fz = Math.cos(p.h), side = (a.x - p.x) * -fz + (a.z - p.z) * fx >= 0 ? 1 : -1;
-    const gx = p.x - fz * side * 1.7 + fx * 0.4, gz = p.z + fx * side * 1.7 + fz * 0.4, gd = Math.hypot(gx - a.x, gz - a.z);
-    const near = clamp(1 - gd / 3, 0, 1);
-    a.tx = gx + fx * (1 + near * 6); a.tz = gz + fz * (1 + near * 6);
-    a.want = gd < 0.5 ? 0 : Math.min(12, p.speed + gd * 5); a.alert = 1;
+    const gx = p.x - fz * side * 1.7 + fx * 0.4, gz = p.z + fx * side * 1.7 + fz * 0.4, behind = (gx - a.x) * fx + (gz - a.z) * fz;
+    a.alert = 1;
+    if (Math.sin(a.h) * fx + Math.cos(a.h) * fz < 0) { a.tx = a.x + Math.sin(a.h) * 6; a.tz = a.z + Math.cos(a.h) * 6; a.want = 0; return; } // met nose to nose: just stop
+    // Always steer at a point up the road, so overshooting never turns him round.
+    a.tx = gx + fx * 6; a.tz = gz + fz * 6;
+    a.want = clamp(p.speed + behind * 4, 0, 14);
   }
 
   /** Nobody grinds in a corner: back off, turn, and if that fails, step out of trouble. */

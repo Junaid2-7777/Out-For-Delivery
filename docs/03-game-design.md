@@ -89,6 +89,13 @@ The scooter is a point with a heading and a velocity.
 | Body lean | up to 24 degrees into the turn |
 | Drift release | a slide held 0.3 s kicks +4 m/s for 0.45 s; 0.75 s kicks +6.5 m/s for 0.7 s |
 
+Walls and vehicles deflect, they never trap. The nose is led along whatever it
+points into, on the side of the held key (or the more open side), and 40% of a
+square hit becomes speed along the wall. Bars return to centre in 50 ms.
+
+Only near head-on hits cost a scooter segment: closing at 23 m/s with a
+vehicle, or 18.5 m/s with a wall, which needs a boost.
+
 Live values are in `src/game/config.ts`, which wins over this table. Top speed
 is now 18 m/s, 26 with nitro.
 
@@ -125,6 +132,8 @@ Heat is the chase level, shown as five flame pips at the top of the screen.
 
 - It rises slowly with time, and in steps when you jump a signal, ride the
   wrong way, hit a vehicle, use the horn near a chaser or complete a delivery.
+- It starts at 1, gains 0.024 a second and 0.42 per delivery, so the cop arrives
+  after about 20 seconds.
 - It never falls during a run, except through one upgrade.
 - Each level adds chasers:
 
@@ -133,8 +142,12 @@ Heat is the chase level, shown as five flame pips at the top of the screen.
 | 1 | A dog pack in whichever dog territory you enter |
 | 2 | The traffic cop |
 | 3 | The angry uncle. A second dog territory wakes |
-| 4 | The rival rider. A second cop |
-| 5 | Everything respawns faster, and roadblocks appear on the main road |
+| 4 | The rival rider. A second cop. Police rams now cost a segment |
+| 5 | A second uncle. Everything respawns faster, and roadblocks appear on the main road |
+
+**Overtime** builds from 35 to 85 seconds into a shift: chasers close up faster,
+the uncle charges more often, respawns shorten, and three chasers may press at
+once instead of two.
 
 ### Night falls
 
@@ -169,6 +182,9 @@ differ, and each has a built-in weakness.
   slow, quiet pass does not wake them.
 - **Effect:** a bite slows you, shakes the order and breaks your multiplier.
   Dogs do not damage the scooter.
+- **Pounce:** inside 3.6 m a dog leaps, committed. If you turn away he lands on
+  his chin and tumbles. A sliding back wheel sweeps dogs aside, so drifting
+  shakes a pack. Whoever does bite tumbles off afterwards.
 - **Weakness:** they give up at the edge of their territory, they lose you
   round tight corners, and biscuits stop them.
 - **Count:** four to six per pack.
@@ -177,8 +193,9 @@ differ, and each has a built-in weakness.
 
 - **Rule:** pursue. He aims at where you will be in about 0.6 seconds, and
   tries to pull alongside.
-- **Effect:** if he stays within 2 m of you for 1.5 seconds while you are
-  slow or stuck, you are **busted** and the run ends. A ring fills around you
+- **Effect:** if he stays within 3 m of you for 1.5 seconds while you are
+  under 9 m/s, you are **busted** and the run ends. At speed the ring fills in
+  2.6 seconds, falling to 1.4 in overtime; it drains when you pull clear. A ring fills around you
   as a warning.
 - **Weakness:** he reacts a fraction late and turns no tighter than you, so a
   sharp drift through traffic puts a car between you.
@@ -186,7 +203,7 @@ differ, and each has a built-in weakness.
 ### The angry uncle
 
 - **Rule:** charge. He drives straight at your current position, fast.
-- **Trigger:** heat 3, or scraping any car.
+- **Trigger:** heat 3.
 - **Effect:** a ram is a heavy hit to the scooter and usually ruins the
   order.
 - **Weakness:** a wide turning circle and long braking. He cannot follow you
@@ -235,7 +252,8 @@ landings reduce it. It scales the tip, and at zero the food is ruined: no pay,
 and a bad review.
 
 The first order of every run is hand-written and simple, so a run starts with
-no waiting.
+no waiting. It can be battered but not ruined, and the last scooter segment
+holds for the first minute until something has been delivered.
 
 ## Upgrades
 
@@ -273,8 +291,10 @@ The score is **earnings in rupees**.
   - a chaser wrecked by another chaser: +1.0
 - A hit **halves** the multiplier. A delivery **banks** it: the pay is
   multiplied and the multiplier resets to 1.
-- A delivery banked at x2, x3 or x4 pays Rs 50, 100 or 150 more. x3 also
-  refills the held upgrade, and x4 repairs one segment.
+- Two chasers who wreck each other both pay cash, but the multiplier rises once.
+- A delivery banked at x2, x3 or x5 pays Rs 50, 100 or 150 more. x3 also
+  refills the held upgrade, and x5 repairs one segment. The first perfect drop
+  of a shift also repairs one.
 - Wrecks also pay a flat bonus.
 - Survival time is shown but is not the score. Hiding earns nothing.
 
@@ -284,7 +304,7 @@ Only the newest event gets pop-up text. The screen stays clean.
 
 | Ending | Cause | Shown as |
 |---|---|---|
-| **Busted** | The cop holds alongside you for 1.5 s | A challan slip with the fine |
+| **Busted** | The cop holds alongside you until the ring fills | The scooter upright, the cop pulled up beside it, then a challan |
 | **Wrecked** | The scooter takes three heavy hits | The scooter on its side, wheel spinning |
 | **Deactivated** | Three orders failed (late, ruined or stolen) | "Your Sijjy account has been deactivated" |
 
