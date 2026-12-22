@@ -126,5 +126,5 @@
 html[data-blow] #ui { visibility: hidden; }
 
 /* the ride's instruments wait until the camera has come up from the menu's street */
-.hud { transition: opacity .25s; }
-.craning .hud { opacity: 0; transition: none; }
+.hud { transition: opacity .25s; will-change: opacity; }
+.craning .hud { opacity: .004; transition: none; }

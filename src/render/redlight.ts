@@ -7,10 +7,10 @@ import { PRINT, inkMaterial } from './print';
 
 /** Who else is stuck here: kind, then metres east and north of the rider in a wide window and in a tall one, and heading off straight ahead. */
 const QUEUE: [RigKind, number, number, number, number, number][] = [
-  ['cop', 3.7, 6.5, 2.3, 5.5, 0.06], ['rival', -1.2, 17, -1.9, 9, -0.04], ['dog', -4.9, 5.2, -2.1, 1.2, -1.75],
+  ['cop', 3.7, 6.5, 2.3, 5.5, 0.06], ['rival', -1.2, 17, -1.9, 9, -0.04], ['dog', -4.9, 5.2, -1.95, 2.2, -1.75],
 ];
 /** Where the camera stands from the rider, metres west, up and back, and where on the screen the street vanishes, as shares of its width and height. The truck fills the rest. */
-const WIDE = { x: -1.15, y: 1.55, z: 7.9, fov: 44, vx: 0.62, vy: 0.63 }, TALL = { x: 0, y: 2.3, z: 11.5, fov: 48, vx: 0.5, vy: 0.74 };
+const WIDE = { x: -1.15, y: 1.55, z: 7.9, fov: 44, vx: 0.62, vy: 0.63 }, TALL = { x: 0, y: 2.3, z: 13.2, fov: 48, vx: 0.5, vy: 0.757 };
 /** Metres north of the rider to the printed skyline and to the sky behind it. The skyline stands just short of the first big junction. */
 const SKYLINE = 96, SKY = 150;
 /** Nothing past the painted sky is drawn, so the far half of the town stays in its box. */
@@ -131,8 +131,8 @@ export class RedLight {
       if (go < 0) { root.position.set(r.x, 0, r.z); p.speed = p.steer = p.alert = 0; }
       else {
         // Green: everyone pulls away ahead of the rider.
-        const s = Math.max(0, go - 0.05 - n * 0.06), way = 16 * s * s + 32 * s * s * s;
-        p.speed = 32 * s + 96 * s * s; p.alert = 1;
+        const s = Math.max(0, go - 0.05 - n * 0.06), way = 16 * s * s + 44 * s * s * s;
+        p.speed = 32 * s + 132 * s * s; p.alert = 1;
         root.position.set(r.x - (dog ? way * 0.5 : 0), 0, r.z - (dog ? 0 : way)); if (dog) root.rotation.y = -Math.PI / 2;
       }
       r.rig.update(p, dt);
