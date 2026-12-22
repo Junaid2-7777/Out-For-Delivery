@@ -34,7 +34,7 @@ export const CFG = {
   camera: {
     fov: 34,
     pitch: 1.0, // radians below horizontal
-    distance: 56,
+    distance: 50,
     lookAhead: 0.62, // seconds of velocity
     smooth: 5.5,
     speedZoom: 7,
@@ -62,7 +62,7 @@ export const CFG = {
     nearMissSpeed: 8,
     nearMissCooldown: 2.5,
     driftPerSecond: 0.15,
-    driftMin: 0.6,
+    driftMin: 0.35,
     wreck: 0.5,
     wreckByChaser: 1,
     wreckPay: 60,
@@ -96,15 +96,16 @@ export const CFG = {
     nearMissSlow: 0.35, // time scale
     nearMissSlowTime: 0.18,
     traumaDecay: 1.5,
-    shakeMax: 1.5,
+    shakeMax: 0.65,
     shakeRoll: 0.035,
   },
 } as const;
 
+/** The inks. Keep this list short: a new colour has to earn its place. */
 export const COLOURS = {
-  pink: 0xff3d7f, cream: 0xfff4e0, ink: 0x1e1b2e, asphalt: 0x3a3848, paint: 0xf2e9d8,
-  sand: 0xd9b98a, peach: 0xf4b393, mint: 0xa8d5ba, sky: 0x9cc5e8, mustard: 0xe8c15a,
-  terracotta: 0xc8644a, foliage: 0x4e9a6b, shadow: 0x2b2a4a, rival: 0xffd23f,
-  khaki: 0xb7a57a, beacon: 0x3d7bff, offwhite: 0xf5f5f0, dog: 0xc9925a, danger: 0xe5383b,
-  haze: 0xf6c9a0, sea: 0x3f9ea8,
+  pink: 0xff2e74, cream: 0xfff1d8, ink: 0x2a2050, asphalt: 0x8577a6, asphaltDark: 0x75679a, paint: 0xfff1d8,
+  sand: 0xf0cf98, dust: 0xe9b983, pavement: 0xd9c3bd, peach: 0xffb98f, mint: 0x9fd8b8, sky: 0x8fc4e6, mustard: 0xf2c14e, lilac: 0xc3a6e0,
+  terracotta: 0xe2603f, foliage: 0x2f9b72, foliageDark: 0x1f7a63, shadow: 0x2a2050, marigold: 0xffae1f, rival: 0xffd21f,
+  khaki: 0xc9a86a, beacon: 0x2f6bff, offwhite: 0xfdf6ea, dog: 0xd98a4b, danger: 0xe8342f,
+  haze: 0xf6c9a0, sea: 0x1fa3a3, seaLight: 0x7fd6c8, concrete: 0xcfc4d6,
 } as const;

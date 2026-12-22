@@ -20,7 +20,7 @@ export const PRINT = {
 };
 
 /** Direction from the ground toward the sun. Low and from the north-west, so shadows fall down-right toward the viewer. */
-export const SUN_DIR = new THREE.Vector3(-0.62, 0.78, -0.36).normalize();
+export const SUN_DIR = new THREE.Vector3(-0.72, 0.66, -0.34).normalize();
 
 export interface PrintOpts {
   /** world: dots pinned to the ground and walls (static things). none: flat two-tone (things that move). */
