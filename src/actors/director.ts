@@ -17,15 +17,15 @@ const D = {
   think: 4, // sim steps between decisions (30 Hz)
   maxAlive: 23, maxDogs: 17,
   spawnMin: 45, spawnMax: 72,
-  gap: 4.5, // seconds between arrivals
-  respawn: { cop: 9, uncle: 11, rival: 18 } as Record<Solo, number>,
+  gap: 3.5, // seconds between arrivals
+  respawn: { cop: 6.5, uncle: 8, rival: 13 } as Record<Solo, number>,
   press: 2, nearCrowd: 3,
   bustRange: 2.6, bustSpeed: 7, bustTime: 1.5, bustDecay: 1.1,
   wreckTime: 6,
   carry: 12,
   biteCd: 1.6,
-  wakeSpeed: 8, wakeRange: 15,
-  openAt: 0.9, openerTime: 8.5,
+  wakeSpeed: 8, wakeRange: 22,
+  openAt: 0.55, openerTime: 10,
 };
 
 const DEFAULT_NAME: Record<Solo, [string, string]> = {
@@ -160,7 +160,7 @@ export class Director implements System {
       if (hit && !a.limp && a.kind !== 'dogs') {
         // Lanes full of stalls forgive a car less.
         const limit = a.kind === 'uncle' && ctx.map.charAt(a.x, a.z) === 'm' ? 6 : a.spec.wreckAt;
-        if (hit.speed > limit) this.wreck(ctx, a, 'wall');
+        if (hit.speed > limit) this.crash(ctx, a, 'wall');
         else if (hit.speed > 5) { a.dazed = 2; if (a.phase === 'ram') a.setPhase('over', 0.5); }
       }
     }
@@ -251,7 +251,13 @@ export class Director implements System {
       }
       return;
     }
-    if (!running) s.route(a).aim(p.x, p.z);
+    if (!running) {
+      // Far off, ride to where the player will be: cutting corners is how a slow bike catches a fast one.
+      let t = d > 20 ? Math.min(1.8, d / 28) : 0;
+      while (t > 0.2 && !ctx.map.drivable(p.x + p.vx * t, p.z + p.vz * t)) t -= 0.4;
+      if (a.kind === 'rival') t = 0;
+      s.route(a).aim(p.x + p.vx * Math.max(0, t), p.z + p.vz * Math.max(0, t));
+    }
     if (a.kind === 'cop') copThink(ctx, a, s, d);
     else if (a.kind === 'uncle') uncleThink(ctx, a, s, d, dt);
     else {
@@ -478,7 +484,8 @@ export class Director implements System {
       if (d < D.spawnMin || d > (zone ? 170 : D.spawnMax) || this.inView(ctx, t.x, t.z)) continue;
       if (zone ? t.zone !== zone : t.ch === 'g' || t.ch === 's' || t.ch === 'u' || t.ch === 'p') continue;
       // Short ways in, real roads first, never twice the same corner.
-      const score = zone ? d : field.dist[ctx.map.tileAt(t.x, t.z)] * 5 + (t.ch === 'm' || t.ch === 'c' ? 30 : 0) + ctx.rng.range(0, 45);
+      const score = zone ? d : field.dist[ctx.map.tileAt(t.x, t.z)] * 5 + (t.ch === 'm' || t.ch === 'c' ? 30 : 0) + ctx.rng.range(0, 40)
+        - ((t.x - p.x) * p.vx + (t.z - p.z) * p.vz) / Math.max(6, p.speed) * 0.7; // ahead beats behind
       if (score < bs && this.clearOf(ctx, t.x, t.z)) { bs = score; best = t; }
     }
     if (!best) return false;
@@ -550,6 +557,11 @@ export class Director implements System {
     if (Math.hypot(a.x - ctx.player.x, a.z - ctx.player.z) < 55) ctx.bus.emit('chaserWreck', { chaser: a, by, x: a.x, z: a.z });
   }
 
+  /** Mistakes happen where they can be enjoyed: off screen a crash is only a delay. */
+  private crash(ctx: GameCtx, a: Agent, by: 'wall' | 'traffic'): void {
+    if (Math.hypot(a.x - ctx.player.x, a.z - ctx.player.z) < 36) this.wreck(ctx, a, by); else a.stun(0.4, 2 * a.side);
+  }
+
   private canSteal(ctx: GameCtx, a: Agent): boolean {
     const o = ctx.run.order;
     return a.kind === 'rival' && a.stealT <= 0 && a.state === 'chase' && !a.hasOrder && a.phase === 'none' && !!o && o.phase === 'toDrop' && o.stolenBy === null && ctx.player.alive;
@@ -590,7 +602,7 @@ export class Director implements System {
           a.hitCd = 0.35; if (v.kind !== 'bus' && hard > 6) v.shunted = Math.max(v.shunted, clamp(hard / 12, 0.4, 1.3));
           if (Math.hypot(a.x - p.x, a.z - p.z) < 60 && !a.limp) ctx.bus.emit('vehicleHit', { vehicle: v, strength: hard });
           if (a.kind === 'dogs') { if (hard > 7) this.wreck(ctx, a, 'traffic'); }
-          else if (hard > a.spec.wreckAt) this.wreck(ctx, a, 'traffic');
+          else if (hard > a.spec.wreckAt + 1.5) this.crash(ctx, a, 'traffic');
           else if (hard > 7 && !a.limp) a.stun(0.6, 3.5 * a.side);
           else a.dazed = 2;
         }
@@ -623,7 +635,7 @@ export class Director implements System {
     }
     if (a.hitCd > 0 && b.hitCd > 0) return;
     a.hitCd = b.hitCd = 0.3;
-    if (hard > 9.5) {
+    if (hard > 8.5) {
       // The heavier one shrugs unless it was a proper smash.
       if (b.kind !== 'uncle' || hard > 15) this.wreck(ctx, b, 'chaser');
       if (a.kind !== 'uncle' || hard > 15) this.wreck(ctx, a, 'chaser');

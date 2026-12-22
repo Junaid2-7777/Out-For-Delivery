@@ -6,6 +6,7 @@ import { angleDelta, clamp } from '../game/math';
 import { Rng } from '../game/rng';
 import { FlowField } from '../world/flow';
 import { WorldMap } from '../world/map';
+import { Traffic } from '../world/traffic';
 import { Director, isAgent } from './director';
 import { Scooter } from './scooter';
 
@@ -34,10 +35,11 @@ function sim(seed: number, seconds: number, opt: { mode?: ModeId; heat?: number;
     if (e.chaser.kind !== 'dogs' && Math.hypot(e.chaser.x - ctx.player.x, e.chaser.z - ctx.player.z) < 44) inSight++;
   });
   d.reset(ctx);
+  const traffic = new Traffic(); traffic.reset(ctx);
   const route = new FlowField(map), aim = { x: 0, z: 0 }, stuck = new Map<number, { x: number; z: number; t: number }>();
-  let goal = 0, stuckP = 0, maxPop = 0, nan = 0, inside = 0, worstStuck = 0;
+  let goal = 0, stuckP = 0, close = 0, near = 0, maxPop = 0, nan = 0, inside = 0, worstStuck = 0;
   const setOrder = () => {
-    const drop = map.drops[ctx.rng.int(0, map.drops.length - 1)];
+    const drop = map.drops[goal ? ctx.rng.int(0, map.drops.length - 1) : 0];
     run.order = {
       spec: { id: 't', customer: '', dish: '', note: '', traits: [], tipMult: 1, source: 'offline' }, pickup: map.pickups[0], drop, phase: 'toDrop',
       timeLimit: 60, timeLeft: 60, condition: 100, baseFare: 40, stopTimer: 0, stolenBy: null, honkedAtDrop: false, bites: 0, hits: 0, nearMisses: 0,
@@ -52,9 +54,11 @@ function sim(seed: number, seconds: number, opt: { mode?: ModeId; heat?: number;
     const dh = angleDelta(p.h, Math.atan2(aim.x - p.x, aim.z - p.z));
     stuckP = p.speed < 2 ? stuckP + 1 : 0;
     p.step(ctx, { steer: stuckP > 40 ? 1 : clamp(-dh * 2.2, -1, 1), drift: Math.abs(dh) > 0.75 && p.speed > 9, brake: false, horn: false, use: false }, DT);
-    d.step(ctx, DT);
+    traffic.step(ctx, DT); d.step(ctx, DT);
     opt.each?.(ctx, ctx.time);
     if (i % 12) continue;
+    if (ctx.chasers.some((c) => c.state === 'chase' && Math.hypot(c.x - p.x, c.z - p.z) < 14)) close++;
+    if (ctx.chasers.some((c) => c.state === 'chase' && Math.hypot(c.x - p.x, c.z - p.z) < 32)) near++;
     maxPop = Math.max(maxPop, ctx.chasers.length);
     for (const c of ctx.chasers) {
       if (!Number.isFinite(c.x + c.z + c.h + c.vx + c.vz + c.y)) nan++;
@@ -64,7 +68,7 @@ function sim(seed: number, seconds: number, opt: { mode?: ModeId; heat?: number;
       else worstStuck = Math.max(worstStuck, ctx.time - s.t);
     }
   }
-  return { ctx, log, lines, firstTouch, maxPop, nan, inside, worstStuck, goal, inSight };
+  return { ctx, log, lines, firstTouch, maxPop, nan, inside, worstStuck, goal, inSight, close: close / (seconds * 10), near: near / (seconds * 10) };
 }
 
 describe('chasers', () => {
@@ -72,7 +76,7 @@ describe('chasers', () => {
     let wrecks = 0;
     for (const seed of [1, 7, 42, 99]) {
       const t0 = performance.now(), r = sim(seed, 180), ms = performance.now() - t0;
-      if (process.env.VERBOSE) console.log(seed, Math.round(ms), 'ms', JSON.stringify({ ...r.log, firstTouch: r.firstTouch, pop: r.maxPop, stuck: r.worstStuck, goal: r.goal }));
+      if (process.env.VERBOSE) console.log(seed, Math.round(ms), 'ms', JSON.stringify({ ...r.log, firstTouch: r.firstTouch, close: r.close, near: r.near, pop: r.maxPop, stuck: r.worstStuck, goal: r.goal }));
       expect(r.nan).toBe(0); expect(r.inside).toBe(0); expect(r.inSight).toBe(0);
       expect(r.worstStuck).toBeLessThan(6); expect(r.maxPop).toBeLessThan(24);
       expect(r.firstTouch).toBeLessThan(16);

@@ -85,12 +85,12 @@ export function mindWalls(ctx: GameCtx, a: Agent): void {
 /** A half-competent swerve around traffic. Late and small on purpose: sometimes the bus wins. */
 export function dodge(ctx: GameCtx, a: Agent): void {
   const f = a.speed; if (f < 7 || a.phase === 'ram' || a.phase === 'over') return;
-  const ux = a.vx / f, uz = a.vz / f, look = f * 0.62 + 2;
+  const ux = a.vx / f, uz = a.vz / f, look = f * 0.85 + 3;
   let best = look, swerve = 0;
   for (const v of ctx.vehicles) {
     const dx = v.x - a.x, dz = v.z - a.z, along = dx * ux + dz * uz;
     if (along < 0 || along > best + v.halfLen) continue;
-    const lat = -dx * uz + dz * ux, w = a.r + v.r + v.halfLen * Math.abs(Math.sin(v.h) * -uz + Math.cos(v.h) * ux) + 0.3;
+    const lat = -dx * uz + dz * ux, w = a.r + v.r + v.halfLen * Math.abs(Math.sin(v.h) * -uz + Math.cos(v.h) * ux) + 0.45;
     if (Math.abs(lat) > w || v.vx * ux + v.vz * uz > f - 1.5) continue;
     best = along; swerve = (lat > 0 ? -1 : 1) * (w - Math.abs(lat) + 0.9);
   }
@@ -218,6 +218,16 @@ function attack(ctx: GameCtx, a: Agent, s: Sense, d: number): void {
   steerTo(ctx, a, gx, gz, s.route(a));
 }
 
+/** Seconds until a runner of speed v can meet a mover, capped. This is how a dog cuts a corner. */
+export function meetIn(dx: number, dz: number, vx: number, vz: number, v: number, max: number): number {
+  const a = vx * vx + vz * vz - v * v, b = 2 * (dx * vx + dz * vz), c = dx * dx + dz * dz;
+  if (Math.abs(a) < 1e-3) return b < 0 ? Math.min(max, -c / b) : max;
+  const q = b * b - 4 * a * c;
+  if (q < 0) return max;
+  const r = Math.sqrt(q), t1 = (-b - r) / (2 * a), t2 = (-b + r) / (2 * a), lo = Math.min(t1, t2), hi = Math.max(t1, t2), t = lo > 0 ? lo : hi;
+  return t > 0 ? Math.min(max, t) : max;
+}
+
 /** Shared pack numbers, refreshed at 30 Hz. */
 export interface PackMind { cx: number; cz: number; vx: number; vz: number; awake: number }
 
@@ -227,7 +237,7 @@ export function dogThink(ctx: GameCtx, a: Agent, s: Sense, d: number, dt: number
   let gx: number, gz: number, gvx = s.vx, gvz = s.vz, gd = d;
   if (prey) { gx = prey.x; gz = prey.z; gvx = prey.vx; gvz = prey.vz; gd = Math.hypot(gx - a.x, gz - a.z); }
   else { gx = s.x; gz = s.z; }
-  const lead = Math.min(a.tactic === 'ambush_lane' && a.slot % 2 ? 1.3 : 0.75, gd / 24);
+  const lead = meetIn(gx - a.x, gz - a.z, gvx, gvz, Math.max(13, a.speed), a.tactic === 'ambush_lane' && a.slot % 2 ? 2 : 1.3);
   const ps = Math.hypot(gvx, gvz) || 1, ux = gvx / ps, uz = gvz / ps;
   const ring = (a.slot % 2 ? 1 : -1) * (a.tactic === 'split_flank' ? clamp(gd * 0.55, 1.2, 10) : clamp(gd * 0.16, 0.5, 2.6));
   let ax = gx + gvx * lead - uz * ring, az = gz + gvz * lead + ux * ring;
@@ -252,7 +262,7 @@ export function dogThink(ctx: GameCtx, a: Agent, s: Sense, d: number, dt: number
   a.stamina = clamp(a.stamina - dt * (a.speed > 13 ? 1 / 6 : -1 / 5), 0, 1);
   if (a.stamina <= 0) a.cool = 2.2;
   a.cool -= dt;
-  const sprint = a.cool > 0 ? 0.74 : 1.07 - 0.05 * (a.slot % 3);
+  const sprint = a.cool > 0 ? 0.74 : 1.13 - 0.03 * (a.slot % 3);
   a.want = a.pressing || prey ? s.top * sprint * (gd > 25 ? 1.05 : 1) : standOff(ctx, gd, s.top);
   if (a.biteCd > 1) a.want *= 0.6; // the recoil after a bite opens a gap
   if (!prey && gd < 3.4 && a.biteCd <= 0 && a.y <= 0 && p.speed > 4) a.hop(2.6);
