@@ -92,6 +92,7 @@ async function boot(): Promise<void> {
   stage.warm(Object.fromEntries(Object.entries(SPECS).map(([k, v]) => [k, v.colours])));
   stage.onLost = () => pause(true);
   ui.loading(1);
+  game.writer.condition(); // asks for today's notice now, so the title can print it when it lands
   if (params.has('mode')) start(params.get('mode') as ModeId);
   if (params.has('auto')) game.autopilot = true;
 

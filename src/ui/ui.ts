@@ -166,7 +166,7 @@ export class UI {
 
   showTitle(): void {
     this.hud.hide(); this.layer.classList.remove('formed');
-    const n = el('<div class="screen"></div>'), away = this.press.root.hidden;
+    const n = el('<div class="ps-news screen"></div>'), away = this.press.root.hidden;
     this.open('title', n, ''); n.append(proof.notice());
     this.press.show(); if (away) this.press.enter('back');
   }

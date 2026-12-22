@@ -63,6 +63,8 @@ export class Press {
       n.addEventListener('mousedown', (e) => e.preventDefault()); // never take focus: Enter would then fire twice
       n.addEventListener('click', () => { if (this.busy || this.under || performance.now() - this.eat < 400) return; this.pick(i); host.blip('ok'); this.go(); });
     });
+    if (store.data.runs > 0) this.q('.ps-load b').textContent = 'Packing your next order';
+    void document.fonts?.load("700 20px 'Passion One'").then(() => this.root.classList.add('typed'), () => {});
     this.root.addEventListener('pointerdown', () => { if (this.finish() && this.long) this.eat = performance.now(); }, true);
     // Idle: the pink plate walks out of register and is knocked back.
     this.drift = window.setInterval(() => {
@@ -85,7 +87,7 @@ export class Press {
       ? { win: [[14, Y - 486], [X - 14, Y - 540], [X - 14, Y - 338], [14, Y - 304]], slab: [[0, Y - 514], [X, Y - 584], [X, Y - 322], [0, Y - 288]], type: low ? [x0 + 22, 16, 340, -4] : [x0 + 8, 34, 356, -4], hero: low ? [x0 + 60, Y - 540, 250] : [x0 + 48, Y - 576, 300], wheel: low ? [x0 + 84, Y - 526, 206] : [x0 + 76, Y - 560, 246], modes: [x0 - 4, Y - 290, -4, 56, 0.5, 45], info: 186 }
       : { win: [[952, 30], [X - 30, 30], [X - 30, Y - 30], [694 - (Y - 900) * 0.28, Y - 30]], slab: [[752, 0], [970, 0], [712 - (Y - 900) * 0.28, Y], [494 - (Y - 900) * 0.28, Y]], type: land ? [96, 10, 640, -5] : [96, 30, 984, -5], hero: land ? [X - 960, Y - 800, 860] : [X - 752, Y - 703, 800], wheel: land ? [X - 870, Y - 712, 640] : [X - 672, Y - 636, 610], modes: land ? [-6, Y - 546, -5, 104, 0.6, 101] : [-6, Y - 396, -5, 122, 0.44, 0], info: 330 };
     const m = (v: P[]): P[] => v.map((p) => [p[0] * u, p[1] * u]), sheet: P[] = [[0, 0], [W, 0], [W, this.H], [0, this.H]], win = m(A.win), slab = m(A.slab), far: P[] = [slab[0], slab[0], slab[0], slab[0]];
-    this.q('.ps-paper').style.clipPath = hole(sheet, win); this.q('.ps-cover').style.clipPath = `polygon(${pts(win)})`;
+    this.q('.ps-paper').style.clipPath = hole(sheet, win); const cx = (win[0][0] + win[2][0]) / 2, cy = this.H / 2; this.q('.ps-cover').style.clipPath = `polygon(${pts(win.map(([x, y]): P => [x + Math.sign(x - cx) * 3, y + Math.sign(y - (port ? win[3][1] - 60 : cy)) * 3]))})`;
     for (const s of this.root.querySelectorAll<HTMLElement>('.ps-slab')) s.style.clipPath = hole(slab, port ? win : far);
     const [tx, ty, tw, turn] = A.type, tall = port && !low, vb = tall ? [390, 320] : [800, 376];
     for (const [c, dx] of [['.ps-line', 0], ['.ps-pink', tall ? 5 : low ? 5 : 11], ['.ps-ink', 0], ['.ps-cream', 0]] as const) {
@@ -148,7 +150,7 @@ export class Press {
     this.root.style.setProperty('--spot', ink);
     if (!quiet) play(this.q('.ps-info'), [{ opacity: 0 }, { opacity: 1 }], 160, 'linear', 90);
     if (!fresh) return;
-    const nw = this.q(`.s${quiet ? this.face : this.face ^ 1}`); nw.style.background = ink; this.q('.ps-wheel').style.color = ink;
+    const nw = this.q(`.s${quiet ? this.face : this.face ^ 1}`); nw.style.background = ink; nw.style.visibility = ''; this.q('.ps-wheel').style.color = ink;
     if (quiet) return;
     this.q(`.s${this.face}`).style.zIndex = '0'; nw.style.zIndex = '1'; this.face ^= 1;
     // Re-register: the new ink is pulled over the old, then every plate jumps and settles.
@@ -195,6 +197,7 @@ export class Press {
       this.run('.ps-hero', [{ transform: `translate(${W * 0.6}px,${-H * 0.6}px) rotate(12deg)` }, none], 300, 'cubic-bezier(.2,1.2,.4,1)', 40); this.run('.ps-foot', [{ transform: 'translateY(120%)' }, none], 220, PULL, 120).onfinish = () => { this.entering = 0; };
       return;
     }
+    this.q(`.s${this.face ^ 1}`).style.visibility = 'hidden';
     // The sheet and the pink plate are already down when the loader made them; the violet plate slams, then the window is pulled open.
     if (was) this.run('.ps-pink', [{ transform: `translate(${14 * u}px,${-10 * u}px)` }, { transform: `translate(${-6 * u}px,${4 * u}px)`, offset: 0.6 }, none], 260 * k, 'steps(4)');
     else this.run('.ps-pink', [{ transform: `translate(${-W * 1.1}px,${W * 0.1}px)` }, none], 260 * k);

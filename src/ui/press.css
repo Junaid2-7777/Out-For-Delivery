@@ -6,6 +6,7 @@
 .ps-paper { background: var(--cream); } .ps-slab { background: var(--spot); }
 .ps-tooth { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
 .ps-cover { background: var(--cream); visibility: hidden; z-index: 1; } .is-load .ps-cover, .shut .ps-cover, .flood .ps-cover { visibility: visible; }
+.is-load .ps-cover { clip-path: none !important; }
 .flood .ps-cover { inset: -16% 0; background: var(--spot); clip-path: none !important; }
 .leaving .ps-paper, .leaving .ps-slab, .leaving .ps-tooth, .leaving .ps-marks { visibility: hidden; }
 .ps-wh, .ps-pink, .ps-veil, .ps-line, .ps-ink, .ps-cream, .ps-hero, .ps-menu, .ps-foot { z-index: 2; }
@@ -14,8 +15,8 @@
 .ps-pink { fill: var(--pink); } .ps-ink { fill: var(--ink); } .ps-cream { fill: var(--cream); } .ps-line { fill: none; stroke: var(--ink); stroke-width: 2.5; visibility: hidden; }
 .ps-rider { position: absolute; left: 0; top: 0; } .ps-boil, .ps-boil canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .ps-boil { animation: ps-boil 1s steps(1) infinite; } @keyframes ps-boil { 33% { transform: translate(1px, -1px) rotate(.12deg); } 66% { transform: translate(-1px, 1px) rotate(-.1deg); } }
 /* exhaust: three flat puffs, each on its own clock */
-.ps-rider > u { position: absolute; left: 88%; top: 66%; width: 9%; height: 9%; border-radius: 50%; background: var(--cream); border: calc(var(--pu) * 5) solid var(--ink); opacity: 0; animation: ps-puff 2.1s linear infinite; } .ps-rider > u:nth-child(2) { animation-delay: .7s; } .ps-rider > u:nth-child(3) { animation-delay: 1.4s; }
-@keyframes ps-puff { 0% { transform: scale(.2); opacity: 0; } 6% { opacity: 1; } 82% { opacity: 1; } 100% { transform: translate(150%, -190%) scale(1.25); opacity: 0; } }
+.ps-rider > u { position: absolute; left: 75%; top: 70%; width: 8%; height: 8%; border-radius: 50%; background: var(--cream); border: calc(var(--pu) * 5) solid var(--ink); opacity: 0; animation: ps-puff 2.1s linear infinite; } .ps-rider > u:nth-child(2) { animation-delay: .7s; } .ps-rider > u:nth-child(3) { animation-delay: 1.4s; }
+@keyframes ps-puff { 0% { transform: scale(.2); opacity: 0; } 6% { opacity: 1; } 82% { opacity: 1; } 100% { transform: translate(210%, -60%) scale(1.25); opacity: 0; } }
 
 /* four modes: ink on paper until chosen, then a solid with a slipped second plate */
 .ps-modes { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
@@ -34,7 +35,7 @@
 .ps-foot { padding-bottom: env(safe-area-inset-bottom, 0px); } .ps-foot .ps-bar, .ps-foot .ps-hint { bottom: env(safe-area-inset-bottom, 0px); }
 
 /* on the bed: key-lines only, and the pink plate coming out from under the roller as the city loads */
-.ps-load, .ps-veil { visibility: hidden; } .is-load .ps-load, .is-load .ps-line, .is-load .ps-veil { visibility: visible; } .is-load :is(.ps-slab, .ps-tooth, .ps-wh, .ps-ink, .ps-cream, .ps-hero, .ps-menu, .ps-foot) { visibility: hidden; }
+.ps-load, .ps-veil { visibility: hidden; } .typed.is-load .ps-load, .is-load .ps-line, .is-load .ps-veil { visibility: visible; } .is-load :is(.ps-slab, .ps-tooth, .ps-wh, .ps-ink, .ps-cream, .ps-hero, .ps-menu, .ps-foot) { visibility: hidden; }
 .ps-veil { transform: translateX(calc(var(--load, 0) * 100%)); transition: transform .9s cubic-bezier(.3,.6,.3,1); background: var(--cream); } .ps-veil i { position: absolute; left: 0; top: -10%; bottom: -10%; width: calc(var(--pu) * 26); background: var(--ink); } .ps-veil i::after { content: ''; position: absolute; left: 100%; top: 0; bottom: 0; width: 5px; margin-left: 5px; background: var(--ink); }
 .ofd .ps-load { position: absolute; z-index: 3; left: calc(var(--pu) * 96); bottom: calc(var(--pu) * 96); font: 700 calc(var(--pu) * 54)/1 'Passion One', sans-serif; transform-origin: 0 50%; } .ps-load b { font-weight: 700; display: block; }
 .ps-load.got b { background: var(--ink); color: var(--cream); padding: .2em .45em .06em; } .ps-load.got { transform: rotate(-2deg); } .port .ps-load { left: 22px; bottom: 96px; font-size: 30px; } .land .ps-load { font-size: 26px; }
@@ -92,3 +93,6 @@
 .calm .ps *, .calm .pr *, .calm .pz *, .calm :is(.ps, .pr, .pz) *::before, .calm :is(.ps, .pr, .pz) *::after { animation: none !important; transition-duration: .01s !important; transition-delay: 0s !important; }
 .ofd:has(.ps:not([hidden])) .hud { visibility: hidden; } .ofd:has(.ps.leaving) .hud { visibility: visible; }
 .ofd .pz .goal-ln { padding-left: 0; padding-right: 0; }
+/* the live notice hangs from the top edge of the sheet, over the parade's pavement */
+.ofd .ps-news { pointer-events: none; } .ofd .ps-news .pf-notice { position: absolute; right: calc(var(--pu) * 64); top: 0; max-width: calc(var(--pu) * 400); padding: 12px calc(var(--pu) * 24) calc(var(--pu) * 16); clip-path: none; background: var(--cream); transform: none; transform-origin: 100% 0; } .ps-news .pf-notice small { font-size: max(13px, calc(var(--pu) * 19)); color: var(--ink); white-space: nowrap; } .ps-news .pf-notice p { font-size: max(15px, calc(var(--pu) * 23)); }
+@media (orientation: portrait) and (max-width: 1100px) { .ofd .ps-news .pf-notice { top: auto; right: 10px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); width: 196px; max-width: none; padding: 4px 6px; transform: rotate(-4deg); } }
