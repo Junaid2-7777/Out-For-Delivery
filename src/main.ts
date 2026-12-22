@@ -34,7 +34,7 @@ async function boot(): Promise<void> {
     start, restart: () => start(ctx.run.mode), pick: (id) => game.pick(id), pause, title, settings: (s) => game.setSettings(s),
     jolt: (n) => { stage.mis = Math.max(stage.mis, n); rig.addTrauma(n / 40); },
   });
-  ui.rig = rig;
+  ui.rig = rig; ui.attachProof(game.writer.ledger);
 
   ui.loading(0.1);
   await loadModels();

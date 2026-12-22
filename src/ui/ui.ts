@@ -25,6 +25,8 @@ import { howtoSheet } from './howto';
 import { Intro, introSeen } from './intro';
 import { Lesson } from './lesson';
 import { liveryFor } from '../play/progress';
+import { proof } from './proof';
+import type { Ledger } from '../ai/ledger';
 import { Progress } from '../play/progress-run';
 import { paintPlayer } from '../render/models';
 import { pauseScreen, settingsForm, titleScreen } from './screens';
@@ -94,6 +96,9 @@ export class UI {
     this.resize();
   }
 
+  /** Marks, strips and the title notice read how each AI line was made from here. Call once, before the title. */
+  attachProof(l: Ledger): void { proof.attach(this.base, l); }
+
   /** Enter or a tap while the city is still loading is a promise: it starts the shift the moment it can. */
   private queue(): void {
     if (this.early || !this.loader) return;
@@ -134,6 +139,7 @@ export class UI {
   }
 
   private open(screen: Screen, node: HTMLElement | null, wash: string): void {
+    proof.close();
     this.screen = screen; this.sheet = null; if (this.rig) this.rig.lift = screen === 'title' && this.tall ? 0.23 : 0; this.form = null; this.formHost = null; this.garage = false; this.openAt = performance.now();
     this.layer.replaceChildren(...(node ? [node] : []));
     this.base.dataset.screen = screen;
@@ -160,7 +166,7 @@ export class UI {
   showTitle(): void {
     this.hud.hide(); this.layer.classList.remove('formed');
     const n = titleScreen(this.store), k = refs(n);
-    this.open('title', n, 'title');
+    this.open('title', n, 'title'); n.append(proof.notice());
     for (const m of ['shift', 'daily', 'rush', 'free'] as const) k[m].onclick = () => this.begin(m);
     k.settings.onclick = () => this.openSettings(); k.garage.onclick = () => this.openGarage(); k.howto.onclick = () => this.openHowto();
     this.nav.set([[k.shift, k.garage], [k.daily, k.rush, k.free], [k.howto, k.settings]]);
@@ -271,10 +277,12 @@ export class UI {
   updateDebrief(d: Debrief): void { if (this.screen === 'summary') this.show?.update(d); }
 
   private action(a: Action): void {
+    if (proof.isOpen) { proof.action(a); return; }
     if (this.atlas.isOpen) { this.atlas.action(a); return; }
     if (this.intro.isOpen) { if (a === 'any') this.intro.press(); else if (a === 'pause') this.intro.skip(); return; }
     if (this.loader && a === 'confirm') this.queue();
     if (!this.menuOpen || (this.screen === 'summary' && this.show?.key(a))) return;
+    if (a === 'proof') { if (!this.sheet && !this.form && !this.garage && this.screen !== 'picker') proof.action(a); return; }
     const held = performance.now() - this.openAt;
     if (this.sheet) {
       const box = this.sheet.querySelector('.paper-in')!;

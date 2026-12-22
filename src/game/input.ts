@@ -1,6 +1,6 @@
 import type { Controls } from '../actors/scooter';
 
-export type Action = 'restart' | 'pause' | 'use' | 'left' | 'right' | 'up' | 'down' | 'back' | 'confirm' | 'one' | 'two' | 'three' | 'any' | 'mute' | 'title' | 'map';
+export type Action = 'restart' | 'pause' | 'use' | 'left' | 'right' | 'up' | 'down' | 'back' | 'confirm' | 'one' | 'two' | 'three' | 'any' | 'mute' | 'title' | 'map' | 'proof';
 
 /** Keyboard first, gamepad when present, touch zones written by the mobile UI. */
 export class Input {
@@ -48,7 +48,7 @@ export class Input {
       steer += (b[15] ? 1 : 0) - (b[14] ? 1 : 0);
       drift ||= !!(b[0] || b[7]); brake ||= !!(b[6] || b[1]); horn ||= !!b[2]; use ||= !!(b[3] || b[5]);
       const edge = (i: number, a: Action) => { if (b[i] && !this.padPrev[i]) { this.fire('any'); this.fire(a); } };
-      edge(0, 'confirm'); edge(8, 'restart'); edge(9, 'pause'); edge(11, 'map'); edge(12, 'up'); edge(13, 'down'); edge(14, 'left'); edge(15, 'right'); edge(1, 'back');
+      edge(0, 'confirm'); edge(8, 'restart'); edge(9, 'pause'); edge(11, 'map'); edge(4, 'proof'); edge(12, 'up'); edge(13, 'down'); edge(14, 'left'); edge(15, 'right'); edge(1, 'back');
       // The stick walks menus too: one step per push.
       const ay = pad.axes[1] ?? 0, push: Action | '' = Math.max(Math.abs(ax), Math.abs(ay)) < 0.6 ? '' : Math.abs(ay) > Math.abs(ax) ? (ay < 0 ? 'up' : 'down') : ax < 0 ? 'left' : 'right';
       if (push && push !== this.stick) this.fire(push);
@@ -62,7 +62,7 @@ export class Input {
 }
 
 const KEYS: Record<string, Action[]> = {
-  KeyR: ['restart'], Escape: ['pause'], KeyP: ['pause'], KeyE: ['use'], KeyM: ['mute'], KeyT: ['title'], KeyN: ['map'], Tab: ['map'],
+  KeyR: ['restart'], Escape: ['pause'], KeyP: ['pause'], KeyE: ['use'], KeyM: ['mute'], KeyT: ['title'], KeyN: ['map'], Tab: ['map'], KeyI: ['proof'],
   ArrowUp: ['up'], KeyW: ['up'], ArrowDown: ['down'], KeyS: ['down'], ArrowLeft: ['left'], KeyA: ['left'], ArrowRight: ['right'], KeyD: ['right'],
   Enter: ['confirm'], Space: ['confirm'], Digit1: ['one'], Digit2: ['two'], Digit3: ['three'],
 };
