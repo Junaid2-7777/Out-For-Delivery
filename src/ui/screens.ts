@@ -21,7 +21,7 @@ export function titleScreen(store: Store): HTMLElement {
     <div class="t-logo" data-k="logo">${logo()}</div>
     <p class="tagline" data-k="tag">The food is hot. The city is not happy.</p>
     <div class="t-main">${btn('shift', '<span>Start shift</span>', 'big')}${titleCard(cardState(d.lifetime), d.rating, best)}</div>
-    <div class="tickets" data-k="tickets">${ticket('daily', `<small>${now.toLocaleDateString('en-GB', { month: 'short' })}</small>${now.getDate()}`, ridden ? `Scored Rs ${money(d.dailyRun!.earnings)}. Now practice` : streak ? `${streak} day streak. Keep it` : 'One scored try')}${ticket('rush', '<small>pay</small>x2', rush ? `Best Rs ${money(rush)}` : 'Best not set')}${ticket('free', '<small>heat</small>0', 'Nothing is scored')}</div>
+    <div class="tickets" data-k="tickets">${ticket('daily', `<small>${now.toLocaleDateString('en-GB', { month: 'short' })}</small>${now.getDate()}`, ridden ? `Rs ${money(d.dailyRun!.earnings)}. Now practice` : streak ? `${streak} day streak. Keep it` : 'One scored try')}${ticket('rush', '<small>pay</small>x2', rush ? `Best Rs ${money(rush)}` : 'Best not set')}${ticket('free', '<small>heat</small>0', 'Nothing is scored')}</div>
     <div class="strip" data-k="strip"><div class="keys">${keys([['A D', 'steer'], ['Space', 'drift'], ['S', 'brake'], ['H', 'horn'], ['E', 'use'], ['R', 'restart']])}</div>${btn('settings', 'Settings', 'plain')}</div>
   </div>`);
 }
@@ -68,14 +68,14 @@ export const reviewCards = (s: RunSummary): string => {
     : '<div class="review paper blank"><div class="paper-in"><p>No deliveries, so no reviews. Technically a clean record.</p></div></div>';
 };
 const grudge = (g: Grudge): string => `<div class="grudge"><div class="nem-face" style="--kc:${KIND_COLOUR[g.kind]}">${PORTRAIT[g.kind]}</div><div><h4>${esc(g.name)}</h4><p>${esc(g.line)}</p><em>${TACTIC_WORDS[g.tactic]}</em></div></div>`;
-export const grudgePanel = (d: Debrief): string => (d.grudges.length ? d.grudges.slice(0, 2).map(grudge).join('') + (d.grudges.length > 2 ? `<p class="nobody">${d.grudges.slice(2).map((g) => esc(g.name)).join(' and ')} will not forget either.</p>` : '') : '<p class="nobody">Nobody caught your name this time. Give them a reason.</p>');
+export const grudgePanel = (d: Debrief): string => (d.grudges.length ? d.grudges.slice(0, 2).map(grudge).join('') : '<p class="nobody">Nobody caught your name this time. Give them a reason.</p>');
 export const dispatchNote = (d: Debrief): string => `<p>${esc(d.dispatch)}</p><p class="tip"><b>Tip</b> ${esc(d.tip)}</p>`;
 export const dispatchTag = (d: Debrief): string => sourceTag(d.source);
 
 /** The card as it stands now, or the prize when this run won one. */
 function progressCard(p: ShiftProgress): string {
   const c = p.after, fresh = c.level > p.before.level ? c.stamps : Math.max(0, c.stamps - p.before.stamps), won = p.won[p.won.length - 1];
-  return `<div class="loyal">${loyaltyCard(c, fresh, p.streak > 1 ? `<span>${p.streak} day streak</span>` : '')}${won ? `<div class="won-tag"><b>${won.name}</b> ${won.kind === 'paint' ? 'is on your scooter' : 'is in your pocket'}</div>` : ''}</div>`;
+  return `<div class="loyal">${loyaltyCard(c, fresh, won ? `<span class="won-tag"><b>${won.name}</b> ${won.kind === 'paint' ? 'is on your scooter' : 'is in your pocket'}</span>` : p.streak > 1 ? `<span>${p.streak} day streak</span>` : '')}</div>`;
 }
 
 export function summaryScreen(s: RunSummary, d: Debrief, p: ShiftProgress | null): HTMLElement {
@@ -99,8 +99,8 @@ export function summaryScreen(s: RunSummary, d: Debrief, p: ShiftProgress | null
     </div>
     <div class="col c-right">
       <h2 data-k="headline">${esc(d.headline)}</h2>
-      <h3>They'll remember that</h3><div class="grudges" data-k="grudges">${grudgePanel(d)}</div>
+      <h3>They'll remember that${d.grudges.length > 2 ? ` <small>and ${d.grudges.length - 2} more</small>` : ''}</h3><div class="grudges" data-k="grudges">${grudgePanel(d)}</div>
       <div class="dispatch"><h3>Sijjy Support <span data-k="dtag">${dispatchTag(d)}</span></h3><div data-k="dispatch">${dispatchNote(d)}</div></div>
-      <div class="again">${p && s.mode !== 'free' ? progressCard(p) : ''}<p class="goal">${esc(p?.reason ?? 'One more run?')}</p>${btn('again', `<kbd>R</kbd><span>${s.mode === 'daily' ? 'Practise it' : 'Ride again'}</span>`, 'big')}<div class="pair">${btn('copy', 'Copy result', 'plain')}${btn('title', 'Title', 'plain')}</div></div>
+      <div class="again">${p && s.mode !== 'free' ? progressCard(p) : ''}<p class="goal">${esc(p?.reason ?? 'One more run?')}</p>${btn('again', `<kbd>R</kbd><span>${s.mode === 'daily' ? 'Practice run' : 'Ride again'}</span>`, 'big')}<div class="pair">${btn('copy', 'Copy result', 'plain')}${btn('title', 'Title', 'plain')}</div></div>
     </div></div>`);
 }

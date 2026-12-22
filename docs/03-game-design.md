@@ -313,6 +313,25 @@ Styled as the rider app's end-of-shift screen.
 | **Rush Hour** | Starts at heat 3 with double traffic and double pay | Stretch |
 | **Free Ride** | No chasers. Explore and practise | Cheap; add with the menu |
 
+## One more try
+
+Nothing here makes the rider stronger, and nothing delays a restart.
+
+- **Loyalty card.** Everything ever earned fills a ten-stamp card. New riders
+  start with a Rs 100 joining bonus on it. Twelve levels alternate paint (eight
+  liveries, all with the pink S) and pocket items: start the shift holding
+  biscuits, a decoy or a bone, or with the handbrake turn. A prize is put on
+  at once, and the Garage on the title changes it. Restarting mid-run still
+  keeps the money. Prices are in `src/play/progress.ts`.
+- **Shift goals.** Three dares per run, one easy (Rs 75), one medium (Rs 150),
+  one hard (Rs 250), from 35 in `src/play/progress-goals.ts`. Unfinished goals
+  stay on the card for three runs. Free Ride has none.
+- **Nearest goal.** The summary picks whichever of best score, next prize or
+  half-done goal is closest, and says how far off it is.
+- **Daily Shift.** The attempt counts from its first finished order, so a
+  restart cannot erase it. After that it is practice. Everyone gets the same
+  goals and no pocket item. Days in a row build a streak.
+
 ## Persistence
 
 One versioned JSON blob in `localStorage`:
