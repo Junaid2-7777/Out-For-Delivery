@@ -9,6 +9,8 @@ import { tinted } from '../render/models-sculpt';
 /** What the renderer needs to know about one person. */
 export interface Walker {
   x: number; y: number; z: number; h: number;
+  /** where they stood one step ago: they are drawn in between */
+  px: number; py: number; pz: number;
   /** pitch about the hips: positive falls forward */
   tilt: number;
   roll: number;
@@ -107,10 +109,12 @@ export class Crowd {
       if (!w.shown || side > 62 || down > 34 * tall || down < -48 * tall) continue;
       const k = this.meshes[w.look], i = k.mesh.count++;
       this.e.set(w.tilt, w.h, w.roll); this.q.setFromEuler(this.e);
+      // Between the last two steps, like everything else that moves; nobody covers half a metre in one, so that was a respawn.
+      const dx = w.px - w.x, dz = w.pz - w.z, back = dx * dx + dz * dz > 0.25 ? 0 : 1 - FRAME.mix;
       // Turn about the hips, not the soles.
       const lift = 0.85 * SCALE;
       this.hip.set(0, -lift, 0).applyQuaternion(this.q);
-      this.p.set(w.x + this.hip.x, w.y + lift + this.hip.y, w.z + this.hip.z);
+      this.p.set(w.x + dx * back + this.hip.x, w.y + (w.py - w.y) * back + lift + this.hip.y, w.z + dz * back + this.hip.z);
       k.mesh.setMatrixAt(i, this.m.compose(this.p, this.q, this.s));
       k.anim.setXYZW(i, w.legs, w.armL, w.armR, w.headYaw);
       k.ink.setXYZ(i, w.tint.r, w.tint.g, w.tint.b);
