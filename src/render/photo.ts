@@ -1,0 +1,113 @@
+/**
+ * The darkroom. Two jobs, both off the main picture:
+ * - an evidence photo of the crash, copied straight after a frame is drawn and reduced to two inks;
+ * - a turntable of the rider in any paint, drawn small, inked by hand here and handed to the interface as a canvas.
+ */
+import * as THREE from 'three';
+import { liveryFor, type Livery } from '../play/progress';
+import { REST_POSE, makeRig, paintPlayer, type Rig } from './models';
+
+const INK = [42, 32, 80], PINK = [255, 46, 116], PAPER = [253, 246, 234];
+const W = 480, H = 330;
+let press: THREE.WebGLRenderer | null = null, due = 0;
+const spot = new THREE.Vector3();
+
+/** The last crash, or null when there is none to show. */
+export let evidence: HTMLCanvasElement | null = null;
+export function clearEvidence(): void { evidence = null; due = 0; }
+/** Takes the picture on the first frame drawn after `ms`. */
+export function shoot(ms: number): void { evidence = null; due = performance.now() + ms; }
+
+/** Called by the stage in the same task as the draw, while the picture is still in the buffer. */
+export function afterDraw(r: THREE.WebGLRenderer, cam: THREE.Camera, at: THREE.Vector3): void {
+  press = r;
+  if (!due || performance.now() < due) return;
+  due = 0;
+  try {
+    const src = r.domElement, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!;
+    c.width = W; c.height = H; spot.copy(at).project(cam);
+    const h = Math.min(src.height, src.width * H / W) * (src.width > src.height ? 0.42 : 0.62), w = h * W / H;
+    const x = Math.max(0, Math.min(src.width - w, (spot.x + 1) / 2 * src.width - w / 2)), y = Math.max(0, Math.min(src.height - h, (1 - spot.y) / 2 * src.height - h * 0.55));
+    g.drawImage(src, x, y, w, h, 0, 0, W, H);
+    const im = g.getImageData(0, 0, W, H), d = im.data, lum = new Float32Array(W * H), hist = new Uint32Array(256);
+    for (let i = 0; i < lum.length; i++) { const l = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.55 + d[i * 4 + 2] * 0.15; lum[i] = l; hist[l | 0]++; }
+    // Stretch to the darkest and lightest twentieth, so night and noon print equally well.
+    const cut = (part: number): number => { let n = 0, i = 0; while (i < 255 && (n += hist[i]) < part * lum.length) i++; return i; };
+    const lo = cut(0.05), hi = cut(0.93);
+    if (hi - lo < 12) return; // a blank frame is no evidence
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const k = j * W + i, q = k * 4, v = (lum[k] - lo) / (hi - lo), hot = d[q] > 170 && d[q] - d[q + 1] > 95;
+      const a = (i + j) * 0.7071 / 5, b = (i - j) * 0.7071 / 5, dot = (Math.cos(a * 6.283) + Math.cos(b * 6.283)) * 0.25 + 0.5;
+      const p = v < 0.12 + dot * 0.62 ? (hot && v > 0.16 ? PINK : INK) : hot ? PINK : PAPER;
+      d[q] = p[0]; d[q + 1] = p[1]; d[q + 2] = p[2]; d[q + 3] = 255;
+    }
+    g.putImageData(im, 0, 0); evidence = c;
+  } catch { evidence = null; }
+}
+
+// ---------------------------------------------------------------- turntable
+export const TURNS = 24;
+const S = 400;
+let set: { scene: THREE.Scene; cam: THREE.PerspectiveCamera; rig: Rig; rt: THREE.WebGLRenderTarget; flat: THREE.Material; norm: THREE.Material } | null = null;
+const sheets = new Map<string, (HTMLCanvasElement | undefined)[]>();
+const SRGB = Uint8ClampedArray.from({ length: 256 }, (_, i) => { const c = i / 255; return 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055); });
+
+function table(): NonNullable<typeof set> {
+  if (set) return set;
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.1, 60), rig = makeRig('player');
+  rig.update(REST_POSE, 0); scene.add(rig.root); rig.root.updateMatrixWorld(true);
+  rig.root.traverse((o) => { o.frustumCulled = false; });
+  cam.position.set(0, 4.6, 8.6); cam.lookAt(0, 1.02, 0);
+  return (set = { scene, cam, rig, rt: new THREE.WebGLRenderTarget(S, S), flat: new THREE.MeshBasicMaterial({ vertexColors: true }), norm: new THREE.MeshNormalMaterial() });
+}
+
+/** One still of the rider, `turn` 0..TURNS-1 round. Drawn once per paint and kept; about 4 ms the first time. */
+export function riderShot(l: Livery, turn: number, worn: Livery): HTMLCanvasElement | null {
+  const r = press; if (!r) return null;
+  const key = Object.values(l).join(), t = ((turn % TURNS) + TURNS) % TURNS;
+  let sheet = sheets.get(key); if (!sheet) sheets.set(key, (sheet = []));
+  if (sheet[t]) return sheet[t]!;
+  const { scene, cam, rig, rt, flat, norm } = table(), a = new Uint8Array(S * S * 4), n = new Uint8Array(S * S * 4);
+  const col = new THREE.Color(), alpha = r.getClearAlpha(), was = r.getRenderTarget(), shadows = r.shadowMap.autoUpdate; r.getClearColor(col);
+  rig.root.rotation.y = 0.6 + (t / TURNS) * Math.PI * 2;
+  paintPlayer(l); r.shadowMap.autoUpdate = false;
+  try {
+    r.setClearColor(0, 0); r.setRenderTarget(rt);
+    scene.overrideMaterial = flat; r.clear(); r.render(scene, cam); r.readRenderTargetPixels(rt, 0, 0, S, S, a);
+    scene.overrideMaterial = norm; r.clear(); r.render(scene, cam); r.readRenderTargetPixels(rt, 0, 0, S, S, n);
+  } finally { r.setRenderTarget(was); r.setClearColor(col, alpha); r.shadowMap.autoUpdate = shadows; paintPlayer(worn); }
+  const c = document.createElement('canvas'), g = c.getContext('2d')!, im = g.createImageData(S, S), d = im.data; c.width = c.height = S;
+  const at = (x: number, y: number): number => ((S - 1 - y) * S + x) * 4;
+  for (let y = 2; y < S - 2; y++) for (let x = 2; x < S - 2; x++) {
+    const p = at(x, y), q = (y * S + x) * 4, on = a[p + 3] > 100;
+    let edge = 0;
+    for (const o of [at(x + 2, y), at(x, y + 2), at(x - 2, y), at(x, y - 2)]) {
+      if ((a[o + 3] > 100) !== on) edge = 9;
+      else if (on) edge = Math.max(edge, (Math.abs(n[p] - n[o]) + Math.abs(n[p + 1] - n[o + 1]) + Math.abs(n[p + 2] - n[o + 2])) / 150);
+    }
+    if (!on && !edge) continue;
+    const lit = (n[p] - 128) * -0.45 + (n[p + 1] - 128) * 0.8 + (n[p + 2] - 128) * 0.4;
+    const u = (x + y) * 0.7071 / 6, v = (x - y) * 0.7071 / 6, dot = (Math.cos(u * 6.283) + Math.cos(v * 6.283)) * 0.25 + 0.5;
+    const dark = edge > 1 || dot * 70 > lit + 38;
+    d[q] = dark ? INK[0] : SRGB[a[p]]; d[q + 1] = dark ? INK[1] : SRGB[a[p + 1]]; d[q + 2] = dark ? INK[2] : SRGB[a[p + 2]]; d[q + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  return (sheet[t] = c);
+}
+
+/** A canvas that turns the rider like a toy in a shop window, twelve stills a second. Stops by itself when it leaves the page. */
+export function turntable(paint: () => string, worn: () => string, still = false): HTMLCanvasElement {
+  const c = document.createElement('canvas'), g = c.getContext('2d')!; c.width = c.height = S; c.className = 'turn';
+  let t = 0, last = 0, seen = false, shown = '';
+  const step = (now: number): void => {
+    if (c.isConnected) seen = true; else if (seen) return;
+    requestAnimationFrame(step);
+    const id = paint();
+    if (now - last < 85 || !seen || (still && shown === id)) return;
+    last = now; if (!still) t++; else t = 1;
+    const img = riderShot(liveryFor(id), t, liveryFor(worn())); if (!img) return;
+    shown = id; g.clearRect(0, 0, S, S); g.drawImage(img, 0, 0);
+  };
+  requestAnimationFrame(step);
+  return c;
+}
