@@ -17,6 +17,14 @@ export interface Nemesis {
 
 export interface DailyNote { date: string; condition: Condition; headline: string; source: 'live' | 'offline' }
 
+/** Today's one scored Daily Shift. It counts from the first finished order, so a restart cannot wipe a bad start. */
+export interface DailyRun { date: string; earnings: number; deliveries: number; row: string; done: boolean }
+/** An unfinished shift goal and how many runs it has been on the card. */
+export interface CardGoal { id: string; tries: number }
+
+/** Every rider starts with this much on the loyalty card. */
+export const JOINING_BONUS = 100;
+
 export interface SaveData {
   v: 2;
   best: Record<string, number>;
@@ -29,11 +37,18 @@ export interface SaveData {
   daily: DailyNote | null;
   settings: Settings;
   seenIntro: boolean;
+  /** everything ever earned, which is what unlocks paint and pocket items */
+  lifetime: number;
+  paint: string;
+  pocket: string;
+  goals: CardGoal[];
+  dailyRun: DailyRun | null;
+  streak: { count: number; last: string };
 }
 
 const KEY = 'out-for-delivery';
 const OUTCOMES: readonly NemesisOutcome[] = ['caught you', 'got wrecked', 'lost you', 'still looking'];
-const DAILIES_KEPT = 14;
+const DAILIES_KEPT = 14, ID = /^[a-z0-9]{1,16}$/, DATE = /^\d{4}-\d\d-\d\d$/;
 
 /** Local calendar date, matching daySeed(). */
 export function dayKey(d = new Date()): string {
@@ -43,6 +58,7 @@ export function dayKey(d = new Date()): string {
 export function freshSave(): SaveData {
   return {
     v: 2, best: {}, rating: 5, deliveries: 0, runs: 0, grudges: [], nemeses: [], daily: null, seenIntro: false,
+    lifetime: JOINING_BONUS, paint: '', pocket: '', goals: [], dailyRun: null, streak: { count: 0, last: '' },
     settings: { volume: 0.8, music: 0.6, shake: true, slowmo: true, reducedMotion: false, quality: 'auto' },
   };
 }
@@ -62,8 +78,10 @@ export function readSave(raw: string | null): SaveData {
   try { v = raw ? JSON.parse(raw) : null; } catch { return d; }
   if (!isObj(v)) return d;
   if (isObj(v.best)) for (const [k, n] of Object.entries(v.best)) if (/^[\w -]{1,32}$/.test(k) && k !== '__proto__' && typeof n === 'number' && Number.isFinite(n) && n > 0) d.best[k] = n;
-  const days = Object.keys(d.best).filter((k) => k.startsWith('daily-')).sort();
-  for (const k of days.slice(0, Math.max(0, days.length - DAILIES_KEPT))) delete d.best[k];
+  for (const pre of ['daily-', 'practice-']) {
+    const days = Object.keys(d.best).filter((k) => k.startsWith(pre)).sort();
+    for (const k of days.slice(0, Math.max(0, days.length - DAILIES_KEPT))) delete d.best[k];
+  }
   d.rating = num(v.rating, 1, 5, 5);
   d.deliveries = Math.floor(num(v.deliveries, 0, 1e9));
   d.runs = Math.floor(num(v.runs, 0, 1e9));
@@ -83,6 +101,16 @@ export function readSave(raw: string | null): SaveData {
     const condition = oneOf(v.daily.condition, CONDITIONS), headline = cleanText(v.daily.headline, 80);
     if (condition && headline && typeof v.daily.date === 'string') d.daily = { date: v.daily.date.slice(0, 10), condition, headline, source: v.daily.source === 'live' ? 'live' : 'offline' };
   }
+  // Saves from before the loyalty card are credited with the best shift they can prove.
+  d.lifetime = Math.floor(num(v.lifetime, 0, 1e9, JOINING_BONUS + (d.best.shift ?? 0)));
+  if (typeof v.paint === 'string' && ID.test(v.paint)) d.paint = v.paint;
+  if (typeof v.pocket === 'string' && ID.test(v.pocket)) d.pocket = v.pocket;
+  if (Array.isArray(v.goals)) for (const g of v.goals.slice(0, 3)) if (isObj(g) && typeof g.id === 'string' && ID.test(g.id)) d.goals.push({ id: g.id, tries: Math.floor(num(g.tries, 0, 99)) });
+  if (isObj(v.dailyRun) && typeof v.dailyRun.date === 'string' && DATE.test(v.dailyRun.date)) {
+    const r = v.dailyRun;
+    d.dailyRun = { date: r.date as string, earnings: num(r.earnings, 0, 1e9), deliveries: Math.floor(num(r.deliveries, 0, 1e6)), row: typeof r.row === 'string' ? r.row.replace(/[^gls]/g, '').slice(0, 60) : '', done: r.done === true };
+  }
+  if (isObj(v.streak) && typeof v.streak.last === 'string' && DATE.test(v.streak.last)) d.streak = { count: Math.floor(num(v.streak.count, 0, 1e5)), last: v.streak.last };
   if (isObj(v.settings)) {
     const s = v.settings, o = d.settings;
     o.volume = num(s.volume, 0, 1, o.volume); o.music = num(s.music, 0, 1, o.music);
@@ -97,6 +125,8 @@ export function readSave(raw: string | null): SaveData {
 /** One versioned localStorage blob. A corrupt or missing save starts fresh instead of crashing. */
 export class Store {
   data: SaveData;
+  /** true while the current Daily Shift is a practice ride */
+  practice = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
@@ -119,6 +149,6 @@ export class Store {
   }
 
   /** Key for a personal best: the mode, plus the date for the daily. */
-  bestKey(mode: ModeId): string { return mode === 'daily' ? `daily-${dayKey()}` : mode; }
+  bestKey(mode: ModeId): string { return mode === 'daily' ? `${this.practice ? 'practice' : 'daily'}-${dayKey()}` : mode; }
   nemesis(kind: ChaserKind): Nemesis | null { return this.data.nemeses.find((n) => n.kind === kind) ?? null; }
 }
