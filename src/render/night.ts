@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GameCtx } from '../types';
 import { smoothstep } from '../game/math';
-import { colX, rowZ, type WorldMap } from '../world/map';
+import { COLS, HALF_H, HALF_W, ROWS, TILE, colX, rowZ, type WorldMap } from '../world/map';
 import { PRINT } from './print';
 
 /** Street lamps: position of the pole and the point it lights. Shared with the city so poles match pools. */
@@ -28,23 +28,24 @@ export function lampPositions(map: WorldMap): Lamp[] {
 export class Night {
   level = 0;
   constructor(map: WorldMap) {
-    const N = 320, data = new Uint8Array(N * N);
+    // Whatever size the city is, and wherever its origin sits, plus a margin so no pool is cut off.
+    const EDGE = 10, X0 = -HALF_W - EDGE, Z0 = -HALF_H - EDGE, W = COLS * TILE + 2 * EDGE, H = ROWS * TILE + 2 * EDGE, data = new Uint8Array(W * H);
     for (const l of lampPositions(map)) {
-      const R = 8.5, cx = l.lx + N / 2, cz = l.lz + N / 2;
-      for (let z = Math.max(0, Math.floor(cz - R)); z < Math.min(N, cz + R); z++) for (let x = Math.max(0, Math.floor(cx - R)); x < Math.min(N, cx + R); x++) {
+      const R = 8.5, cx = l.lx - X0, cz = l.lz - Z0;
+      for (let z = Math.max(0, Math.floor(cz - R)); z < Math.min(H, cz + R); z++) for (let x = Math.max(0, Math.floor(cx - R)); x < Math.min(W, cx + R); x++) {
         const v = 255 * (1 - smoothstep(1.5, R, Math.hypot(x + 0.5 - cx, z + 0.5 - cz)));
-        if (v > data[z * N + x]) data[z * N + x] = v;
+        if (v > data[z * W + x]) data[z * W + x] = v;
       }
     }
-    const t = new THREE.DataTexture(data, N, N, THREE.RedFormat);
+    const t = new THREE.DataTexture(data, W, H, THREE.RedFormat); t.unpackAlignment = 1;
     t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
-    PRINT.uLamps.value = t;
+    PRINT.uLamps.value = t; PRINT.uLampBox.value.set(X0, Z0, 1 / W, 1 / H);
   }
 
-  /** Dusk begins about a minute in, hangs in warm magenta for a moment, and is full night by two. Rush hour starts at dusk. */
+  /** Dusk comes half a minute in, once the first bag is home, hangs in warm magenta for a moment, and it is full night by 1:20. Rush hour starts at dusk. */
   update(ctx: GameCtx, x: number, z: number, h: number, dt: number, force?: number): void {
-    const r = ctx.run, t = r.time + (r.mode === 'rush' ? 75 : 0);
-    const want = force ?? (r.phase === 'title' || r.mode === 'free' ? 0 : 0.36 * smoothstep(65, 78, t) + 0.64 * smoothstep(88, 115, t));
+    const r = ctx.run, t = r.time + (r.mode === 'rush' ? 45 : 0);
+    const want = force ?? (r.phase === 'title' || r.mode === 'free' ? 0 : 0.36 * smoothstep(34, 45, t) + 0.64 * smoothstep(58, 80, t));
     this.level = want < this.level - 0.5 ? want : this.level + (want - this.level) * Math.min(1, dt * 2 + 0.002);
     PRINT.uNight.value = this.level;
     if (this.level < 0.01) return;

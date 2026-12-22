@@ -30,7 +30,8 @@ export const PRINT = {
   uCut: { value: 1 },
   /** 0 evening, 1 night */
   uNight: { value: 0 },
-  /** street-lamp pools, one texel per metre, centred on the origin */
+  /** street-lamp pools, one texel per metre, and the box they cover: west, north, 1 / width, 1 / depth */
+  uLampBox: { value: new THREE.Vector4(-160, -160, 1 / 320, 1 / 320) },
   uLamps: { value: null as THREE.Texture | null },
   /** moving lights: x, z, heading, kind (0 off, 1 headlight cone, 2 blue beacon, 3 red beacon) */
   uLights: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
@@ -85,7 +86,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
       .replace('#include <common>', `#include <common>
         varying vec3 vPw;
         uniform vec3 uShade, uLit, uPlayer, uCamPos; uniform float uDot, uCut, uTime, uNight;
-        uniform sampler2D uLamps; uniform vec4 uLights[8];
+        uniform sampler2D uLamps; uniform vec4 uLampBox; uniform vec4 uLights[8];
         const mat2 DOT_TURN = mat2(0.866, -0.5, 0.5, 0.866);
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
           uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
@@ -97,7 +98,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
         }
         // Night: how much lamp ink reaches a point (rgb tint, a amount).
         vec4 nightLight(vec3 p) {
-          float amt = texture2D(uLamps, p.xz / 320.0 + 0.5).r * (1.0 - smoothstep(2.0, 9.0, p.y));
+          float amt = texture2D(uLamps, (p.xz - uLampBox.xy) * uLampBox.zw).r * (1.0 - smoothstep(2.0, 9.0, p.y));
           vec3 tint = vec3(1.42, 1.06, 0.62);
           for (int i = 0; i < 8; i++) {
             vec4 l = uLights[i];

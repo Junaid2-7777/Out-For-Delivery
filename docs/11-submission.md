@@ -27,7 +27,7 @@ you on that side of the app.
 - Near misses and drifts build a pay multiplier. Crashes and bites halve it.
 - Chasers crash too. Lead them into traffic, or into each other.
 - Each drop offers one of up to three upgrades: nitro, dog biscuits, a decoy
-  bag, eleven in all. Dusk comes after a minute, full night by two. `R`
+  bag, eleven in all. Dusk comes after half a minute, full night by 1:20. `R`
   restarts at once.
 
 There are four modes: Shift, Daily Shift (the same city for everyone, new every

@@ -170,8 +170,8 @@ peel off and one named group comes instead, called out as it sets off:
 
 ### Night falls
 
-Every shift starts in low evening sun. Dusk begins about a minute in and it is
-full night by two. Street lamps, headlights and the cop's beacon become the only
+Every shift starts in low evening sun. Dusk begins about 35 seconds in and it is
+full night by 1:20. Street lamps, headlights and the cop's beacon become the only
 light. It gives each run a visible arc, and staying out late looks like it.
 Rush Hour starts at dusk.
 
