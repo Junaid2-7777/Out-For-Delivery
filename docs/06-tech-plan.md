@@ -51,6 +51,7 @@ src/
     fx.ts              skid marks, particles, hit-stop, slow motion
   ui/
     hud.ts             order card, heat, earnings, bars, arrows
+    callout.ts         meetings, flame words, lost segments, banners, places
     summary.ts         shift summary, reviews, grudges
     menu.ts            title, mode select, settings
   audio/

@@ -136,7 +136,7 @@ export class Hud {
   private sum(r: OrderResult): void {
     const f = this.k.fly, up = Math.cos(this.ctx.player.h) < 0, m = r.multiplier > 1.04;
     f.innerHTML = m ? `Rs ${money(r.pay / r.multiplier)} <em>x${r.multiplier.toFixed(1)}</em> = <b>Rs ${money(r.pay)}</b>` : `<b>Rs ${money(r.pay)}</b>`;
-    const x = Math.max(this.rem * 11, Math.min(this.w - this.rem * 11, this.sx)), y = this.sy + this.rem * (up ? 5.5 : -7.5);
+    const x = Math.max(this.rem * 11, Math.min(this.w - this.rem * 11, this.sx)), y = this.sy + this.rem * (up || this.sy < this.rem * 14 ? 5.5 : -7.5);
     const from = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translateX(-50%)`, to = `translate(${(this.w - this.rem * (isCoarse() ? 9 : 6)).toFixed(0)}px,${(this.rem * 1.8).toFixed(0)}px) translateX(-50%)`;
     this.payT = isCalm() ? 0 : 0.72;
     if (!isCalm()) f.animate([{ transform: `${from} scale(.4) rotate(-6deg)`, opacity: 0 }, { transform: `${from} scale(1.1)`, opacity: 1, offset: 0.16 }, { transform: `${from} scale(1)`, opacity: 1, offset: 0.58, easing: 'cubic-bezier(.6,0,.8,.6)' }, { transform: `${to} scale(.45)`, opacity: 1 }], { duration: 760 });
@@ -150,7 +150,7 @@ export class Hud {
     const root = el(`<div class="slip paper"><div class="paper-in">
       <div class="slip-top">${sMarkSmall()}<span class="todo"><em class="t-pick">Pick up from</em><em class="t-drop">Deliver to</em><em class="t-thief">Stolen! Ram the thief</em></span><span class="metres"><b data-k="m">0</b> m</span></div>
       <div class="slip-main"><div class="dest" data-k="dest"></div><div class="time" data-k="time"><b data-k="sec">0</b><small data-k="tl">sec</small><em>Clock starts at pickup</em></div></div>
-      <div class="told"><div class="note">\u201c${esc(s.note)}\u201d</div><div class="cust">${esc(s.customer)}, ${esc(s.dish)}${s.source === 'live' ? ' <i class="src live">live</i>' : ''}</div></div>
+      <div class="told"><div class="note">\u201c${esc(s.note)}\u201d</div><div class="cust">${esc(s.customer)}<span class="what">, ${esc(s.dish)}</span>${s.source === 'live' ? ' <i class="src live">live</i>' : ''}</div></div>
       <div class="foot"><span class="pays" data-k="pays">Pays Rs <b data-k="pay">0</b></span>${s.traits.map((t) => `<span class="trait"><b>${TRAIT_WORDS[t][0]}</b><i>${TRAIT_WORDS[t][1]}</i></span>`).join('')}</div>
     </div></div>`);
     this.k.slips.append(root);
@@ -164,7 +164,7 @@ export class Hud {
 
   private done(r: OrderResult): void {
     const s = this.slip;
-    this.mute = 0.6; this.eventT = 0;
+    this.mute = 0.6; this.eventT = 0; this.calls.hush();
     if (s) {
       this.slip = null; flag(s.root, 'telling', false);
       const good = r.outcome === 'perfect' || r.outcome === 'good';
@@ -260,7 +260,7 @@ export class Hud {
     v3.set(p.x, p.y + 1, p.z).project(camera);
     const sx = (v3.x * 0.5 + 0.5) * this.w, sy = (-v3.y * 0.5 + 0.5) * this.h;
     this.sx = sx; this.sy = sy; this.eventT -= dt;
-    const showMult = playing && r.multiplier > 1.04;
+    const showMult = playing && r.multiplier > 1.04 && this.mute <= 0;
     flag(k.disc, 'off', !showMult); flag(k.event, 'off', this.eventT <= 0 || !playing || this.mute > 0);
     this.kickT -= dt;
     if (showMult || this.eventT > 0 || this.kickT > 0) {
@@ -268,7 +268,7 @@ export class Hud {
       const ux = Math.sin(p.h), R = this.rem;
       if (Math.abs(ux) > 0.45) this.side = ux > 0 ? -1 : 1;
       if (sx > this.w - R * 13) this.side = -1; else if (sx < R * 13) this.side = 1;
-      const tx = this.side * R * (this.w < 700 ? 2.6 : 3.4), ty = R * (Math.cos(p.h) < -0.4 ? 1.2 : -3.6), e = Math.sign(this.bx) === this.side ? Math.min(1, dt * 9) : 1;
+      const tx = this.side * R * (this.w < 700 ? 2.6 : 3.4), ty = R * (Math.cos(p.h) < -0.4 ? (this.h < 500 ? -0.8 : 1.2) : -3.6), e = Math.sign(this.bx) === this.side ? Math.min(1, dt * 9) : 1;
       this.bx += (tx - this.bx) * e; this.by += (ty - this.by) * e;
       flag(k.mult, 'left', this.side < 0);
       k.mult.style.transform = `translate3d(${(sx + this.bx).toFixed(1)}px,${(sy + this.by).toFixed(1)}px,0)${this.side < 0 ? ' translateX(-100%)' : ''}`;
@@ -295,7 +295,7 @@ export class Hud {
   private measure(dt: number): void {
     if ((this.boxT -= dt) > 0) return;
     this.boxT = 1; this.boxes = [];
-    for (const e of this.root.parentElement!.querySelectorAll('.slip, .heat-word, .who:not(.off), .late-chip, .flames, .cash-tag, .ride, .passives, .mini, .nem, .goals, .t-drift, .t-brake, .t-horn, .t-pause, .held')) { const b = e.getBoundingClientRect(); if (b.width) this.boxes.push(new DOMRect(b.left, b.top, b.width, b.height)); }
+    for (const e of this.root.parentElement!.querySelectorAll('.slip, .heat-word, .who:not(.off), .late-chip, .flames, .cash-tag, .ride, .passives, .mini, .nem, .goals, .lesson, .t-drift, .t-brake, .t-horn, .t-pause, .held')) { const b = e.getBoundingClientRect(); if (b.width) this.boxes.push(new DOMRect(b.left, b.top, b.width, b.height)); }
     // On a tall phone the printed rows and the notch above them are one block.
     if (this.w < 700) this.boxes.push(new DOMRect(0, 0, this.w, this.boxes.reduce((n, b) => (b.top < this.h * 0.2 ? Math.max(n, b.bottom) : n), 0)));
   }

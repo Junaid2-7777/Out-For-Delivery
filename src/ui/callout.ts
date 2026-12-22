@@ -33,7 +33,6 @@ interface Card {
 export class Lane {
   private now: Card | null = null; private node: HTMLElement | null = null; private t = 0; private gap = 0; private queue: Card[] = [];
   constructor(private root: HTMLElement, private out: Keyframe, private onShow: () => void = () => {}) {}
-  get busy(): boolean { return this.now !== null; }
   drop(key: string): void { this.queue = this.queue.filter((c) => c.key !== key); }
   waiting(key: string): boolean { return this.queue.some((c) => c.key === key); }
   push(c: Card): void {
@@ -41,6 +40,9 @@ export class Lane {
     this.queue.splice(i, 0, c);
     if (this.now && c.prio > this.now.prio) { this.leave(90); this.gap = 0; }
   }
+  get loud(): boolean { return this.now?.prio === 3; }
+  /** Small news steps aside for a bigger moment. */
+  hush(prio: number): void { this.queue = this.queue.filter((c) => c.prio > prio); if (this.now && this.now.prio <= prio) this.leave(120); }
   clear(): void { this.queue.length = 0; this.now = this.node = null; this.gap = 0; this.root.replaceChildren(); }
   private leave(ms: number): void {
     const n = this.node; this.now = this.node = null; this.gap = 0.2;
@@ -71,7 +73,8 @@ export class Callouts {
 
   constructor(private ctx: GameCtx, private store: Store, private riding: () => boolean, private who: (s: string) => void) {
     // Never on the road ahead: riding up the sheet puts the lane at the bottom, any other way puts it at the top.
-    this.centre = new Lane(this.stage, { transform: 'translateY(-1rem) scale(.9)' }, () => flag(this.stage, 'low', Math.cos(ctx.player.h) < -0.3));
+    // A tall phone has papers up there, so its lane stays under the rider.
+    this.centre = new Lane(this.stage, { transform: 'translateY(-1rem) scale(.9)' }, () => flag(this.stage, 'low', innerWidth <= 700 || Math.cos(ctx.player.h) < -0.3));
     this.side = new Lane(this.strips, { transform: 'translateX(115%)' });
     this.stage.style.setProperty('--torn2', torn2(44));
     this.wire();
@@ -169,14 +172,14 @@ export class Callouts {
   step(dt: number): void {
     if (this.lost) { this.hurt(this.lost.hp, this.lost.by); this.lost = null; }
     this.hit = ''; this.centre.step(dt);
-    this.side.step(dt);
+    this.side.step(dt, this.centre.loud); // a meeting waits for the banner to leave its corner
     if (this.until) {
       const left = Math.max(0, this.until - this.ctx.run.time);
       num(this.late.children[2], Math.ceil(left), (n) => `${n} s, Rs ${(this.late.children[2] as HTMLElement).dataset.pay}`);
       num(this.late.children[3], Math.ceil(left * 4), () => ''); (this.late.children[3] as HTMLElement).style.transform = `scaleX(${(left / this.total).toFixed(2)})`;
     }
   }
-  get sideBusy(): boolean { return this.side.busy; }
+  hush(): void { this.centre.hush(1); }
 }
 
 /** Paper torn along both long edges. */

@@ -323,7 +323,28 @@ The score is **earnings in rupees**.
 - Wrecks also pay a flat bonus.
 - Survival time is shown but is not the score. Hiding earns nothing.
 
-Only the newest event gets pop-up text. The screen stays clean.
+## What the screen tells you
+
+Two lanes carry everything loud (`src/ui/callout.ts`), one thing at a time in
+each. A louder message replaces a quieter one, and old news is dropped.
+
+- **The middle lane** sits above the rider, or below when riding up the screen,
+  so it stays off the road ahead. On a tall phone it is always below. It shows a lost scooter segment with
+  its cause, the late-shift banner, the flame word, new places and small news.
+- **The right edge** shows the first meeting with each kind of chaser in a run:
+  face, kind, name, what they do and how to beat them, plus the saved grudge.
+  Later arrivals get a small label that starts with the kind. Goal cards share
+  this lane.
+- **Flames have words:** Calm, Noticed, Wanted, Hunted, Everyone, Even the cows.
+  Each new high in a run is stamped once.
+- **The last segment** prints "One more hit!" on the scooter card and keeps the
+  red edge on.
+- **The slip** shows the place, distance, clock and live pay. The customer's
+  note opens for about three seconds when the food is collected. The clock and
+  the bag bar appear only once there is food.
+- **The pay bubble** rides behind the scooter and changes ink at x2 and x3. On
+  delivery the sum prints beside the rider and flies into the price tag.
+- **The ending stamp** waits 0.45 seconds and lands in the lower third, so the crash is seen.
 
 ## How a run ends
 
