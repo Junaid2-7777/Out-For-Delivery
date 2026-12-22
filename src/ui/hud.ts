@@ -150,7 +150,7 @@ export class Hud {
     this.root.hidden = false;
     play(k.heat, [{ transform: this.kind === 'port' ? 'translateX(140%)' : 'translateY(-140%)' }, { transform: 'none' }], 240, PULL, 60);
     play(k.cash, [{ transform: 'translateY(-140%)' }, { transform: 'none' }], 240, PULL, 120);
-    const mini = this.root.querySelector('.mini'); if (mini) play(mini, [{ transform: 'translate(70%,70%)' }, { transform: 'translate(4%,4%)' }], 280, PULL, 200);
+    const mini = this.root.querySelector('.mini'); if (mini) play(mini, [{ translate: '70% 70%' }, { translate: '0 0' }], 280, PULL, 200);
   }
   /** Mid-ride on a phone there is no room for the paper, so it only says where to look. */
   private showGoals(riding = false): void {

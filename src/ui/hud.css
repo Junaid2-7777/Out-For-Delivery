@@ -21,7 +21,7 @@
 /* the fold-out under it: pay, traits, the customer's line, the review */
 .hd-note { left: calc(var(--p) * 26); top: calc(var(--p) * 59); min-width: calc(var(--p) * 200); max-width: calc(var(--p) * 330); background: var(--paper); padding: calc(var(--p) * 9) calc(var(--p) * 14) calc(var(--p) * 6); font: 600 max(16px, calc(var(--p) * 20))/1.15 Khand, sans-serif; transform-origin: 0 0; transform: scaleY(0); opacity: 0; transition: transform .18s, opacity .18s; } .hd-note.up { transform: none; opacity: 1; }
 .hd-note p + p, .hd-note q + p { margin-top: .22em; } .hd-note p > b:not(.hd-tag) { font: 700 1.25em/1 var(--say); } .hd-tag { display: inline-block; font-weight: 700; background: var(--ink); color: var(--cream); padding: .12em .4em 0; margin-right: .15em; }
-.hd-note q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; quotes: none; font: 400 .95em/1.25 Kalam, cursive; } .hd-from { display: flex; align-items: center; gap: .5em; } .hd-from .stars { width: 5em; flex: none; } .hd-from span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hd-note .src { margin-left: .4em; vertical-align: .1em; }
+.hd-note q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; quotes: none; font: 400 .95em/1.25 Kalam, cursive; } .hd-note q:has(+ p), .land .hd-note q { -webkit-line-clamp: 2; } .hd-from { display: flex; align-items: center; gap: .5em; } .hd-from .stars { width: 5em; flex: none; } .hd-from span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hd-note .src { margin-left: .4em; vertical-align: .1em; }
 .hud .src.live, .hd-note .src.live { background: var(--ink); color: var(--cream); border-color: var(--ink); opacity: 1; }
 .hud:has(.slip.soon, .slip.late) .hd-note { top: calc(var(--p) * 68); }
 
@@ -62,7 +62,7 @@
 .slam { inset: auto 0 14vh 0; display: grid; place-content: center; }
 
 /* who may be seen when */
-.hud.over > :not(.slam):not(.hd-note):not(.hd-edge), [data-screen=picker] .hud > :not(.hd-note):not(.cash):not(.fly), [data-screen=pause] .hud > * { opacity: 0 !important; visibility: hidden; transition: opacity .15s; }
+.hud.over > :not(.slam):not(.hd-note):not(.hd-edge), [data-screen=picker] .hud > :not(.cash):not(.fly), [data-screen=pause] .hud > * { opacity: 0 !important; visibility: hidden; transition: opacity .15s; }
 .ofd[data-screen=pause] .lesson { visibility: hidden; }
 
 /* ---------------------------------------------------------------- a phone on its side */
