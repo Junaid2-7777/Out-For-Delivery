@@ -117,7 +117,20 @@ export class Stage {
   }
 
   /** Automatic quality: see Governor. Call every frame with the real frame time. */
-  watch(frame: number, auto: boolean): void { if (auto) this.use(this.auto.frame(frame)); }
+  watch(frame: number, auto: boolean): void {
+    if (!auto) return;
+    const next = this.auto.frame(frame);
+    if (next > 0 && !this.spare) this.spare = this.buildSpare();
+    if (this.steps[next].smooth || this.spare?.isReady()) this.use(next);
+  }
+
+  /** The last step prints straight to the screen, which is another program. The driver builds it in the background, or that step would freeze the game for half a second. */
+  private spare: { isReady(): boolean } | null = null;
+  private buildSpare(): { isReady(): boolean } {
+    const r = this.renderer, pass = this.composer.passes[1] as unknown as { scene: THREE.Scene; camera: THREE.Camera; fullscreenMaterial: THREE.Material };
+    const to = r.getRenderTarget(); r.setRenderTarget(null); r.compile(pass.scene, pass.camera); r.setRenderTarget(to);
+    return (r.properties.get(pass.fullscreenMaterial) as { currentProgram?: { isReady(): boolean } }).currentProgram ?? { isReady: () => true };
+  }
 
   resize(): void {
     const w = window.innerWidth, h = window.innerHeight;
