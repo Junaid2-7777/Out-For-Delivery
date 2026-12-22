@@ -36,6 +36,8 @@ export class Hud {
   private steps: HTMLElement[] = []; private hpEls: HTMLElement[] = []; private passiveCount = -1; private heldId: UpgradeId | null = null; private lit = 0;
   private cause = ''; private goalsWait = false; private sx = 0; private sy = 0;
   private boxes: DOMRect[] = []; private boxT = 0;
+  /** where the money box was last measured, so paying out forces no layout */
+  private cashBox: DOMRect | null = null;
 
   constructor(private ctx: GameCtx, private store: Store, private progress: Progress) {
     this.root = el(`<div class="hud" hidden><canvas class="hd-edge"></canvas>
@@ -68,7 +70,7 @@ export class Hud {
 
   resize(w: number, h: number, _rem: number): void {
     const kind: Kind = h > w && w <= 1100 ? 'port' : h < 500 ? 'land' : 'desk';
-    this.w = w; this.h = h; this.boxT = 0; this.kind = kind;
+    this.w = w; this.h = h; this.boxT = 0; this.cashBox = null; this.kind = kind;
     this.p = kind === 'port' ? (w > 700 ? 1.25 : 1) : kind === 'land' ? 0.84 : Math.max(0.8, Math.min(1.3, h / 900));
     this.calls.left = kind === 'land'; this.calls.small = kind !== 'desk';
     this.root.classList.remove('desk', 'port', 'land'); this.root.classList.add(kind);
@@ -164,14 +166,14 @@ export class Hud {
 
   private traits(o: ActiveOrder): string { return o.spec.traits.map((t) => `<p><b class="hd-tag">${TRAIT_WORDS[t][0]}</b> ${TRAIT_WORDS[t][1]}</p>`).join(''); }
   /** The one fold-out under the order strip. A newer note takes its place. */
-  private note(html: string, hold: number, of: ActiveOrder | null): void { this.k.note.innerHTML = html; this.noteT = hold; this.noteOf = of; this.boxT = 0.03; }
+  private note(html: string, hold: number, of: ActiveOrder | null): void { this.k.note.innerHTML = html; this.noteT = hold; this.noteOf = of; this.boxT = 0.05; }
   private newNote(o: ActiveOrder): void { this.note(`<p>Pays <b>Rs <span data-k="pay">${money(this.pay)}</span></b></p>${this.traits(o)}`, 2.6, o); }
 
   /** The sum prints beside the scooter, then flies into the money box and pays. */
   private sum(r: OrderResult): void {
     const f = this.k.fly, up = Math.cos(this.ctx.player.h) < 0, m = r.multiplier > 1.04, u = this.p * 16;
     f.innerHTML = m ? `Rs ${money(r.pay / r.multiplier)} <em>x${r.multiplier.toFixed(1)}</em> = <b>Rs ${money(r.pay)}</b>` : `<b>Rs ${money(r.pay)}</b>`;
-    const x = Math.max(u * 10, Math.min(this.w - u * 10, this.sx)), y = this.sy + u * (up || this.sy < u * 14 ? 5.5 : -7.5), b = this.k.cash.getBoundingClientRect();
+    const x = Math.max(u * 10, Math.min(this.w - u * 10, this.sx)), y = this.sy + u * (up || this.sy < u * 14 ? 5.5 : -7.5), b = this.cashBox ?? this.k.cash.getBoundingClientRect();
     const from = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translateX(-50%)`, to = `translate(${(b.left + b.width / 2).toFixed(0)}px,${(b.top + b.height * 0.2).toFixed(0)}px) translateX(-50%)`;
     this.payT = isCalm() ? 0 : 0.72;
     if (!isCalm()) f.animate([{ transform: `${from} scale(.4) rotate(-6deg)`, opacity: 0 }, { transform: `${from} scale(1.1)`, opacity: 1, offset: 0.16 }, { transform: `${from} scale(1)`, opacity: 1, offset: 0.58, easing: 'cubic-bezier(.6,0,.8,.6)' }, { transform: `${to} scale(.45)`, opacity: 1 }], { duration: 760 });
@@ -205,7 +207,7 @@ export class Hud {
     if (!this.bested && r.mode !== 'free' && best > 0 && r.earnings > best) { this.bested = true; this.calls.say('New best!', 2, 'good'); }
     // Pay target
     flag(k.mult, 'up', live && r.multiplier > 1.04);
-    if (r.multiplier > 1.04) { digits(k.multN, Math.round(r.multiplier * 10), (n) => `x${(n / 10).toFixed(1)}`); cssVar(this.root, '--hold', r.upgrades.includes('thermal') ? 1 : r.multiplierHold); }
+    if (r.multiplier > 1.04) { digits(k.multN, Math.round(r.multiplier * 10), (n) => `x${(n / 10).toFixed(1)}`); const hold = r.upgrades.includes('thermal') ? 1 : r.multiplierHold; cssVar(k.off, '--hold', hold); cssVar(k.hold, '--hold', hold); } // on the two rings alone: a variable on the root restyles the whole sheet
     this.scooter(step, playing); this.kit(step); this.slip(route, step, playing);
     // Damage
     this.hurtT = Math.max(0, this.hurtT - dt * 2.2); cssVar(this.edges, 'opacity', Math.min(1, this.hurt * 1.4)); this.hit = '';
@@ -285,7 +287,7 @@ export class Hud {
   private measure(dt: number): void {
     if ((this.boxT -= dt) > 0) return;
     this.boxT = 0.15; this.boxes = this.kind === 'port' ? [] : [new DOMRect(this.w / 2 - this.p * 180, 0, this.p * 360, this.p * 62)]; // the line of news under the heat bars keeps its place
-    for (const e of this.root.parentElement!.querySelectorAll('.slip:not(.gone), .hd-note.up, .heat, .hd-say, .late-chip, .cash, .mult.up, .ride.up, .hd-lost.up, .passives.up, .mini, .held, .hd-arr, .goals, .lesson, .t-drift, .t-brake, .t-horn, .t-pause, .t-rest')) { const b = e.getBoundingClientRect(); if (b.width) this.boxes.push(b); }
+    for (const e of this.root.parentElement!.querySelectorAll('.slip:not(.gone), .hd-note.up, .heat, .hd-say, .late-chip, .cash, .mult.up, .ride.up, .hd-lost.up, .passives.up, .mini, .held, .hd-arr, .goals, .lesson, .t-drift, .t-brake, .t-horn, .t-pause, .t-rest')) { const b = e.getBoundingClientRect(); if (b.width) { this.boxes.push(b); if (e === this.k.cash) this.cashBox = b; } }
   }
   /** Slides a tab along its edge to the nearest free place. -1 when the edge is full. */
   private free(e: Edge, at: number, lo: number, hi: number, taken: readonly Tab[], self: Tab): number {
