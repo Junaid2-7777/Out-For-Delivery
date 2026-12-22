@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Chaser, GameCtx, GroundItem } from '../types';
 import { CFG, COLOURS } from '../game/config';
-import { clamp, smoothstep } from '../game/math';
+import { clamp, lerp, smoothstep } from '../game/math';
+import { FRAME } from '../world/frame';
 import { PRINT, printMaterial } from './print';
 import { impact } from './impact';
 import { propGeometry } from './models';
@@ -228,7 +229,7 @@ export class Fx {
     for (const c of ctx.chasers) {
       if (c.dead || c.state === 'sleep' || c.state === 'wrecked' || Math.abs(c.x - px) + Math.abs(c.z - pz) > 70) continue;
       const r = c.kind === 'dogs' ? 0.9 : c.kind === 'uncle' ? 2.2 : 1.45;
-      this.ground.add(S.plate, FLAT, c.x, 0.05, c.z, 0, r, r, (c.id * 0.37) % 1, PLATE[c.kind], INK, 0.16 * (c.kind === 'dogs' ? 1 : lit));
+      this.ground.add(S.plate, FLAT, lerp(c.px, c.x, FRAME.mix), 0.05, lerp(c.pz, c.z, FRAME.mix), 0, r, r, (c.id * 0.37) % 1, PLATE[c.kind], INK, 0.16 * (c.kind === 'dogs' ? 1 : lit));
     }
     if (ctx.run.phase !== 'summary') { const r = 1.55 / (1 + Math.max(0, p.y) * 0.25); this.ground.add(S.plate, FLAT, px, 0.05, pz, 0, r, r, 0, PAPER, INK, 0.11 * lit); }
   }

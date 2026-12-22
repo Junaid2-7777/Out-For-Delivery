@@ -3,7 +3,7 @@ import type { GameCtx } from '../types';
 import type { FlowField } from '../world/flow';
 import { FRAME } from '../world/frame';
 import { CFG, COLOURS } from '../game/config';
-import { clamp, damp, lerp } from '../game/math';
+import { clamp, damp, lerp, lerpAngle } from '../game/math';
 import { VIEW } from '../game/view';
 import { FACE, FLAT, Marks } from './fx-marks';
 import { M, MARKER_HOLE, MARKER_SHAPES } from './markers-shapes';
@@ -157,8 +157,8 @@ export class Markers {
         if (f > 0) this.ground.add(M.wake, FLAT, c.x, 0.05, c.z, 0, 5, 5, 0, PAPER, PAPER, f * 0.6);
       } else if (c.kind === 'uncle' && c.state === 'chase' && c.alert > 0.9) {
         charging = true; this.lane = Math.min(1, this.lane + dt * 8);
-        const L = 12 * this.lane, s = Math.sin(c.h), k = Math.cos(c.h);
-        this.ground.add(M.lane, FLAT, lerp(c.px, c.x, FRAME.mix) + s * (L + 2), 0.05, lerp(c.pz, c.z, FRAME.mix) + k * (L + 2), c.h, 1.5, L, 0, RED, RED, 0.9 * this.lane);
+        const L = 12 * this.lane, h = lerpAngle(c.ph, c.h, FRAME.mix), s = Math.sin(h), k = Math.cos(h);
+        this.ground.add(M.lane, FLAT, lerp(c.px, c.x, FRAME.mix) + s * (L + 2), 0.05, lerp(c.pz, c.z, FRAME.mix) + k * (L + 2), h, 1.5, L, 0, RED, RED, 0.9 * this.lane);
       }
     }
     if (!charging) this.lane = 0;
