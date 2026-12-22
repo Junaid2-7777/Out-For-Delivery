@@ -9,7 +9,7 @@ import type { Habits, LocalOrder } from './fallback';
 import { LIMITS, checkDaily, checkDebrief, checkOrders, checkReviews } from './schema';
 import type { DebriefOut, DebriefReq, ReviewKey, ReviewsOut } from './schema';
 
-const READY = 6, DEBRIEF_GAP = 22_000, FINAL_WAIT = 2500;
+const READY = 6, DEBRIEF_GAP = 22_000, FINAL_WAIT = 2500, OPENER_WAIT = 2500;
 
 /** Everything known about the order in the bag right now. */
 interface ReviewSlot { order: ActiveOrder; ac: AbortController; early: ReviewsOut; late: ReviewsOut; horns: number; drift: number; met: Set<ChaserKind> }
@@ -40,6 +40,8 @@ export class ShiftWriter {
 
   private slot: ReviewSlot | null = null;
   private usedReviews = new Set<string>();
+  /** The opening orders repeat, so their reviews are asked for once per visit. */
+  private readonly openers = new Map<string, ReviewsOut>();
 
   private warm: DebriefOut | null = null;
   private warmBusy = false;
@@ -77,7 +79,7 @@ export class ShiftWriter {
   /** Run start: drop everything from the last run and top up the order queue in the background. */
   beginRun(ctx: GameCtx): void {
     this.gen++; this.runAc.abort(); this.runAc = new AbortController();
-    this.slot = null; this.warm = null; this.warmBusy = false; this.warmAt = -1e9; this.final = null; this.finalDone = null;
+    this.slot?.ac.abort(); this.slot = null; this.warm = null; this.warmBusy = false; this.final = null; this.finalDone = null;
     if (this.warmTimer) clearTimeout(this.warmTimer);
     this.warmTimer = null;
     this.met.clear(); this.fate.clear(); this.served = 0; this.sinceSpecial = 9;
@@ -180,7 +182,11 @@ export class ShiftWriter {
     // Live orders arrive with their reviews already written; only a local order still needs to ask.
     if (Object.keys(order.spec.reviews ?? {}).length >= 5) { slot.early = order.spec.reviews!; return; }
     const want: ReviewKey[] = ['perfect', 'good', 'late', 'damaged', 'ruined', 'stolen'];
-    void this.reviews(slot, want, null).then((r) => { if (this.slot === slot) slot.early = r; });
+    const first = order.spec.id === 'first', known = this.openers.get(order.spec.customer);
+    if (first && known) { slot.early = known; return; }
+    const ask = (): void => void this.reviews(slot, want, null).then((r) => { if (first && Object.keys(r).length) this.openers.set(order.spec.customer, r); if (this.slot === slot) slot.early = r; });
+    // The opener waits a moment, so tapping R costs nothing.
+    if (first) setTimeout(() => { if (this.slot === slot) ask(); }, OPENER_WAIT); else ask();
   }
 
   private approach(order: ActiveOrder): void {

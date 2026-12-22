@@ -234,7 +234,7 @@ function hedge(j: Job, key: string, outer: AbortSignal | null, slow = false): Pr
 
 // --------------------------------------------------------------------- limits
 
-const BUCKET = 40, REFILL = 0.7; // calls, calls per second
+const BUCKET = 16, REFILL = 0.25; // calls, calls per second
 const buckets = new Map<string, { n: number; t: number }>();
 function allowed(ip: string): boolean {
   const now = Date.now(), b = buckets.get(ip) ?? { n: BUCKET, t: now };
@@ -281,4 +281,4 @@ export async function handle(req: Request, env: { key?: string; ip?: string } = 
 
 export const GET = (req: Request): Promise<Response> => handle(req);
 export const POST = (req: Request): Promise<Response> => handle(req);
-export const config = { maxDuration: 10 };
+export const config = { maxDuration: 30 };
