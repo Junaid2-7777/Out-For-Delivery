@@ -5,11 +5,11 @@ import { face } from './faces';
 import './tailgate.css';
 
 export type Signal = 'red' | 'amber' | 'green';
-export const COATS: Record<ModeId, string> = { shift: '#ffae1f', daily: '#9fd8b8', rush: '#ff8a6b', free: '#8fc4e6' };
+export const COATS: Record<ModeId, string> = { shift: '#ffb02e', daily: '#9fd8b8', rush: '#ff8a6b', free: '#8fc4e6' };
 /** The truck already stands in index.html; taken before the interface clears its host. */
 const BOOT = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('#boot > .tg');
-/** share of the load at which each coat goes on: bands, body and first word, lotuses, panels, plates */
-const STAGES = [0.04, 0.2, 0.45, 0.62, 0.8];
+/** share of the load at which each coat goes on: name board, lettering, body, lotuses and posts, panels, small plates */
+const STAGES = [0.05, 0.2, 0.42, 0.58, 0.7, 0.86];
 const FROM = 45;
 
 /**
@@ -33,8 +33,9 @@ export class Tailgate {
     this.slots = { title: k.title, modes: k.modes, tabs: k.tabs, plate: k.plate, slogan: k.slogan };
     k.modes.replaceChildren(); k.tabs.replaceChildren();
     this.rig = q('.tg-rig'); this.truck = q('.tg-truck'); this.back = q('.tg-back'); this.lit = q('.tg-dots .lit'); this.coats = [...this.root.querySelectorAll<HTMLElement>('.tg-coat i')];
-    this.truck.prepend(el(`<i class="tg-dog">${face('dogs', 'happy')}</i>`), el(`<i class="tg-charm">${CHARM}</i>`), el(`<i class="tg-mirror"><em>${face('cop')}</em><u>${GLINT}</u></i>`));
-    this.rig.append(el(`<i class="tg-smoke">${`<u>${PUFF}</u>`.repeat(5)}</i>`));
+    this.truck.prepend(el(`<i class="tg-dog">${face('dogs', 'happy')}</i>`), el(`<i class="tg-mirror"><em>${face('cop')}</em><u>${GLINT}</u></i>`));
+    q('.tg-box').before(el(`<i class="tg-charm">${CHARM}</i>`));
+    this.rig.before(el(`<i class="tg-smoke">${`<u>${PUFF}</u>`.repeat(5)}</i>`));
     this.signal('red', FROM);
     setInterval(() => this.idle(), 7000);
   }
@@ -48,7 +49,8 @@ export class Tailgate {
     const dt = Math.min(0.05, (now - this.was) / 1000); this.was = now;
     // creeps a little past the last report, so a long quiet stretch still looks like work
     const to = this.aim < 1 ? Math.min(0.95, this.aim + 0.08) : 1;
-    this.shown = Math.min(to, this.shown + dt * (this.aim >= 1 ? 2.4 : this.shown < this.aim ? 1.1 : 0.05));
+    const pace = this.aim >= 1 ? Math.max(0.7, (1 - this.shown) * 4.5) : this.shown < this.aim ? 0.08 + (to - this.shown) * 2.6 : 0.05;
+    this.shown = Math.min(to, this.shown + dt * pace);
     STAGES.forEach((s, i) => { if (this.shown >= s) this.root.classList.add(`s${i + 1}`); });
     if (this.root.classList.contains('load') && !this.root.classList.contains('green')) this.count(Math.round(1 + (FROM - 1) * (1 - this.shown)));
     this.raf = this.shown < 1 ? requestAnimationFrame(this.step) : 0;
@@ -64,10 +66,10 @@ export class Tailgate {
   /** The close-up eases back until the whole truck stands in the street. */
   async ready(): Promise<void> {
     this.progress(1);
-    if (this.shown < 1 && !isCalm()) await new Promise<void>((r) => { this.full = r; setTimeout(r, 700); });
-    this.root.classList.add('s1', 's2', 's3', 's4', 's5', 'up');
+    if (this.shown < 1 && !isCalm()) await new Promise<void>((r) => { this.full = r; setTimeout(r, 900); });
+    this.root.classList.add('s1', 's2', 's3', 's4', 's5', 's6', 'up');
     this.root.classList.remove('load'); this.signal('red', 1);
-    await new Promise((r) => setTimeout(r, isCalm() ? 0 : 950));
+    await new Promise((r) => setTimeout(r, isCalm() ? 0 : 1050));
   }
 
   /** Chosen mode: one wide brush stroke of the new colour across the whole body. */
@@ -78,7 +80,7 @@ export class Tailgate {
     b.getAnimations().forEach((x) => x.finish());
     b.style.background = c;
     if (isCalm()) { a.style.background = c; return; }
-    b.animate([{ transform: 'translateX(-112%)' }, { transform: 'translateX(4%)' }], { duration: 300, easing: 'cubic-bezier(.4,0,.2,1)' }).onfinish = () => { a.style.background = c; };
+    b.animate([{ transform: 'translateX(-101%)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.4,0,.2,1)' }).onfinish = () => { a.style.background = c; };
   }
 
   honk(): void {
@@ -102,12 +104,16 @@ export class Tailgate {
     if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; } this.shown = this.aim = 1;
     R.classList.remove('load'); R.classList.add('gone', 'off'); this.signal('green');
     if (!isCalm()) {
-      const ms = quick ? 620 : 1050, fill = 'forwards' as const;
+      const ms = quick ? 700 : 1150, fill = 'forwards' as const, r = this.rig, wide = innerWidth > innerHeight;
+      // Everything on a straight road shrinks toward one point, so the scale's origin is that point and the wheels stay on the road.
+      r.style.transformOrigin = `${innerWidth * (wide ? 0.62 : 0.53) - r.offsetLeft}px ${innerHeight * (wide ? 0.45 : 0.55) - r.offsetTop}px`;
+      const away = Array.from({ length: 25 }, (_, i) => ({ transform: `scale(${(1 / (1 + 21 * (i / 24) ** 2.8)).toFixed(4)})` }));
       this.run = [
-        this.rig.animate([{ transform: 'none' }, { transform: 'translateY(1.2%) scale(1.015)', offset: 0.14, easing: 'cubic-bezier(.5,0,.75,.6)' }, { transform: 'translateY(-34%) scale(.05)' }], { duration: ms, fill }),
-        this.rig.animate([{ opacity: 1 }, { opacity: 1, offset: 0.93 }, { opacity: 0 }], { duration: ms, fill }),
-        R.querySelector('.tg-sig')!.animate([{ transform: 'none' }, { transform: 'none', offset: 0.45 }, { transform: 'translateY(-160%)' }], { duration: ms, fill, easing: 'ease-in' }),
-        ...[...R.querySelectorAll('.tg-smoke u')].map((p, i) => p.animate([{ transform: 'scale(0)', opacity: 1 }, { transform: `translate(${(i - 2) * 46}%, ${-20 - (i % 2) * 34}%) scale(${1.7 + (i % 3) * 0.4})`, opacity: 1, offset: 0.7 }, { transform: `translate(${(i - 2) * 60}%, -60%) scale(0)`, opacity: 1 }], { duration: ms * 0.9, delay: i * 26, fill: 'both', easing: 'cubic-bezier(.2,.8,.4,1)' })),
+        r.animate(away, { duration: ms, fill }),
+        r.animate([{ opacity: 1 }, { opacity: 1, offset: 0.86 }, { opacity: 0 }], { duration: ms, fill }),
+        R.querySelector('.tg-sig')!.animate([{ transform: 'none' }, { transform: 'none', offset: 0.1, easing: 'cubic-bezier(.5,0,.7,.4)' }, { transform: 'translateY(-250%)', offset: 0.6 }, { transform: 'translateY(-250%)' }], { duration: ms, fill }),
+        // behind the truck, along the road: the smoke is uncovered as it goes and never crosses the lettering
+        ...[...R.querySelectorAll('.tg-smoke u')].map((p, i) => p.animate([{ transform: `translateX(${(i - 2) * 26}%) scale(0)`, easing: 'cubic-bezier(.2,.7,.3,1)' }, { transform: `translateX(${(i - 2) * 50}%) scale(${1.2 - Math.abs(i - 2) * 0.3})`, offset: 0.42, easing: 'cubic-bezier(.5,0,.7,.4)' }, { transform: `translateX(${(i - 2) * 62}%) scale(0)` }], { duration: ms * 0.92, delay: Math.abs(i - 2) * 30, fill: 'both' })),
       ];
       const skip = () => this.run.forEach((a) => a.finish());
       const arm = setTimeout(() => { addEventListener('keydown', skip); addEventListener('pointerdown', skip); }, 60); // not the press that started it
@@ -115,12 +121,14 @@ export class Tailgate {
       clearTimeout(arm); removeEventListener('keydown', skip); removeEventListener('pointerdown', skip);
       if (!R.classList.contains('gone')) return; // shown again meanwhile
     }
-    R.hidden = true; this.run.forEach((a) => a.cancel()); this.run = [];
+    R.hidden = true; this.rest();
   }
+
+  private rest(): void { this.run.forEach((a) => a.cancel()); this.run = []; this.rig.style.transformOrigin = ''; }
 
   /** Back at the light, no intro. */
   show(): void {
-    this.run.forEach((a) => a.cancel()); this.run = [];
+    this.rest();
     this.root.classList.remove('gone', 'off'); this.root.hidden = false;
     if (this.root.classList.contains('load')) return;
     this.root.classList.add('up'); this.signal('red', 1);
