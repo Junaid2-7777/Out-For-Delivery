@@ -181,7 +181,7 @@ export function debriefFacts(r: DebriefReq, who: ChaserKind | null): Fact[] {
   if (h.favourite && h.favourite !== h.hideout) habit.push(fact(`Spends time in ${ZONE[h.favourite][0]}`, ZONE[h.favourite][1]));
   if (h.side) habit.push(fact(`Turns ${h.side} ${Math.round(h.sideShare * 100)}% of the time`, [h.side, 'turn', 'turns', 'turning']));
   if (h.driftShare > 0.2) habit.push(fact('Drifts round everything', ['drift', 'drifts', 'drifting'], `${Math.round(h.driftShare * 100)}% of the ride`));
-  else if (h.driftShare < 0.05) habit.push(fact('Almost never drifts', ['drift', 'drifts', 'drifting']));
+  else if (h.driftShare < 0.05 && r.seconds >= 30) habit.push(fact('Almost never drifts', ['drift', 'drifts', 'drifting']));
   if (r.end) shift.push(fact(`${CAUSE[r.end.cause][0]}, at ${ZONE[r.end.zone][0]}`, [...CAUSE[r.end.cause][1], ...ZONE[r.end.zone][1]]));
   if (s.bites) shift.push(fact(plural(s.bites, 'dog bite'), ['bite', 'bites', 'bitten', 'dog', 'dogs']));
   if (s.redLights) shift.push(fact(plural(s.redLights, 'red light') + ' run', ['light', 'lights', 'signal', 'signals', 'red']));

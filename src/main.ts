@@ -129,8 +129,8 @@ async function boot(): Promise<void> {
     audio.update(ctx, real, game.timeScale);
     ui.update(ctx, rig.cam, game.route, real);
     stage.speed += ((p.nitro > 0 && !ctx.settings.reducedMotion ? 1 : 0) - stage.speed) * damp(8, real);
+    stage.watch(real, ctx.settings.quality === 'auto' && !document.hidden && !params.has('auto')); // before the draw: a resize clears the canvas
     stage.render(rig.focus, ppos, real, clock);
-    stage.watch(real, ctx.settings.quality === 'auto' && !document.hidden && !params.has('auto'));
   };
   requestAnimationFrame(tick);
   if (import.meta.env.DEV) Object.assign(window, { __game: game, __stage: stage, __cam: rig, __input: input, THREE });

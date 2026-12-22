@@ -52,7 +52,7 @@ export class Nav {
   set(rows: HTMLElement[][], r = 0, c = 0): void {
     this.rows = rows; this.r = r; this.c = c;
     rows.forEach((row, i) => row.forEach((b, j) => {
-      b.onpointerenter = (e) => { if (e.pointerType === 'mouse' && (this.r !== i || this.c !== j)) { this.r = i; this.c = j; this.paint(); this.blip('move'); } };
+      b.onpointerenter = (e) => { if (e.pointerType === 'mouse' && !b.dataset.pf && (this.r !== i || this.c !== j)) { this.r = i; this.c = j; this.paint(); this.blip('move'); } };
       b.onpointerdown = (e) => { e.preventDefault(); if (e.pointerType !== 'mouse') { this.r = i; this.c = j; this.paint(); } };
       b.onmousedown = (e) => e.preventDefault(); // never take focus: Enter would then fire twice
     }));

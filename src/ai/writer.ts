@@ -241,10 +241,10 @@ export class ShiftWriter {
     this.met.set(kind, name); this.warmUp();
   }
 
-  /** Keeps a recent debrief ready: one call at a time, never closer than 22 seconds apart, because the provider's rate limit is shared. */
+  /** Keeps a recent debrief ready: one call at a time, never closer than 22 seconds apart, because the provider's rate limit is shared, and none in the first 12 seconds, when there is nothing true to say yet. */
   private warmUp(): void {
     if (this.warmTimer || this.final || this.ctx.run.phase !== 'playing') return;
-    const wait = this.warmAt + DEBRIEF_GAP - Date.now(), gen = this.gen;
+    const wait = Math.max(this.warmAt + DEBRIEF_GAP - Date.now(), (12 - this.ctx.run.time) * 1000), gen = this.gen;
     if (this.warmBusy || wait > 0) {
       this.warmTimer = setTimeout(() => { this.warmTimer = null; if (gen === this.gen) this.warmUp(); }, Math.max(wait, 500));
       return;

@@ -6,15 +6,15 @@ import { Rng } from '../game/rng';
 const U = CFG.upgrades;
 
 export const UPGRADE_INFO: Record<UpgradeId, { name: string; type: 'active' | 'passive'; line: string }> = {
-  nitro: { name: 'Nitro', type: 'active', line: 'Press E for a burst. Near misses refill it.' },
-  biscuits: { name: 'Biscuit packet', type: 'active', line: 'Press E to scatter. Dogs stop to eat.' },
+  nitro: { name: 'Nitro', type: 'active', line: 'A burst of speed. Near misses refill it.' },
+  biscuits: { name: 'Biscuit packet', type: 'active', line: 'Scatters a snack. Dogs stop to eat.' },
   oil: { name: 'Leaky oil bottle', type: 'passive', line: 'Drifting leaves a slick that spins chasers out.' },
   airhorn: { name: 'Air horn', type: 'passive', line: 'Your horn stuns dogs and parts traffic.' },
-  decoy: { name: 'Decoy bag', type: 'active', line: 'Press E to drop a fake order. Everyone falls for it.' },
+  decoy: { name: 'Decoy bag', type: 'active', line: 'Drops a fake order. Everyone falls for it.' },
   handbrake: { name: 'Handbrake turn', type: 'passive', line: 'Tap brake while drifting for an instant 180.' },
   longarm: { name: 'Long arm', type: 'passive', line: 'Deliver from twice as far away.' },
   thermal: { name: 'Thermal bag', type: 'passive', line: 'Your multiplier never decays. Hits still hurt.' },
-  bone: { name: 'Big bone', type: 'active', line: 'Press E to throw. The pack chases whoever it hits.' },
+  bone: { name: 'Big bone', type: 'active', line: 'Throw it. The pack chases whoever it hits.' },
   helmet: { name: 'Better helmet', type: 'passive', line: 'One more heavy hit, and whoever rams you gets wrecked too.' },
   tatkal: { name: 'Tatkal pass', type: 'passive', line: 'Red lights raise your multiplier, not your heat.' },
 };

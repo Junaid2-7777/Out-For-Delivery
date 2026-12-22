@@ -121,12 +121,12 @@ ${r.want.map((k) => `${k}: ${WHAT[k]}`).join('\n')}`,
   };
 }
 
-function habits(s: DebriefReq['style']): string {
+function habits(s: DebriefReq['style'], seconds: number): string {
   const f: string[] = [];
   if (s.hideout) f.push(`shakes off chasers at ${ZONE[s.hideout]}`);
   if (s.favourite) f.push(`spends a lot of time in ${ZONE[s.favourite]}`);
   if (s.side) f.push(`turns ${s.side} ${Math.round(s.sideShare * 100)}% of the time`);
-  if (s.driftShare > 0.2) f.push('drifts round everything'); else if (s.driftShare < 0.05) f.push('almost never drifts');
+  if (s.driftShare > 0.2) f.push('drifts round everything'); else if (s.driftShare < 0.05 && seconds >= 30) f.push('almost never drifts');
   return f.join('; ') || 'no clear habit yet, just rides fast';
 }
 
@@ -151,7 +151,7 @@ ${r.end ? `Shift over: ${ended[r.end.cause]}, at ${ZONE[r.end.zone]}.` : 'The sh
 ${r.deliveries} delivered, ${r.failures} failed, ${r.seconds} seconds, earned ${r.earnings} rupees.
 Orders: ${r.orders.map((o) => `${o.dish} ${did[o.outcome]}${o.bites ? ', rider bitten' : ''}${o.honked ? ', honked at the door' : ''}`).join(' | ') || 'none finished'}.
 Events: ${s.nearMisses} near misses, ${s.wrecks} chasers wrecked, ${s.chaserOnChaser} crashed into each other, ${s.redLights} red lights run, ${s.bites} dog bites.
-Rider's habits: ${habits(r.style)}.
+Rider's habits: ${habits(r.style, r.seconds)}.
 ${r.nemeses.map((n) => `Chaser ${n.kind}: ${n.name || n.kind}, ${VOICE[n.kind]}. Met ${n.meetings} times, last time ${n.lastOutcome || 'nothing settled'}.${n.lastTactic ? ` Last tactic ${n.lastTactic}.` : ''} Tactics: ${TACTICS[n.kind].map((t) => `${t} = ${TACTIC[t]}`).join('; ')}.`).join('\n')}
 END DATA`,
     check: (v) => { const d = checkDebrief(v, met); return d.headline && d.dispatch && d.grudges.length >= Math.ceil(met.length / 2) ? d : null; },

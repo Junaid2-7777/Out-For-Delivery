@@ -143,7 +143,7 @@ export class Hud {
   show(): void {
     const { run } = this.ctx, k = this.k;
     k.slam.textContent = k.fly.textContent = ''; k.note.replaceChildren(); this.calls.reset();
-    this.shown = run.earnings; this.hurtT = this.payT = this.endT = this.doneT = this.noteT = this.kitT = this.lostT = 0; this.cause = this.lost = this.hit = '';
+    this.shown = run.earnings; this.hurtT = this.payT = this.endT = this.doneT = this.noteT = this.kitT = this.lostT = 0; this.cause = this.lost = this.hit = ''; flag(k.slip, 'won', false); flag(k.slip, 'lostit', false);
     this.rideT = 3; this.noteAfter = this.noteOf = null; this.passiveCount = -1; this.heldId = null; k.held.hidden = true; this.lit = 0;
     this.bested = false; this.fresh = !!run.order; this.pay = run.order ? worth(run.order, run) : 0;
     // A first-time rider has enough to read, so the goals wait for the first upgrade.
@@ -271,7 +271,7 @@ export class Hud {
     if (o.stolenBy !== null) for (const c of ctx.chasers) if (c.id === o.stolenBy) thief = c;
     const name = thief ? `Ram ${thief.name || KIND_SHORT[thief.kind]}` : t.name, m = route.metres(p.x, p.z);
     text(k.dest, name); flag(k.slip, 'mid', name.length > 11 && name.length <= 14); flag(k.slip, 'long', name.length > 14);
-    text(k.todo, thief ? 'Stolen!' : drop ? '' : 'Pick up');
+    text(k.todo, thief ? 'Stolen!' : drop ? (o.timeLeft <= 0 ? 'Late' : '') : 'Pick up');
     num(k.m, thief ? Math.round(Math.hypot(thief.x - p.x, thief.z - p.z)) : Math.round((m > 1e6 ? Math.hypot(t.x - p.x, t.z - p.z) : m) / 10) * 10, (n) => `${n} m`);
     if (thief && this.k.foe.dataset.kind !== thief.kind) { k.foe.dataset.kind = thief.kind; k.foe.innerHTML = KIND_ICON[thief.kind]; }
     const left = Math.ceil(o.timeLeft), soon = drop && !thief && left <= 8 && left > 0;

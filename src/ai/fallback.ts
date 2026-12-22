@@ -209,13 +209,13 @@ export const GRUDGE_LINES: Record<ChaserKind, Partial<Record<Tactic, readonly st
   cop: {
     roadblock_favourite: ['Every time, {zone}. I have ordered barricades for it.', 'I have put a barricade {at} {zone}. I signed for it myself.', 'Always {side}, you people. Now there is a barricade on the {side}.', 'Nice riding. I filed it. Then I filed for a barricade.'],
     wait_at_favourite: ['You run to {zone}. I will be there, with tea.', '{Zone} again? I will save petrol and wait.', 'Always a {side} turn. I will be standing on your {side}.', 'I am too old to chase. I am the right age to wait.'],
-    early_backup: ['Last time I came alone. That is in the report. Not again.', 'You lost me {at} {zone}. I have told my colleagues.', 'All that drifting. I have asked for a second jeep to watch.'],
+    early_backup: ['I came alone today. That is in the report. Not again.', 'You lost me {at} {zone}. I have told my colleagues.', 'All that drifting. I have asked for a second jeep to watch.'],
     cut_through_market: ['You take the long way. I take the market.', 'Everyone clears the market for a jeep. Ask the fish sellers.', '{Side} turn, {side} turn. I will just come through the market.'],
   },
   dogs: {
     split_flank: ['You always turn {side}. Half of us will be there.', 'We talked. Two behind you, two on your {side}.', 'One bark from the left. The bite comes from the right.', 'You drift, we split. We voted.'],
     ambush_lane: ['We know you like {zone}. We sleep there now.', '{Zone}? All ours. You are just the food that visits.', 'We will not bark first this time. We discussed it.'],
-    long_leash: ['We stopped at the corner last time. Corners are cancelled.', 'You thought we get tired near {zone}. We thought so too.', 'You are fast. We have nothing else on today.'],
+    long_leash: ['We stopped at the corner today. Corners are cancelled.', 'You thought we get tired near {zone}. We thought so too.', 'You are fast. We have nothing else on today.'],
     bigger_pack: ['We told our cousins about you. They are free.', 'You got away {at} {zone}. So we held interviews.', 'You drift nicely. Everyone is coming to see.'],
   },
   uncle: {

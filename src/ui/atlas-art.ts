@@ -23,7 +23,7 @@ export function layoutSheet(map: WorldMap, aspect: number): Sheet {
     return { x, z, w, h, wide, title: { x: tx, z: z + h * 0.075, w: tw }, legend: { x: tx + tw * 0.03, z: z + h * 0.655, w: tw * 0.6 }, rose: { x: tx + tw * 0.84, z: z + h * 0.79, r: tw * 0.17 } };
   }
   const w = cw + m * 2, h = Math.max(ch + m * 2 + w * 0.62, w / a), spare = h - ch - m * 2, x = cx0 - m, top = Math.max(w * 0.36, spare * 0.48), z = cz0 - m - top, foot = cz0 + ch;
-  return { x, z, w, h, wide, title: { x: x + w * 0.2, z: z + m * 1.4, w: w * 0.6 }, legend: { x: x + m * 1.8, z: foot + m * 0.7, w: w * 0.5 }, rose: { x: x + w * 0.8, z: foot + (spare - top) * 0.5 + 2, r: Math.min(w * 0.13, (spare - top) * 0.38) } };
+  return { x, z, w, h, wide, title: { x: x + w * 0.2, z: z + m * 1.4, w: w * 0.6 }, legend: { x: x + m * 1.8, z: foot + m * 0.7, w: Math.min(w * 0.5, (spare - top) * 1.15) }, rose: { x: x + w * 0.8, z: foot + (spare - top) * 0.5 + 2, r: Math.min(w * 0.13, (spare - top) * 0.38) } };
 }
 
 // ---------------------------------------------------------------- names and drawings, keyed by world position
