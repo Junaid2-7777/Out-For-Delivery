@@ -2,13 +2,21 @@ import type { Chaser, GameCtx } from '../types';
 import { CFG } from '../game/config';
 import { clamp, damp } from '../game/math';
 import { PRINT } from '../render/print';
-import { Kit, saturator } from './kit';
+import { Kit, saturator, type Make } from './kit';
 import { Music, type Special } from './music';
 import { Sfx } from './sfx';
 import { Voices, type Line, type Who } from './voice';
 
 /** A sound that never stops, only gets louder and quieter. */
 interface Loop { g: GainNode; pan: StereoPannerNode }
+
+/** Sounds with dozens of parts, printed early so that the worst moment of a run is not also its worst frame. */
+const big = (f: (s: Sfx, o: AudioNode, t: number) => void): Make => (k, o, t) => f(new Sfx(k), o, t);
+const BIG: Record<string, [number, Make]> = {
+  wreck0: [0.9, big((s, o, t) => s.wreck(o, t))], wreck1: [0.9, big((s, o, t) => s.wreck(o, t))],
+  callcop: [1.6, big((s, o, t) => s.call(o, t, 'cop'))], calldogs: [1.9, big((s, o, t) => s.call(o, t, 'dogs'))], calluncle: [1.8, big((s, o, t) => s.call(o, t, 'uncle'))], callrival: [1.6, big((s, o, t) => s.call(o, t, 'rival'))],
+  won: [1.9, big((s, o, t) => s.callEnd(o, t, true))], win: [2.4, big((s, o, t) => s.win(o, t))], prize: [2.1, big((s, o, t) => s.prize(o, t))],
+};
 
 /** Master chain: soft saturation of peaks, then a limiter, then a safety trim. */
 export function masterChain(ac: BaseAudioContext): { input: GainNode; out: GainNode } {
@@ -70,7 +78,8 @@ export class GameAudio {
     this.uiBus = this.gain(1); this.uiBus.connect(this.main); this.endBus = this.gain(1); this.endBus.connect(this.main);
     this.worldBus.connect(this.sfxBus).connect(this.main); this.duck.connect(this.musicBus).connect(this.main);
     this.ambBus = this.gain(1); this.ambBus.connect(this.sfxBus); this.voxBus = this.gain(0.9); this.voxTo = this.filter('highpass', 180); this.voxBus.connect(this.voxTo).connect(this.sfxBus);
-    this.music = new Music(ac, this.duck, this.kit); this.music.start();
+    this.music = new Music(ac, this.duck, this.kit); this.music.start(); this.music.rehearse();
+    for (const [k, [sec, make]] of Object.entries(BIG)) this.kit.print(k, sec, make);
     for (let i = 0; i < 14; i++) { const p = ac.createStereoPanner(), g = this.gain(1); g.connect(p).connect(this.worldBus); this.pans.push(p); this.panGain.push(g); }
 
     const noise = ac.createBufferSource(); noise.buffer = this.kit.noise; noise.loop = true; noise.start();
@@ -131,6 +140,7 @@ export class GameAudio {
     const out = o.x === undefined ? this.voxBus : this.near(o.x, o.z!, 1.5), d = this.voices.say(out, u, who, line, (o.g ?? 1) * 0.62, o.rate); if (!d) return;
     this.talkEnd = u + d + (rank > 1 ? 0.6 : 1.4); this.talkRank = rank; if (!o.after) this.dip(0.62, 0.2, d * 0.8);
   }
+  private big(key: string, o: AudioNode, t: number): void { this.kit.hit(key, BIG[key][0], o, t, 1, BIG[key][1]); }
   /** Voices carry further than bumps do. */
   private near(x: number, z: number, level: number): GainNode { const d = Math.hypot(x - this.ctx.player.x, z - this.ctx.player.z); return this.at(x, z, level * Math.min(3, 1 + (d / 13) ** 2) / (1 + d / 30)); }
 
@@ -168,9 +178,10 @@ export class GameAudio {
     bus.on('horn', () => { if (this.ok('horn', 0.2)) this.fx.toot(this.sfxBus, this.t, ctx.run.upgrades.includes('airhorn')); });
     bus.on('redLight', () => { if (this.ok('red', 0.5)) { this.kit.tone(this.sfxBus, this.t, { type: 'square', f: 988, g: 0.09, d: 0.03, hold: 0.02, lp: 3000 }); this.kit.hiss(this.sfxBus, this.t + 0.06, { type: 'highpass', f: 3000, g: 0.3, d: 0.05 }); } });
     bus.on('heat', (e) => { if (this.title || !this.ok('heat', 0.5)) return; if (e.up) this.fx.heatUp(this.sfxBus, this.t, e.level); else this.fx.run(this.sfxBus, this.t, [69, 66, 62], 0.08, 0.12); });
-    bus.on('chaserSpawn', (e) => { const c = e.chaser; if (!this.ok('spawn' + c.kind, 0.6)) return; if (e.announced) { this.fx.sting(this.sfxBus, this.t + (c.kind === 'cop' ? 0.45 : 0.05), c.kind); this.dip(0.45, 0.35); } if (e.announced && c.kind !== 'dogs') this.say(c.kind, 'go', { x: c.x, z: c.z, rank: 2, after: c.kind === 'cop' ? 1.35 : 1 }); if (c.kind === 'cop') this.fx.whistle(this.sfxBus, this.t); else if (c.kind === 'uncle') this.fx.honk(this.at(c.x, c.z, 1.6), this.t, 246, 0.75); else if (c.kind === 'rival' && !e.announced) this.fx.run(this.sfxBus, this.t, [86, 85, 82, 81], 0.06, 0.15, 'square'); });
+    // A late-shift special brings its own fanfare in the same moment, and then nobody else gets one.
+    bus.on('chaserSpawn', (e) => queueMicrotask(() => { if (this.ac && this.ac.currentTime < this.gate.get('special')!) return; const c = e.chaser; if (!this.ok('spawn' + c.kind, 0.6)) return; if (e.announced) { this.fx.sting(this.sfxBus, this.t + (c.kind === 'cop' ? 0.45 : 0.05), c.kind); this.dip(0.45, 0.35); } if (e.announced && c.kind !== 'dogs') this.say(c.kind, 'go', { x: c.x, z: c.z, rank: 2, after: c.kind === 'cop' ? 1.35 : 1 }); if (c.kind === 'cop') this.fx.whistle(this.sfxBus, this.t); else if (c.kind === 'uncle') this.fx.honk(this.at(c.x, c.z, 1.6), this.t, 246, 0.75); else if (c.kind === 'rival' && !e.announced) this.fx.run(this.sfxBus, this.t, [86, 85, 82, 81], 0.06, 0.15, 'square'); }));
     bus.on('chaserWake', (e) => { if (e.chaser.kind === 'dogs' && this.ok('wake', 0.25)) { this.woof(this.at(e.chaser.x, e.chaser.z, 1.3), e.chaser.id, 3); if (!this.title) this.dip(0.55, 0.25); } });
-    bus.on('chaserWreck', (e) => { if (!this.ok('wreck', 0.1)) return; const o = this.at(e.x, e.z, 1.15); if (e.chaser.kind === 'dogs') this.fx.yelp(o, this.t); else { this.fx.wreck(o, this.t); this.dip(0.3, 0.16); this.fx.run(this.sfxBus, this.t + 0.16, [74, 78, 81], 0.05, 0.16); this.say(e.chaser.kind as Who, 'ouch', { x: e.x, z: e.z, rank: 2, after: 0.3 }); } });
+    bus.on('chaserWreck', (e) => { if (!this.ok('wreck', 0.1)) return; const o = this.at(e.x, e.z, 1.15); if (e.chaser.kind === 'dogs') this.fx.yelp(o, this.t); else { this.big('wreck' + (Math.random() * 2 | 0), o, this.t); this.dip(0.3, 0.16); this.fx.run(this.sfxBus, this.t + 0.16, [74, 78, 81], 0.05, 0.16); this.say(e.chaser.kind as Who, 'ouch', { x: e.x, z: e.z, rank: 2, after: 0.3 }); } });
     bus.on('orderNew', () => { if (ctx.run.time > 0.5 && this.ok('order', 0.3)) { this.fx.bell(this.sfxBus, this.t, 81, 0.22, 0.25); this.fx.bell(this.sfxBus, this.t + 0.09, 86, 0.22, 0.25); this.fx.bell(this.sfxBus, this.t + 0.24, 81, 0.18, 0.3); } });
     bus.on('orderPickup', () => { if (this.ok('pickup', 0.3)) { this.fx.stamp(this.sfxBus, this.t); this.fx.run(this.sfxBus, this.t + 0.03, [69, 74, 78], 0.06, 0.3); } });
     bus.on('orderNear', () => { if (this.ok('ordernear', 1)) this.fx.run(this.sfxBus, this.t, [81, 81], 0.1, 0.1); });
@@ -186,10 +197,10 @@ export class GameAudio {
     });
     bus.on('bank', (e) => { if (this.ok('bank', 0.4)) this.fx.bank(this.sfxBus, this.t + 0.72, e.tier); });
     bus.on('special', (e) => { // the call, then their own tune until it is settled
-      if (!this.ok('special', 1)) return; this.gate.set('popup', this.ac!.currentTime + 0.8); this.fx.call(this.sfxBus, this.t, e.kind); this.dip(0.3, 0.3, 1); this.music.special = ({ uncle: 'convoy', cop: 'squad', dogs: 'dogs', rival: 'fleet' } as const)[e.kind] satisfies Special;
-      if (e.kind === 'dogs') this.voices.howl(this.voxBus, this.t + 1.3, 0.4); else this.say(e.kind, 'go', { rank: 2, after: 1.5 });
+      if (!this.ok('special', 1)) return; this.gate.set('popup', this.ac!.currentTime + 0.8); this.big('call' + e.kind, this.sfxBus, this.t); this.dip(0.3, 0.3, 1); this.music.special = ({ uncle: 'convoy', cop: 'squad', dogs: 'dogs', rival: 'fleet' } as const)[e.kind] satisfies Special;
+      if (e.kind === 'dogs') this.voices.howl(this.voxBus, this.t + 1.3, 0.4); else this.say(e.kind, 'go', { rank: 3, after: 1.5, g: 1.15 });
     });
-    bus.on('specialEnd', (e) => { this.music.special = ''; if (!this.ok('specialEnd', 1)) return; this.gate.set('popup', this.ac!.currentTime + 0.8); this.fx.callEnd(this.sfxBus, this.t, e.wiped); this.dip(0.4, 0.3, 0.7); if (e.wiped) for (let i = 0; i < 5; i++) this.voices.say(this.voxBus, this.t + 0.5 + i * 0.05, 'crowd', 'win', 0.13, 0.78 + i * 0.13); });
+    bus.on('specialEnd', (e) => { this.music.special = ''; if (!this.ok('specialEnd', 1)) return; this.gate.set('popup', this.ac!.currentTime + 0.8); if (e.wiped) this.big('won', this.sfxBus, this.t); else this.fx.callEnd(this.sfxBus, this.t, false); this.dip(0.4, 0.3, 0.7); if (e.wiped) for (let i = 0; i < 5; i++) this.voices.say(this.voxBus, this.t + 0.5 + i * 0.05, 'crowd', 'win', 0.13, 0.78 + i * 0.13); });
     bus.on('district', (e) => { this.zone = e.zone; if (!this.title && this.ok('place', 2)) this.fx.place(this.sfxBus, this.t, e.first); });
     bus.on('lesson', (e) => { if (!this.ok('lesson' + +e.done, 0.3)) return; this.fx.lesson(this.sfxBus, this.t, e.done); if (e.done) this.dip(0.6, 0.2, 0.25); });
     bus.on('popup', (e) => { // a small tick beside the words; the big events bring their own sound
@@ -214,11 +225,11 @@ export class GameAudio {
     bus.on('tally', (e) => {
       if (!this.ok('tally', 0.5)) return; const t = this.t, n = Math.min(12, e.stamps);
       for (let i = 0; i < n; i++) this.fx.cardStamp(this.endBus, t + i * 0.08, i);
-      if (e.prize) this.fx.prize(this.endBus, t + n * 0.08 + (this.newBest ? 1 : 0.3));
+      if (e.prize) this.big('prize', this.endBus, t + n * 0.08 + (this.newBest ? 1 : 0.3));
     });
     bus.on('runEnd', (e) => {
       if (!this.ok('end', 0.5)) return; const t = this.t + 0.12, o = this.endBus, f = this.fx; this.music.drop(); this.newBest = e.isBest;
-      if (e.cause === 'wrecked') { f.wreck(o, this.t); f.sad(o, t + 0.5); }
+      if (e.cause === 'wrecked') { this.big('wreck0', o, this.t); f.sad(o, t + 0.5); }
       else if (e.cause === 'busted') { f.whistle(o, t); f.brass(o, t + 0.62, [57, 63], 0.1); f.brass(o, t + 0.8, [56, 62], 0.1); f.brass(o, t + 0.98, [50, 57], 0.5); f.stamp(o, t + 1.3); this.talkEnd = 0; this.voices.say(o, t + 1.45, 'cop', 'win', 0.45); }
       else if (e.cause === 'deactivated') { f.run(o, t, [86, 82, 78, 75, 70, 66], 0.1, 0.18, 'square', 0.14); f.stamp(o, t + 0.75); f.sad(o, t + 0.85); }
       else f.run(o, t, [74, 69], 0.1, 0.14);
@@ -281,7 +292,8 @@ export class GameAudio {
     // Somebody chasing you has something to say about it, now and then.
     this.chatT -= dt; if (this.chatT <= 0) { const c = unc && ud < 26 ? unc : cop && cd < 26 ? cop : null; if (c) { this.chatT = 7 + Math.random() * 5; this.say(c.kind as Who, 'go', { x: c.x, z: c.z, g: 0.85 }); } else this.chatT = 1; }
     this.street(dt, live, p.x, p.z, m.night);
-    pan(this.siren, cop, 0.02 + 0.075 * Math.pow(1 - cd / 70, 2)); pan(this.growl, dog, 0.18 * (1 - dd / 14)); pan(this.rev, unc, 0.13 * (1 - ud / 55) * (0.5 + 0.5 * (unc?.alert ?? 0)));
+    pan(this.siren, cop, (0.02 + 0.075 * Math.pow(1 - cd / 70, 2)) * (m.special === 'squad' ? 0.25 : 1)); // the band has the siren then
+    pan(this.growl, dog, 0.18 * (1 - dd / 14)); pan(this.rev, unc, 0.13 * (1 - ud / 55) * (0.5 + 0.5 * (unc?.alert ?? 0)));
     if (unc) set(this.revO.frequency, (48 + Math.hypot(unc.vx, unc.vz) * 3.4 + unc.alert * 26) * bend, 0.05);
     this.barkT -= dt; if (dog && this.barkT <= 0 && this.ok('bark', 0.3)) { this.barkT = 0.45 + Math.random() * 0.9; this.woof(this.at(dog.x, dog.z), dog.id, 1 + (Math.random() * 2.4 | 0)); }
     this.uncleT -= dt; if (unc && unc.alert > 0.85 && this.uncleT <= 0) { this.uncleT = 2.2; this.fx.honk(this.at(unc.x, unc.z, 1.4), this.t, 246, 0.5); }
@@ -299,7 +311,7 @@ export class GameAudio {
   private paperwork(): void {
     const fin = document.querySelector<HTMLElement>('.endrun .fin'); if (!fin) return; const o = this.endBus, t = this.t;
     if (fin.style.visibility === 'hidden') { if (!this.shown) { this.shown = 1; this.fx.stamp(o, t + 0.86); } return; }
-    const at = t + 0.42 + (this.shown ? 0.17 : 0); this.shown = 2; this.fx.receipt(o, at); if (this.newBest) this.fx.win(o, at + 0.86);
+    const at = t + 0.42 + (this.shown ? 0.17 : 0); this.shown = 2; this.fx.receipt(o, at); if (this.newBest) this.big('win', o, at + 0.86);
   }
   /** What this corner of the city sounds like when nobody is chasing you. */
   private street(dt: number, live: boolean, x: number, z: number, night: number): void {

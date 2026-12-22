@@ -34,7 +34,11 @@ export interface ToneOpts {
 }
 export interface NoiseOpts { type?: BiquadFilterType; f: number; to?: number; q?: number; g: number; a?: number; d: number; hold?: number; rate?: number }
 
+export type Make = (k: Kit, o: AudioNode, t: number) => void;
+
 export class Kit {
+  /** a rehearsal: nothing sounds, but every hit asked for gets printed */
+  ghost = false;
   readonly noise: AudioBuffer;
   private baked = new Map<string, AudioBuffer | null>(); private queue: (() => void | Promise<void>)[] = []; private busy = false; private live: boolean;
   constructor(readonly ac: Ctx, noise?: AudioBuffer) { this.noise = noise ?? noiseBuffer(ac); this.live = !(ac instanceof OfflineAudioContext); }
@@ -43,19 +47,23 @@ export class Kit {
    * A sound used over and over. The first time it is played from its parts; meanwhile an
    * idle moment prints it to a buffer, and from then on it costs a single node.
    */
-  hit(key: string, sec: number, out: AudioNode, t: number, g: number, make: (k: Kit, o: AudioNode, t: number) => void, rate = 1): void {
+  hit(key: string, sec: number, out: AudioNode, t: number, g: number, make: Make, rate = 1): void {
+    if (this.ghost) { this.print(key, sec, make); return; }
     const b = this.baked.get(key); if (b) { this.play(out, t, b, g, rate); return; }
     const o = this.ac.createGain(); o.gain.value = g; o.connect(out); make(this, o, t);
     if (!this.live) return;
     setTimeout(() => o.disconnect(), Math.max(0, t - this.ac.currentTime + sec) * 1000 + 300);
-    if (b === undefined && this.baked.size < 420) {
-      this.baked.set(key, null);
-      this.later(async () => {
-        const sr = this.ac.sampleRate, oc = new OfflineAudioContext(1, Math.ceil(sr * sec), sr);
-        make(new Kit(oc, this.noise), oc.destination, 0);
-        const r = await oc.startRendering().catch(() => null); if (r) this.baked.set(key, r); else this.baked.delete(key);
-      });
-    }
+    this.print(key, sec, make);
+  }
+  /** Prints a sound before anybody needs it. */
+  print(key: string, sec: number, make: Make): void {
+    if (!this.live || this.baked.has(key) || this.baked.size > 480) return;
+    this.baked.set(key, null);
+    this.later(async () => {
+      const sr = this.ac.sampleRate, oc = new OfflineAudioContext(1, Math.ceil(sr * sec), sr);
+      make(new Kit(oc, this.noise), oc.destination, 0);
+      this.baked.set(key, await oc.startRendering().catch(() => null));
+    });
   }
   /** One job per idle moment; never during a busy frame. */
   later(job: () => void | Promise<void>): void { this.queue.push(job); if (!this.busy) { this.busy = true; this.idle(); } }
@@ -79,6 +87,7 @@ export class Kit {
   }
 
   tone(out: AudioNode, t: number, o: ToneOpts): void {
+    if (this.ghost) return;
     const osc = this.ac.createOscillator(), g = this.ac.createGain(); osc.type = o.type ?? 'sine';
     osc.frequency.setValueAtTime(o.f, t);
     if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + (o.glide ?? o.d));
@@ -92,6 +101,7 @@ export class Kit {
   }
 
   hiss(out: AudioNode, t: number, o: NoiseOpts): void {
+    if (this.ghost) return;
     const s = this.ac.createBufferSource(), f = this.ac.createBiquadFilter(), g = this.ac.createGain();
     s.buffer = this.noise; s.loop = true; s.playbackRate.value = o.rate ?? 1; f.type = o.type ?? 'bandpass'; f.Q.value = o.q ?? 1;
     f.frequency.setValueAtTime(o.f, t); if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + (o.a ?? 0.002) + (o.hold ?? 0) + o.d);

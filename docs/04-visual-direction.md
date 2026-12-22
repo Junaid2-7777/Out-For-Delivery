@@ -64,10 +64,27 @@ that you can read your speed from, quiet when cruising and louder under load,
 with no sub-bass of its own. Tyres that sing in a drift. Impacts are dry and
 thumpy, like a print press.
 
-The score is one sixteen-bar tune (`src/audio/score.ts`), AABA in D with a flat
-second and a raised seventh: a two-bar hook on a plucked lead, answered by a
-street reed, over hand drums and a bass. Layers join on bar lines as heat
-climbs, and nightfall drops the band into half time. The title and summary play
-sparser versions. Warnings are musical too: a heartbeat and a closing filter as
-the bust ring fills, a woodblock for the last ten seconds of an order, and a
-short motif for each returning nemesis.
+The score (`src/audio/score.ts`) is in D with a flat second and a raised
+seventh. A sixteen-bar verse carries a two-bar hook on a plucked lead, answered
+by a street reed. The eight-bar chorus is the line to hum. The band plays it in
+sections, each with its own speed and drums: a whistler on the title, a light
+band when it is calm, everybody in a chase, brass and a gallop at heat five, a
+drone and half time at night, and a soft version under the summary. Each
+late-shift special has its own tune: a wedding band for the convoy, a siren that
+knows the key for the squad, howls for the dogs, a tiptoe for the fleet. A
+section only changes on a bar line, after half a bar of fill. Each part of the
+city adds one instrument (ankle bells in the market, slack strings on the beach,
+a harmonium in the colony). A run's end stops the tape; R starts again on the
+downbeat.
+
+People talk, but nobody says a word of any language (`src/audio/throat.ts`): a
+buzz and some breath through moving resonances, one throat for each character.
+Only one voice speaks at a time. The street has its own sound too: surf, market
+murmur, crickets at night, a far bell, a train, and rain with thunder when the
+monsoon comes in.
+
+The band and the street step back for any cue that matters, and nothing that
+matters lives only below 200 Hz, so phones keep up. Warnings are musical too: a
+heartbeat and a closing filter as the bust ring fills, a woodblock for the last
+ten seconds of an order, and a short motif for each returning nemesis.
+Deliveries in a row and the multiplier both climb the scale.

@@ -120,7 +120,7 @@ export class Sfx {
   /** The multiplier: one peg up the scale for each step, with a ratchet click. */
   notch(o: AudioNode, t: number, i: number): void {
     const n = LADDER[Math.min(LADDER.length - 1, i)], k = this.k;
-    k.tone(o, t, { type: 'triangle', f: midi(n), g: 0.3, a: 0.002, d: 0.1 }); k.tone(o, t, { type: 'square', f: midi(n + 12), g: 0.06, a: 0.001, d: 0.05, lp: 5000 }); k.hiss(o, t, { f: 3400, q: 3, g: 0.2, a: 0.001, d: 0.012 });
+    k.tone(o, t, { type: 'triangle', f: midi(n), g: 0.44, a: 0.002, d: 0.11 }); k.tone(o, t, { type: 'square', f: midi(n + 12), g: 0.06, a: 0.001, d: 0.05, lp: 5000 }); k.hiss(o, t, { f: 3400, q: 3, g: 0.2, a: 0.001, d: 0.012 });
   }
   /** The four late-shift calls. Each says who before the words can be read. */
   call(o: AudioNode, t: number, kind: string): void {
@@ -145,7 +145,7 @@ export class Sfx {
   /** A lesson: chalk when it is set, a tick and three notes when it is learned. */
   lesson(o: AudioNode, t: number, done: boolean): void {
     if (!done) { for (let i = 0; i < 4; i++) this.k.hiss(o, t + i * 0.075, { f: 2300 + (i % 2) * 900, q: 1.8, g: 0.2, a: 0.012, d: 0.045 }); this.run(o, t + 0.1, [78, 81], 0.12, 0.17); return; }
-    this.k.hiss(o, t, { f: 2400, q: 1.6, g: 0.32, a: 0.006, d: 0.04 }); this.k.hiss(o, t + 0.06, { f: 3500, q: 1.4, g: 0.36, a: 0.02, d: 0.08 }); this.run(o, t + 0.08, [74, 81, 86], 0.08, 0.24); this.bell(o, t + 0.24, 98, 0.1, 0.5);
+    this.k.hiss(o, t, { f: 2400, q: 1.6, g: 0.32, a: 0.006, d: 0.04 }); this.k.hiss(o, t + 0.06, { f: 3500, q: 1.4, g: 0.36, a: 0.02, d: 0.08 }); this.run(o, t + 0.08, [74, 81, 86], 0.08, 0.34); this.bell(o, t + 0.24, 98, 0.1, 0.5);
   }
   /** A sheet being moved: two crackles inside one slide. */
   paper(o: AudioNode, t: number, g = 0.6): void {
@@ -169,7 +169,7 @@ export class Sfx {
   /** A bronze bell a few streets off, tuned to the band. */
   temple(o: AudioNode, t: number): void { for (const [m, g, d] of [[1, 0.3, 3], [1.19, 0.12, 1.8], [2, 0.2, 1.9], [2.74, 0.12, 1], [4.1, 0.06, 0.4]]) this.k.tone(o, t, { f: midi(69) * m, g, a: 0.004, d }); }
   /** An engine at the head of a train, in fifths with the key. */
-  trainHorn(o: AudioNode, t: number): void { for (const [d, l] of [[0, 0.5], [0.72, 1]]) for (const n of [57, 62, 66]) this.k.tone(o, t + d, { type: 'sawtooth', f: midi(n) * 0.985, to: midi(n), glide: 0.1, g: 0.13, a: 0.06, hold: l, d: 0.3, lp: 1500 }); }
+  trainHorn(o: AudioNode, t: number): void { for (const [d, l] of [[0, 0.5], [0.72, 1]]) for (const n of [57, 62, 66]) this.k.tone(o, t + d, { type: 'sawtooth', f: midi(n) * 0.985, to: midi(n), glide: 0.1, g: 0.05, a: 0.06, hold: l, d: 0.3, lp: 1500 }); }
   chirp(o: AudioNode, t: number, g: number, i: number): void { this.k.hit(`cricket${i}`, 0.2, o, t, g, (k, u, w) => { for (let j = 0; j < 4; j++) k.tone(u, w + j * 0.034, { f: 3900 + i * 230, g: 0.5, a: 0.006, hold: 0.008, d: 0.012 }); }); }
   gull(o: AudioNode, t: number): void { for (let i = 0; i < 3; i++) this.k.tone(o, t + i * 0.24, { type: 'sawtooth', f: 1050, to: 1500 - i * 90, glide: 0.06, g: 0.12, a: 0.03, hold: 0.05, d: 0.12, lp: 2600, q: 3, vib: 40, vibRate: 11 }); }
   /** Heat up: a crooked chord leaning home, topped one step higher each level. */

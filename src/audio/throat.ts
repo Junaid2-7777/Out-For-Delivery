@@ -20,11 +20,11 @@ interface Throat { f0: number; size: number; rough: number; breath: number; tilt
 
 const THROAT: Record<Who, Throat> = {
   cop: { f0: 138, size: 0.98, rough: 0.12, breath: 0.05, tilt: 0.5, loud: 1 },
-  uncle: { f0: 118, size: 0.9, rough: 0.3, breath: 0.1, tilt: 0.55 },
+  uncle: { f0: 118, size: 0.9, rough: 0.3, breath: 0.1, tilt: 0.78 },
   rival: { f0: 205, size: 1.12, rough: 0.03, breath: 0.16, tilt: 0.38 },
-  chai: { f0: midi(57), size: 1.0, rough: 0.05, breath: 0.05, tilt: 0.5, vib: 0.5 },
+  chai: { f0: midi(57), size: 1.0, rough: 0.05, breath: 0.05, tilt: 0.66, vib: 0.5 },
   glad: { f0: 250, size: 1.17, rough: 0.02, breath: 0.09, tilt: 0.42 },
-  cross: { f0: 190, size: 1.05, rough: 0.22, breath: 0.08, tilt: 0.55 },
+  cross: { f0: 190, size: 1.05, rough: 0.22, breath: 0.08, tilt: 0.7 },
   dog: { f0: 300, size: 1.25, rough: 0.5, breath: 0.35, tilt: 0.6 },
   crowd: { f0: 180, size: 1.05, rough: 0.05, breath: 0.1, tilt: 0.35 },
 };

@@ -124,6 +124,14 @@ export class Music {
     while (this.next < until && (most-- > 0 || this.next < now + 0.07)) { this.play(this.next); this.next += this.dur; this.walk(); }
   }
 
+  /** Runs through the main sections in silence, four bars per idle moment, so their notes are printed before they are needed. */
+  rehearse(): void {
+    for (const [song, heat] of [['calm', 1], ['chase', 4], ['boil', 5], ['night', 1]] as const) for (let at = 0; at < SONGS[song].form.length; at += 4) this.kit.later(() => {
+      const { heat: h, mood, step, pos, bar, crash, fresh, turn, on } = this, was = this.song; this.kit.ghost = true; this.on = { ...on }; this.mood = 'run'; this.heat = heat; this.song = song; this.turn = false;
+      try { for (this.pos = at; this.pos < at + 4; this.pos++) for (this.step = 0; this.step < 16; this.step++) this.play(0); } finally { this.kit.ghost = false; Object.assign(this, { heat: h, mood, step, pos, bar, crash, fresh, turn, on, song: was }); }
+    });
+  }
+
   private wanted(): SongId {
     if (this.mood !== 'run') return this.mood;
     if (this.special) return this.special;
@@ -145,7 +153,7 @@ export class Music {
     if (s === 0) for (const l of LAYERS) {
       let w = BAND[id][l] ?? 0; if (l === 'drone' && id === 'chase' && this.night > 0.5) w = 0.8; if (l === 'fire' && id === 'chase' && this.heat >= 4) w = 0.7; if (l === 'perc' && id === 'chase' && this.heat < 3) w = 0.6;
       if (w === this.on[l]) continue;
-      this.on[l] = w; if (this.fresh) O[l].gain.setValueAtTime(w * LEVEL[l], base); else O[l].gain.setTargetAtTime(w * LEVEL[l], base, 0.03);
+      this.on[l] = w; if (k.ghost) continue; if (this.fresh) O[l].gain.setValueAtTime(w * LEVEL[l], base); else O[l].gain.setTargetAtTime(w * LEVEL[l], base, 0.03);
     }
     this.fresh = false;
     const half = id === 'title' || id === 'night' || id === 'mellow', chorus = bar >= PART.chorus && bar < PART.convoy, stop = bar === 15 && !half, fill = !turn && this.pos % 4 === 3 && s >= 12 && run && !this.special;
