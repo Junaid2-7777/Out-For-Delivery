@@ -41,13 +41,13 @@ for (let f = 0; f < frames; f += every) {
       const gl = st.renderer.getContext(), x = window.__tq, wait = (m) => new Promise((ok) => setTimeout(ok, m)), all = [];
       for (let k = 0; k < 9; k++) { const q = gl.createQuery(); gl.beginQuery(x.TIME_ELAPSED_EXT, q); st.composer.render(0); gl.endQuery(x.TIME_ELAPSED_EXT); all.push(q); gl.flush(); }
       gl.finish(); for (let n = 0; n < 100 && !gl.getQueryParameter(all[8], gl.QUERY_RESULT_AVAILABLE); n++) await wait(5);
-      const ms = all.map((q) => gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6).sort((a, b) => a - b); gpu = ms[4];
+      const ms = all.map((q) => gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6).filter((v) => v > 0.05).sort((a, b) => a - b); gpu = ms[ms.length >> 1] ?? -1; // some drivers answer 0 for a query they never ran
     }
     return { ...all, main, mc, cpu: cpu / every, worst, gpu, phase: g.ctx.run.phase, chasers: g.ctx.chasers.length, x: g.ctx.player.x | 0, z: g.ctx.player.z | 0 };
   }, { every, probe: arg('nogpu') === undefined }));
   if (shots.includes(f + every)) await page.screenshot({ path: `${out}-${f + every}.png` });
 }
-const col = (k) => rows.map((r) => r[k]).sort((a, b) => a - b), p = (k, q) => { const c = col(k); return +c[Math.min(c.length - 1, Math.floor(c.length * q))].toFixed(2); };
+const col = (k) => rows.map((r) => r[k]).filter((v) => v >= 0).sort((a, b) => a - b), p = (k, q) => { const c = col(k); return +c[Math.min(c.length - 1, Math.floor(c.length * q))].toFixed(2); };
 for (const k of ['tris', 'main', 'calls', 'mc', 'cpu', 'gpu', 'worst', 'chasers']) console.log(k.padEnd(8), 'median', p(k, 0.5), 'p95', p(k, 0.95), 'max', p(k, 1));
 const top = rows.reduce((a, b) => (b.tris > a.tris ? b : a)); console.log('heaviest', JSON.stringify(top), 'end', rows.at(-1).phase);
 if (arg('top')) console.log(await page.evaluate(() => {

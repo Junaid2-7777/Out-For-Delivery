@@ -91,6 +91,8 @@ const SOLID = new Set(['#', '~', 'v', 'w', 'k', 'a']);
 /** Half the clear width of an alley: a scooter or a police bike fits, a car does not. */
 export const ALLEY = 1.75;
 export const isSolidChar = (c: string) => SOLID.has(c);
+/** 1 for every solid tile. Asked thousands of times a second by routes, sight lines and collisions, so it is a flat array. */
+const WALL = Uint8Array.from({ length: COLS * ROWS }, (_, i) => (SOLID.has(LAYOUT[(i / COLS) | 0][i % COLS]) ? 1 : 0));
 
 export const colX = (c: number) => (c + 0.5) * TILE - HALF_W;
 export const rowZ = (r: number) => (r + 0.5) * TILE - HALF_H;
@@ -269,7 +271,7 @@ export class WorldMap {
   }
 
   char(c: number, r: number): string { return c < 0 || r < 0 || c >= COLS || r >= ROWS ? '#' : LAYOUT[r][c]; }
-  solid(c: number, r: number): boolean { return SOLID.has(this.char(c, r)); }
+  solid(c: number, r: number): boolean { return c < 0 || r < 0 || c >= COLS || r >= ROWS || WALL[r * COLS + c] === 1; }
   col(x: number): number { return Math.floor((x + HALF_W) / TILE); }
   row(z: number): number { return Math.floor((z + HALF_H) / TILE); }
   /**
@@ -287,7 +289,7 @@ export class WorldMap {
     return -1;
   }
   charAt(x: number, z: number): string { const i = this.tileAt(x, z); return i < 0 ? this.char(this.col(x), this.row(z)) : LAYOUT[(i / COLS) | 0][i % COLS]; }
-  drivable(x: number, z: number): boolean { return !SOLID.has(this.charAt(x, z)); }
+  drivable(x: number, z: number): boolean { return this.tileAt(x, z) >= 0; }
 
   surface(x: number, z: number): Surface {
     switch (this.charAt(x, z)) {
@@ -335,7 +337,7 @@ export class WorldMap {
     const steps = Math.ceil(Math.hypot(dx, dz) / 3);
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
-      if (SOLID.has(this.charAt(x0 + dx * t, z0 + dz * t))) return false;
+      if (this.tileAt(x0 + dx * t, z0 + dz * t) < 0) return false;
     }
     return true;
   }

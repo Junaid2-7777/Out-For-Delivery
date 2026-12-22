@@ -131,8 +131,10 @@ export class Furniture {
 
   // ------------------------------------------------------------ run
 
+  private close: Prop[] = []; private look = 0;
+
   reset(roadwork = false): void {
-    this.live.length = 0;
+    this.live.length = 0; this.look = 0;
     for (const p of this.props) {
       p.x = p.x0; p.y = p.y0; p.z = p.z0; p.rx = p.rz = 0; p.ry = p.h0; p.vx = p.vy = p.vz = p.wx = p.wy = p.wz = 0; p.state = REST; p.on = !p.roadwork || roadwork; this.pose(p);
     }
@@ -141,7 +143,9 @@ export class Furniture {
 
   step(ctx: GameCtx, dt: number): void {
     const pl = ctx.player;
-    if (pl.y < 1.2) for (const p of this.props) {
+    // Only what the rider could reach before the next look round: a tenth of a second at full nitro is three metres.
+    if (this.look-- <= 0) { this.look = 11; this.close.length = 0; for (const p of this.props) if (Math.abs(p.x - pl.x) < 9 && Math.abs(p.z - pl.z) < 9) this.close.push(p); }
+    if (pl.y < 1.2) for (const p of this.close) {
       const dx = p.x - pl.x, dz = p.z - pl.z, rr = p.shape.r + pl.r;
       if (dx * dx + dz * dz > rr * rr || !p.on || p.state === FLYING || p.y > 1.2) continue;
       const sp = pl.speed;
