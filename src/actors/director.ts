@@ -29,7 +29,7 @@ const D = {
   openAt: 2.2, openerTime: 10,
   snatch: 2.9, // how far the rival can reach for the bag, from the side
   grab: [0.36, 0.75], // how much of the ring one police ram fills, early and late in a shift
-  late: [55, 45], // from this second, over this many, the law stops being patient
+  late: [45, 35], // from this second, over this many, the law stops being patient
   shake: [0.4, 0.7], // how much of the bust ring a drift kick of each tier knocks off
   specialAt: 58, specialFor: 16, specialGap: 13, specialPay: 150, specialStep: 50,
   specialEvery: 22, comboFrom: 3, crewMax: 5, // at heat 5: seconds from one start to the next, the first double act, bikes in one crew

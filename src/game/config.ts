@@ -39,7 +39,7 @@ export const CFG = {
     boostAdd: [4, 6.5],
     boostTime: [0.45, 0.7],
     heavyHit: 18.5, // closing speed that costs a segment against walls: only a boosted, square hit
-    heavyTraffic: 22, // and against vehicles: only a near head-on
+    heavyTraffic: 21.5, // and against vehicles: only a near head-on
     invuln: 1.2,
   },
 

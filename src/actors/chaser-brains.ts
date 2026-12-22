@@ -54,10 +54,10 @@ export class Sense {
   }
 }
 
-/** 0.94 of the player's top speed up close (1.02 late in a shift), level at 20 m, 1.12 past 45 m. No help after a mistake. */
+/** 0.94 of the player's top speed up close (1.04 late in a shift), level at 20 m, 1.12 past 45 m. No help after a mistake. */
 export function fairTop(a: Agent, s: Sense, d: number, late = 0): number {
   if (a.dazed > 0) return s.top * 0.94;
-  const near = 0.94 + 0.08 * late;
+  const near = 0.94 + 0.1 * late;
   return s.top * (d < 8 ? near : d < 20 ? lerp(near, Math.max(1, near), (d - 8) / 12) : lerp(1, 1.12, clamp((d - 20) / 25, 0, 1)));
 }
 
@@ -101,7 +101,7 @@ export function dodge(ctx: GameCtx, a: Agent): void {
 }
 
 /** 0 for the first half minute, 1 from a minute and a half on: a long shift gets steadily less forgiving. */
-export function overtime(ctx: GameCtx): number { return ctx.run.mode === 'free' ? 0 : clamp((ctx.run.time - 35) / 50, 0, 1); }
+export function overtime(ctx: GameCtx): number { return ctx.run.mode === 'free' ? 0 : clamp((ctx.run.time - 32) / 40, 0, 1); }
 
 /** Speed that settles into the 14 to 20 m ring while others are pressing. */
 function standOff(ctx: GameCtx, d: number, top: number): number {

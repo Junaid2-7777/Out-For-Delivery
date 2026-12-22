@@ -118,7 +118,8 @@ export class Orders implements System {
     if (o.stolenBy !== null) return;
     const d = dist(p.x, p.z, o.drop.x, o.drop.z);
     if (!this.near && this.route.metres(p.x, p.z) < O.nearAt) { this.near = true; ctx.bus.emit('orderNear', { order: o, distance: d }); }
-    const radius = ctx.run.upgrades.includes('longarm') ? O.longArmRadius : O.dropRadius;
+    // Whoever stops a bike's length short for cash still gets paid: the customer walks over.
+    const radius = (ctx.run.upgrades.includes('longarm') ? O.longArmRadius : O.dropRadius) + (o.spec.traits.includes('cash') && p.speed < O.cashSpeed ? 2.5 : 0);
     if (d < radius) {
       if (o.spec.traits.includes('cash')) {
         if (p.speed < O.cashSpeed) o.stopTimer += dt; else o.stopTimer = Math.max(0, o.stopTimer - dt);
