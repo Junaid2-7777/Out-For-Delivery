@@ -200,29 +200,31 @@ export const ZONE_NAMES: Record<ZoneId, string> = {
   main: 'the main road', market: 'the market', colony: 'the colony', underpass: 'the underpass', maidan: 'the maidan', beach: 'the beach road', hub: 'the depot', street: 'the back streets',
   harbour: 'the harbour', oldtown: 'the old town', techpark: 'the tech park', fair: 'the fairground',
 };
+/** The word that goes before each place, so a line reads right whether the place is a road, a park or several streets. */
+const ZONE_AT: Record<ZoneId, string> = { main: 'on', market: 'in', colony: 'in', underpass: 'in', maidan: 'on', beach: 'on', hub: 'at', street: 'in', harbour: 'at', oldtown: 'in', techpark: 'in', fair: 'at' };
 export const NEMESIS_NAMES: Record<ChaserKind, string> = { cop: 'SI Verghese', dogs: 'The Colony Gang', uncle: 'Uncle Mathur', rival: 'Bunty from QuikQuik' };
 
 /** {zone} is where you hide or ride most, {side} is the way you turn. Lines whose slot is unknown are skipped. */
 export const GRUDGE_LINES: Record<ChaserKind, Partial<Record<Tactic, readonly string[]>>> = {
   cop: {
-    roadblock_favourite: ['Every time, {zone}. I have ordered barricades for it.', 'I have put a barricade at {zone}. I signed for it myself.', 'Always {side}, you people. Now there is a barricade on the {side}.', 'Nice riding. I filed it. Then I filed for a barricade.'],
+    roadblock_favourite: ['Every time, {zone}. I have ordered barricades for it.', 'I have put a barricade {at} {zone}. I signed for it myself.', 'Always {side}, you people. Now there is a barricade on the {side}.', 'Nice riding. I filed it. Then I filed for a barricade.'],
     wait_at_favourite: ['You run to {zone}. I will be there, with tea.', '{Zone} again? I will save petrol and wait.', 'Always a {side} turn. I will be standing on your {side}.', 'I am too old to chase. I am the right age to wait.'],
-    early_backup: ['Last time I came alone. That is in the report. Not again.', 'You lost me at {zone}. I have told my colleagues.', 'All that drifting. I have asked for a second jeep to watch.'],
+    early_backup: ['Last time I came alone. That is in the report. Not again.', 'You lost me {at} {zone}. I have told my colleagues.', 'All that drifting. I have asked for a second jeep to watch.'],
     cut_through_market: ['You take the long way. I take the market.', 'Everyone clears the market for a jeep. Ask the fish sellers.', '{Side} turn, {side} turn. I will just come through the market.'],
   },
   dogs: {
     split_flank: ['You always turn {side}. Half of us will be there.', 'We talked. Two behind you, two on your {side}.', 'One bark from the left. The bite comes from the right.', 'You drift, we split. We voted.'],
-    ambush_lane: ['We know you like {zone}. We sleep there now.', '{Zone} is ours. You are just the food that visits.', 'We will not bark first this time. We discussed it.'],
+    ambush_lane: ['We know you like {zone}. We sleep there now.', '{Zone}? All ours. You are just the food that visits.', 'We will not bark first this time. We discussed it.'],
     long_leash: ['We stopped at the corner last time. Corners are cancelled.', 'You thought we get tired near {zone}. We thought so too.', 'You are fast. We have nothing else on today.'],
-    bigger_pack: ['We told our cousins about you. They are free.', 'You got away at {zone}. So we held interviews.', 'You drift nicely. Everyone is coming to see.'],
+    bigger_pack: ['We told our cousins about you. They are free.', 'You got away {at} {zone}. So we held interviews.', 'You drift nicely. Everyone is coming to see.'],
   },
   uncle: {
     spawn_on_sight: ['I know your scooter. I know your face. I know my paint.', 'I have parked facing {zone}. The engine is on.', 'That scratch is three inches. I measure it daily.'],
     take_shortcut: ['Thirty years I live here. You think I do not know {zone}?', 'You turn {side} every time. There is a lane for that.', 'You slide around corners. I will go straight, like a decent man.'],
-    brake_check: ['You overtake like that? Let us see you stop like that.', 'You like it close to my bumper? Come. Meet the bumper.', 'I will be in front of you at {zone}. Driving slowly.'],
+    brake_check: ['You overtake like that? Let us see you stop like that.', 'You like it close to my bumper? Come. Meet the bumper.', 'I will be in front of you {at} {zone}. Driving slowly.'],
   },
   rival: {
-    faster_steal: ['Saw you at {zone}. I will hold the bag for you, bro.', 'You drift, the bag swings. Very easy to reach, bro.', 'No hard feelings, yaar. I have been practising the grab.'],
+    faster_steal: ['Saw you {at} {zone}. I will hold the bag for you, bro.', 'You drift, the bag swings. Very easy to reach, bro.', 'No hard feelings, yaar. I have been practising the grab.'],
     block_drop: ['You do the riding, I will meet you at the door.', 'You love {zone}. I love waiting at the gate.', 'I told your customer I am you. She was very sweet.'],
     shadow_you: ['Do not look back, bro. Actually look, I am waving.', 'You go {side}, I go {side}. We are basically friends.', 'I will ride behind you through {zone}. For company.'],
   },
@@ -262,7 +264,7 @@ export function localGrudge(kind: ChaserKind, tactic: Tactic, h: Habits, rand: (
   const lines = GRUDGE_LINES[kind][tactic] ?? [];
   const fill = (l: string): string => {
     const z = zone ? ZONE_NAMES[zone] : '', s = h.side ?? '';
-    return l.replaceAll('{zone}', z).replaceAll('{Zone}', z && cap(z)).replaceAll('{side}', s).replaceAll('{Side}', s && cap(s));
+    return l.replaceAll('{at}', zone ? ZONE_AT[zone] : 'at').replaceAll('{zone}', z).replaceAll('{Zone}', z && cap(z)).replaceAll('{side}', s).replaceAll('{Side}', s && cap(s));
   };
   const usable = lines.filter((l) => (zone || !/\{zone\}/i.test(l)) && (h.side || !/\{side\}/i.test(l)) && (h.driftShare > 0.12 || !/drift/i.test(l)));
   const named = usable.filter((l) => /\{|drift/i.test(l)).map(fill).filter((l) => l !== avoid);
