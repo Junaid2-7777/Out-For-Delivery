@@ -29,7 +29,7 @@ ADAPTION_API_KEY=your-key
 | `A` `D` or arrows | Steer. The scooter accelerates by itself |
 | `Space` | Drift. Hold a slide, let go for a kick of speed |
 | `S` | Brake |
-| `H` | Horn |
+| `Q` or `H` | Horn |
 | `E` | Use your held upgrade |
 | `R` | Restart |
 | `Esc` | Pause |

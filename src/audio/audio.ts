@@ -39,6 +39,9 @@ export class GameAudio {
     if (this.ac.state === 'suspended') void this.ac.resume().catch(() => {});
   }
 
+  /** A hidden tab makes no sound, whatever the phase. */
+  sleep(on: boolean): void { if (this.ac) void (on ? this.ac.suspend() : this.ac.resume()).catch(() => {}); }
+
   /** For the integrator: a train crossing the viaduct. level 0..1, pan -1..1. */
   setTrain(level: number, pan: number): void { this.trainLevel = clamp(level, 0, 1); this.trainPan = clamp(pan, -1, 1); }
 

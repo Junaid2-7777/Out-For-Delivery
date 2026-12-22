@@ -55,7 +55,9 @@ async function boot(): Promise<void> {
     if (a === 'pause' && (ph === 'playing' || ph === 'paused')) pause(ph === 'playing');
   });
   window.addEventListener('resize', () => stage.resize());
-  document.addEventListener('visibilitychange', () => { if (document.hidden && ctx.run.phase === 'playing' && !params.has('auto')) pause(true); });
+  const away = () => { if (ctx.run.phase === 'playing' && !params.has('auto')) pause(true); };
+  document.addEventListener('visibilitychange', () => { audio.sleep(document.hidden); if (document.hidden) away(); });
+  window.addEventListener('blur', away);
 
   // Feel: every impact jolts the camera and knocks the ink plates out of register.
   const { bus } = ctx;

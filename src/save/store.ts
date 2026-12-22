@@ -122,6 +122,17 @@ export function readSave(raw: string | null): SaveData {
   return d;
 }
 
+/** Takes over whatever another tab has earned, so two open tabs never wipe each other's records. */
+export function absorb(mine: SaveData, theirs: SaveData): void {
+  for (const [k, n] of Object.entries(theirs.best)) mine.best[k] = Math.max(mine.best[k] ?? 0, n);
+  mine.lifetime = Math.max(mine.lifetime, theirs.lifetime);
+  mine.deliveries = Math.max(mine.deliveries, theirs.deliveries); mine.runs = Math.max(mine.runs, theirs.runs);
+  mine.seenIntro ||= theirs.seenIntro;
+  const a = mine.dailyRun, b = theirs.dailyRun;
+  if (b && (!a || b.date > a.date || (b.date === a.date && !a.done))) mine.dailyRun = b;
+  if (theirs.streak.last > mine.streak.last) mine.streak = theirs.streak;
+}
+
 /** One versioned localStorage blob. A corrupt or missing save starts fresh instead of crashing. */
 export class Store {
   data: SaveData;
@@ -137,6 +148,7 @@ export class Store {
     if (typeof window === 'undefined') return;
     if (first && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { this.data.settings.reducedMotion = true; this.data.settings.shake = false; }
     window.addEventListener('pagehide', () => this.flush());
+    window.addEventListener('storage', (e) => { if (e.key === KEY && e.newValue) absorb(this.data, readSave(e.newValue)); });
   }
 
   /** Cheap to call often: writes once things settle, and always before the page goes away. */

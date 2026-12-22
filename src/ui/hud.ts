@@ -112,7 +112,7 @@ export class Hud {
   /** The run has already begun when this is called, so the first order is read from it. */
   show(): void {
     const { run } = this.ctx, k = this.k;
-    k.slips.textContent = ''; k.reviews.textContent = ''; k.nemesis.textContent = ''; k.event.textContent = ''; k.who.textContent = ''; k.gain.textContent = ''; k.slam.textContent = ''; k.goals.textContent = ''; k.banked.textContent = ''; k.pop.textContent = ''; k.fly.textContent = '';
+    k.slips.textContent = ''; k.reviews.textContent = ''; k.nemesis.textContent = ''; text(k.event, ''); text(k.who, ''); k.gain.textContent = ''; k.slam.textContent = ''; k.goals.textContent = ''; k.banked.textContent = ''; k.pop.textContent = ''; text(k.fly, '');
     this.slip = null; this.shown = run.earnings; this.eventT = this.whoT = this.hurtT = 0; this.cause = '';
     this.passiveCount = -1; this.heldId = null; k.held.hidden = true;
     this.hint = this.store.data.seenIntro || run.mode === 'free' ? -1 : 0; this.hintT = this.steerT = this.driftT = 0; this.paintHint();

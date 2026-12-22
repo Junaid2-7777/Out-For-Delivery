@@ -57,7 +57,7 @@ within 40.
 | Steer | `A` / `D` or arrow keys | Input ramps over 80 ms to stop twitchy weaving |
 | Drift | `Space` (hold) | Handbrake: grip drops, the back slides out, turn rate rises |
 | Brake | `S` or down arrow | Optional. Needed only for cash orders and tight lanes |
-| Horn | `H` or `Shift` | Scatters dogs and pedestrians for a moment, and raises heat |
+| Horn | `Q` or `H` | Scatters dogs and pedestrians for a moment, and raises heat |
 | Use pickup | `E` | Fires the held active upgrade, if any |
 | Restart | `R` | Instant |
 | Pause | `Esc` or `P` | |

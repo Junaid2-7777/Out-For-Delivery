@@ -36,7 +36,7 @@ export class Input {
     let steer = (this.key('KeyD', 'ArrowRight') ? 1 : 0) - (this.key('KeyA', 'ArrowLeft') ? 1 : 0) + v.steer;
     let drift = this.key('Space') || v.drift;
     let brake = this.key('KeyS', 'ArrowDown') || v.brake;
-    let horn = this.key('KeyH', 'ShiftLeft', 'ShiftRight') || v.horn;
+    let horn = this.key('KeyH', 'KeyQ') || v.horn;
     let use = this.key('KeyE') || v.use;
     const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard');
     if (pad) {

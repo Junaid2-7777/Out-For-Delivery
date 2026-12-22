@@ -22,7 +22,7 @@ export function titleScreen(store: Store): HTMLElement {
     <p class="tagline" data-k="tag">The food is hot. The city is not happy.</p>
     <div class="t-main">${btn('shift', '<span>Start shift</span>', 'big')}${titleCard(cardState(d.lifetime), d.rating, best)}</div>
     <div class="tickets" data-k="tickets">${ticket('daily', `<small>${now.toLocaleDateString('en-GB', { month: 'short' })}</small>${now.getDate()}`, ridden ? `Rs ${money(d.dailyRun!.earnings)}. Now practice` : streak ? `${streak} day streak. Keep it` : 'One scored try')}${ticket('rush', '<small>pay</small>x2', rush ? `Best Rs ${money(rush)}` : 'Best not set')}${ticket('free', '<small>heat</small>0', 'Nothing is scored')}</div>
-    <div class="strip" data-k="strip"><div class="keys">${keys([['A D', 'steer'], ['Space', 'drift'], ['S', 'brake'], ['H', 'horn'], ['E', 'use'], ['R', 'restart']])}</div>${btn('settings', 'Settings', 'plain')}</div>
+    <div class="strip" data-k="strip"><div class="keys">${keys([['A D', 'steer'], ['Space', 'drift'], ['S', 'brake'], ['Q', 'horn'], ['E', 'use'], ['R', 'restart']])}</div>${btn('settings', 'Settings', 'plain')}</div>
   </div>`);
 }
 
