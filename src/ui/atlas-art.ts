@@ -16,7 +16,7 @@ type Pt = [number, number];
 export interface Sheet { x: number; z: number; w: number; h: number; wide: boolean; title: { x: number; z: number; w: number }; legend: { x: number; z: number; w: number }; rose: { x: number; z: number; r: number } }
 
 export function layoutSheet(map: WorldMap, aspect: number): Sheet {
-  const m = 13, cx0 = -HALF_W, cz0 = -HALF_H, cw = map.cols * TILE, ch = map.rows * TILE, a = Math.max(0.5, Math.min(1.95, aspect)), wide = a > 1.05;
+  const m = 13, cx0 = -HALF_W, cz0 = -HALF_H, cw = map.cols * TILE, ch = map.rows * TILE, a = Math.max(0.46, Math.min(2.1, aspect)), wide = a > 1.05;
   if (wide) {
     // The spare width goes to the side with more sea, so the title floats on water.
     const h = ch + m * 2, w = Math.max(cw + m * 2 + 60, h * a), pane = w - cw - m * 2, x = cx0 - m - pane, z = cz0 - m, tw = Math.min(pane * 0.86, h * 0.62), tx = x + m + (pane - tw) * 0.42;
@@ -29,10 +29,12 @@ export function layoutSheet(map: WorldMap, aspect: number): Sheet {
 // ---------------------------------------------------------------- names and drawings, keyed by world position
 
 export const ROAD_NAMES: Record<string, string> = { beach: 'Beach Road', avenue: 'The Avenue', college: 'College Road', east: 'East Road', north: 'North Street', temple: 'Temple Street', mg: 'MG Road', station: 'Station Road', depot: 'Depot Road', club: 'Club Road', south: 'South Street' };
+/** What each kind of ground is printed in. A tile that is not here gets the paving ink and a screen of dots. */
+const GROUND: Record<string, string> = { '=': C.main, m: C.market, c: C.colony, p: C.plaza, g: C.dust, o: '#f0c7a0', n: '#d9ae9c', q: '#cdbdd2', j: '#cf9468', l: '#a8d99a', x: '#dba673', f: '#fbc49a', w: C.sea, k: C.sea, a: '#fbc49a' };
 export const roadName = (id: string): string => ROAD_NAMES[id] ?? id.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) + (/road|street|lane|marg/i.test(id) ? '' : ' Road');
 
 /** Big lettering. `s` is the cap size in metres, `bend` the rise of the arc, `rot` the tilt. Off-map entries are skipped. */
-export interface District { name: string; x: number; z: number; s: number; plate: string; bend?: number; rot?: number }
+export interface District { name: string; x: number; z: number; s: number; plate: string; bend?: number; rot?: number; /** skipped on a map with fewer rows */ rows?: number }
 export const DISTRICTS: District[] = [
   { name: 'BADA BAZAAR', x: -60, z: -116, s: 13, plate: C.marigold, bend: 5 },
   { name: 'THE COLONY', x: 44, z: -57, s: 12, plate: C.sky, bend: 4 },
@@ -40,6 +42,12 @@ export const DISTRICTS: District[] = [
   { name: 'STATION SIDE', x: 72, z: 26, s: 10.5, plate: C.peach, bend: 3 },
   { name: 'OLD DEPOT', x: 56, z: 118, s: 11, plate: C.mustard, bend: 3 },
   { name: 'CLUB LINES', x: -66, z: 96, s: 9.5, plate: C.lilac, bend: 3 },
+  { name: 'OLD TOWN', x: 200, z: -113, s: 15, plate: C.peach, bend: 5 },
+  { name: 'TECH PARK', x: 200, z: 22, s: 14, plate: C.sky, bend: 4 },
+  { name: 'THE MELA', x: 200, z: 208, s: 15, plate: C.marigold, bend: 5 },
+  { name: 'FISHER LANES', x: -62, z: 146, s: 10, plate: C.mint, bend: 3, rows: 34 },
+  { name: 'MILL LINES', x: 52, z: 180, s: 10, plate: C.lilac, bend: 3 },
+  { name: 'THE HARBOUR', x: -82, z: 270, s: 12, plate: C.mustard, bend: 2 },
 ];
 
 /** Drawn at (x, z) after the houses north of it. `clear` keeps ordinary houses out of that radius. `on` names the tile it needs under it. */
@@ -56,11 +64,22 @@ export const LANDMARKS: Landmark[] = [
   { x: 100, z: -108, on: '#', clear: 13, draw: (p) => towers(p) },
   { x: -105, z: -60, on: '#', clear: 8, draw: (p) => kettle(p) },
   { x: 100, z: 97, on: '#', clear: 9, draw: (p) => waterTower(p) },
+  { x: 200, z: -75, on: 'k', draw: (p) => tank(p) },
+  { x: 200, z: 230, on: 'a', draw: (p) => wheel(p) },
+  { x: 160, z: 220, on: 'a', draw: (p) => bigTop(p, C.terracotta) },
+  { x: 240, z: 220, on: 'a', draw: (p) => bigTop(p, C.leaf) },
+  { x: 160, z: 100, on: '#', clear: 9, draw: (p) => crane(p) },
+  { x: 240, z: 90, on: '#', clear: 16, draw: (p) => towers(p) },
+  { x: -96, z: 222, on: '~', draw: (p) => dhow(p, 0, 4, 1, C.mustard) },
+  { x: -54, z: 224, on: '~', draw: (p) => skiff(p, 0, 0, 1.3, C.terracotta) },
+  { x: -98, z: 246, on: '~', draw: (p) => skiff(p, 0, 0, 1.2, C.sky) },
+  { x: 24, z: 212, on: '#', clear: 9, draw: (p) => mill(p) },
 ];
 
+const named = (map: WorldMap): District[] => DISTRICTS.filter((d) => map.rows >= (d.rows ?? 0) && inside(map, map.col(d.x), map.row(d.z)));
 /** Where the printed lettering lies, as [x0, z0, x1, z1] in metres, and a clear spot for each pack's tag. */
 export function lettered(map: WorldMap): { boxes: number[][]; packs: { name: string; x: number; z: number }[] } {
-  const boxes = DISTRICTS.filter((d) => inside(map, map.col(d.x), map.row(d.z))).map((d) => { const w = d.name.length * d.s * 0.31; return [d.x - w, d.z - d.s - (d.bend ?? 0), d.x + w, d.z + d.s * 0.3]; });
+  const boxes = named(map).map((d) => { const w = d.name.length * d.s * 0.31; return [d.x - w, d.z - d.s - (d.bend ?? 0), d.x + w, d.z + d.s * 0.3]; });
   const packs = map.dogs.map((d) => { const w = d.name.length * 1.15 + 7, at = [[0, 0.5], [0, 0.72], [0, -0.45], [0, 0], [0, 0.95], [0.4, -0.75]].map(([a, b]) => [d.x + a * d.r, d.z + b * d.r]), q = at.find(([x, z]) => boxes.every((o) => x + w < o[0] || x - w > o[2] || z + 5 < o[1] || z - 5 > o[3])) ?? at[0]; boxes.push([q[0] - w, q[1] - 5, q[0] + w, q[1] + 5]); return { name: d.name, x: q[0], z: q[1] }; });
   return { boxes, packs };
 }
@@ -141,7 +160,7 @@ const beyond = (map: WorldMap, c: number, r: number): string => map.char(clamp(c
 const inside = (map: WorldMap, c: number, r: number): boolean => c >= 0 && r >= 0 && c < map.cols && r < map.rows;
 /** Built ground touches something you can ride on; the rest of the solid ground is countryside. */
 function built(map: WorldMap, c: number, r: number): boolean {
-  if (!inside(map, c, r) || !map.solid(c, r) || map.char(c, r) === '~') return false;
+  if (!inside(map, c, r) || !map.solid(c, r) || !'#v'.includes(map.char(c, r))) return false;
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (inside(map, c + a, r + b) && !map.solid(c + a, r + b) && map.char(c + a, r + b) !== 's') return true;
   for (let a = -2; a <= 2; a++) if ((inside(map, c + a, r) && !map.solid(c + a, r)) || (inside(map, c, r + a) && !map.solid(c, r + a))) return map.char(c, r) !== '#' || (c > 0 && r > 0 && c < map.cols - 1 && r < map.rows - 1);
   return false;
@@ -163,9 +182,9 @@ export function* paintSheet(g: G2, k: number, map: WorldMap, sh: Sheet): Generat
   const wild: Pred = (c, r) => beyond(map, c, r) !== '~' && beyond(map, c, r) !== 's' && !built(map, c, r) && (!inside(map, c, r) || map.char(c, r) === '#');
   for (let r = r0; r < r1; r += 2) for (let c = c0; c < c1; c += 3) {
     if (![0, 1, 2].every((a) => wild(c + a, r) && wild(c + a, r + 1))) continue;
-    const x = X(c), z = Z(r), v = hash(c, r);
-    if (v < 0.42) p.at(x + 13, z + 13, () => { p.shape('M-13 6Q-7 -9 0 -9Q8 -9 13 6Z', C.mint); p.shape('M-3 6Q4 -5 9 -4Q15 -3 19 6Z', C.leaf); g.fillStyle = p.dots(C.leafDark, 0.6, 1.8); g.fill(new Path2D('M3 6Q8 -4 10 -4Q15 -3 19 6Z')); });
-    else if (v < 0.75) p.at(x + 14, z + 9, () => { for (let i = 0; i < 5; i++) { g.strokeStyle = i % 2 ? C.leaf : C.mustard; g.lineWidth = 1.3; g.beginPath(); g.moveTo(-11, i * 2.6 - 5); g.quadraticCurveTo(0, i * 2.6 - 8, 11, i * 2.6 - 5); g.stroke(); } }, (v - 0.6) * 1.5);
+    const v = hash(c, r), x = X(c) + (hash(r, c) - 0.5) * 11, z = Z(r) + (hash(c + 5, r) - 0.5) * 8; if (v > 0.86) continue;
+    if (v < 0.34) p.at(x + 13, z + 13, () => { p.shape('M-13 6Q-7 -9 0 -9Q8 -9 13 6Z', C.mint); p.shape('M-3 6Q4 -5 9 -4Q15 -3 19 6Z', C.leaf); g.fillStyle = p.dots(C.leafDark, 0.6, 1.8); g.fill(new Path2D('M3 6Q8 -4 10 -4Q15 -3 19 6Z')); });
+    else if (v < 0.62) p.at(x + 14, z + 9, () => { for (let i = 0; i < 5; i++) { g.strokeStyle = i % 2 ? C.leaf : C.mustard; g.lineWidth = 1.3; g.beginPath(); g.moveTo(-11, i * 2.6 - 5); g.quadraticCurveTo(0, i * 2.6 - 8, 11, i * 2.6 - 5); g.stroke(); } }, (v - 0.6) * 1.5);
     else { palm(p, x + 8, z + 14, 6); palm(p, x + 15, z + 17, 7.5); }
     yield;
   }
@@ -186,8 +205,8 @@ export function* paintSheet(g: G2, k: number, map: WorldMap, sh: Sheet): Generat
   // boats, a whale and whatever else fits on open water
   const afloat: Pt[] = [], hulls = [C.sky, C.mustard, C.terracotta, C.mint], fleet = ['ferry', 'whale', 'dhow', 'skiff', 'dhow', 'skiff', 'dhow', 'fish', 'skiff', 'dhow', 'fish', 'skiff', 'dhow', 'skiff'];
   for (const [n, kind] of fleet.entries()) for (let i = 0; i < 70; i++) {
-    const d = kind === 'ferry' ? 23 : kind === 'whale' ? 17 : 9, x = sh.x + d + 9 + R() * (sh.w - d * 2 - 18), z = sh.z + 40 + R() * (sh.h - 54);
-    if (!water(x, z, d) || !free(x, z - d * 0.4, d * 0.75) || afloat.some(([a, b]) => Math.hypot(a - x, b - z) < 24 + d * 0.8)) continue;
+    const d = kind === 'ferry' ? 23 : kind === 'whale' ? 17 : 9, x = sh.x + d + 9 + R() * (sh.w - d * 2 - 18), z = sh.z + 40 + R() * (sh.h - 62);
+    if (!water(x, z, d) || !water(x, z - 16, 8) || !free(x, z - d * 0.4, d * 0.75) || afloat.some(([a, b]) => Math.hypot(a - x, b - z) < 24 + d * 0.8)) continue;
     afloat.push([x, z]);
     if (kind === 'ferry') ferry(p, x, z); else if (kind === 'whale') whale(p, x, z); else if (kind === 'fish') fish(p, x, z); else if (kind === 'dhow') dhow(p, x, z, 1 + R() * 0.3, hulls[n % 4]); else skiff(p, x, z, 1.1, hulls[n % 4]);
     yield; break;
@@ -199,7 +218,7 @@ export function* paintSheet(g: G2, k: number, map: WorldMap, sh: Sheet): Generat
   yield;
 
   // streets: one cut-out of open ground, tinted by what kind of ground it is
-  const open: Pred = (c, r) => inside(map, c, r) && !map.solid(c, r) && ch(c, r) !== 's', town = area((c, r) => built(map, c, r) || open(c, r), 0.25, 1.5);
+  const open: Pred = (c, r) => inside(map, c, r) && !'#~vs'.includes(ch(c, r)), town = area((c, r) => built(map, c, r) || open(c, r), 0.25, 1.5);
   p.shape(town, C.block, 0.9);
   g.save(); g.clip(town); g.fillStyle = p.dots(C.violet, 0.24, 2.3); g.fill(town); g.restore();
   yield;
@@ -207,9 +226,10 @@ export function* paintSheet(g: G2, k: number, map: WorldMap, sh: Sheet): Generat
   g.strokeStyle = C.ink; g.lineWidth = 1.3; g.stroke(roads); g.fillStyle = C.road; g.fill(roads);
   yield;
   g.save(); g.clip(roads);
-  const tint: Record<string, string | CanvasPattern> = { '=': C.main, m: C.market, c: C.colony, p: C.plaza, g: C.dust };
+  const tint = GROUND, wet = area((c, r) => 'wk'.includes(ch(c, r)) && ch(c, r) !== '', 0.2);
   const kinds = new Set<string>(); for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) if (open(c, r)) kinds.add(map.char(c, r));
   for (const t of kinds) { if (t === '.' || t === 'u') continue; const a = area((c, r) => ch(c, r) === t || (t === '=' && ch(c, r) === 'u' && (ch(c - 1, r) === '=' || ch(c + 1, r) === '=')), 0.12); g.fillStyle = tint[t] ?? C.plaza; g.fill(a); if (!tint[t]) { g.fillStyle = p.dots(C.violet, 0.3, 2.6); g.fill(a); } yield; }
+  g.fillStyle = C.sea; g.fill(wet); g.fillStyle = p.dots(C.seaLight, 0.5, 2.4); g.fill(wet); g.strokeStyle = C.ink; g.lineWidth = 0.7; g.stroke(wet);
   // the maidan wears thin in the middle and stays green at its edge
   const grass = area((c, r) => ch(c, r) === 'g', 0.3);
   g.save(); g.clip(grass); g.lineJoin = 'round'; for (const [w, c] of [[22, p.dots(C.leaf, 0.45, 2.6)], [11, p.dots(C.leaf, 0.8, 2.6)], [3.4, C.leaf]] as [number, string | CanvasPattern][]) { g.strokeStyle = c; g.lineWidth = w; g.stroke(grass); } g.restore();
@@ -217,7 +237,7 @@ export function* paintSheet(g: G2, k: number, map: WorldMap, sh: Sheet): Generat
   for (const rd of map.roads) { const Xx = rd.axis === 'x'; g.strokeStyle = rd.main ? C.cream : C.mustard; g.lineWidth = rd.main ? 1.2 : 0.55; g.setLineDash(rd.main ? [6, 4] : [2.6, 2.6]); g.lineCap = 'butt'; g.beginPath(); if (Xx) { g.moveTo(rd.from, rd.at); g.lineTo(rd.to, rd.at); } else { g.moveTo(rd.at, rd.from); g.lineTo(rd.at, rd.to); } g.stroke(); }
   g.setLineDash([]);
   // signal junction: zebra stripes on all four sides
-  { const s = map.signal, h = s.half; g.fillStyle = C.paper; for (let i = -h + 1.4; i < h; i += 3) for (const e of [-1, 1]) { g.fillRect(s.x + i, s.z + e * (h + 2) - 1.8, 1.5, 3.6); g.fillRect(s.x + e * (h + 2) - 1.8, s.z + i, 3.6, 1.5); } }
+  for (const s of (map as { signals?: readonly WorldMap['signal'][] }).signals ?? [map.signal]) { const h = s.half; g.fillStyle = C.paper; for (let i = -h + 1.4; i < h; i += 3) for (const e of [-1, 1]) { g.fillRect(s.x + i, s.z + e * (h + 2) - 1.8, 1.5, 3.6); g.fillRect(s.x + e * (h + 2) - 1.8, s.z + i, 3.6, 1.5); } }
   g.restore();
   yield;
 
@@ -254,7 +274,7 @@ export function* paintSheet(g: G2, k: number, map: WorldMap, sh: Sheet): Generat
   // what the dogs think of all this
   for (const d of map.dogs) { paws(p, map, d.x, d.z, d.r); yield; }
   const tags = lettered(map);
-  for (const d of DISTRICTS) if (inside(map, map.col(d.x), map.row(d.z))) { lettering(g, d.name, d.x, d.z, d.s, { plate: d.plate, bend: d.bend, rot: d.rot }); yield; }
+  for (const d of named(map)) { lettering(g, d.name, d.x, d.z, d.s, { plate: d.plate, bend: d.bend, rot: d.rot }); yield; }
   for (const t of tags.packs) { packStamp(p, t.name, t.x, t.z); yield; }
 
   // furniture
@@ -315,7 +335,7 @@ function whale(p: Pen, x: number, z: number): void {
 }
 function fish(p: Pen, x: number, z: number): void { p.at(x, z, () => { p.shape('M-6 -1Q-1 -8 5 -3L9 -6L8.400 1L5 -1.500Q0 2 -6 -1Z', C.mustard); p.g.fillStyle = C.ink; p.g.beginPath(); p.g.arc(-3.2, -2.3, 0.6, 0, 7); p.g.fill(); p.shape('M-1 -4.600Q.6 -2.800 -1 -.8', null, 0.45); wake(p, 7); }, -0.25); }
 function lighthouse(p: Pen): void {
-  const g = p.g; g.fillStyle = p.dots(C.mustard, 0.62, 2); g.fill(new Path2D('M0 -27L-46 -37V-17Z')); g.fill(new Path2D('M0 -27L40 -35V-19Z'));
+  const g = p.g; for (const [c, l] of [[0.34, 1], [0.5, 0.72], [0.66, 0.42]]) { g.fillStyle = p.dots(C.mustard, c, 2); g.fill(new Path2D(`M0 -27L${-48 * l} ${-27 - 9 * l}Q${-52 * l} -27 ${-48 * l} ${-27 + 9 * l}ZM0 -27L${32 * l} ${-27 - 6 * l}Q${35 * l} -27 ${32 * l} ${-27 + 6 * l}Z`)); }
   p.shape('M-9 3Q-9 -3 -4 -3Q2 -6 6 -2Q11 -1 10 3Q0 7 -9 3Z', C.violet); p.shape('M-3.800 0L-2.400 -23H2.400L3.800 0Z', C.cream); g.save(); g.clip(new Path2D('M-3.800 0L-2.400 -23H2.400L3.800 0Z')); g.fillStyle = C.terracotta; for (const y of [-21, -13.5, -6]) g.fillRect(-5, y, 10, 3.8); g.restore();
   p.shape('M-3.800 0L-2.400 -23H2.400L3.800 0Z', null); p.shape('M-3.400 -23H3.400V-24.400H-3.400Z', C.ink); p.shape('M-1.900 -24.400V-28.500H1.900V-24.400', C.marigold); p.shape('M-2.800 -28.500H2.800L0 -32Z', C.terracotta);
 }
@@ -334,6 +354,11 @@ function station(p: Pen): void {
   p.shape('M-13 5V-10H13V5Z', C.cream); g.fillStyle = C.sea; for (let i = 0; i < 5; i++) g.fillRect(-13 + i * 5.2, -10, 2.6, 15); p.shape('M-13 5V-10H13V5Z', null); p.shape('M-11 5V-15H-4V5Z', C.peach); p.shape('M-12 -15H-3L-7.500 -21Z', C.terracotta); g.beginPath(); g.arc(-7.5, -10.6, 2.3, 0, 7); g.fillStyle = C.paper; g.fill(); g.strokeStyle = C.ink; g.lineWidth = 0.5; g.stroke(); p.shape('M-7.500 -12V-10.600H-6.400', null, 0.5);
   p.shape('M-1.500 -4H12V1.500H-1.500Z', C.mustard); g.fillStyle = C.ink; g.font = '700 3.1px "Passion One"'; g.textAlign = 'center'; g.fillText('SIJJY JN', 5.3, 0);
 }
+function tank(p: Pen): void { const g = p.g; for (const [w, h, c] of [[20, 15, C.sand], [18, 13, C.cream], [16, 11, C.sand], [14, 9, C.sea]] as const) p.shape(`M${-w} ${-h}H${w}V${h}H${-w}Z`, c, 0.45); g.fillStyle = p.dots(C.seaLight, 0.6, 2); g.fillRect(-14, -9, 28, 9); for (const [x, y] of [[-9, 4], [8, -4], [10, 5]]) p.shape(`M${x} ${y}a2 1.300 0 1 0 .1 0Z`, C.leaf, 0.3); p.shape('M-4 3V-3H4V3Z', C.cream); p.shape('M-5.500 -3H5.500L2.500 -7Q0 -11 -2.500 -7Z', C.terracotta); p.shape('M-1.200 3V-.500H1.200V3Z', C.ink, 0); }
+function wheel(p: Pen): void { const g = p.g; g.fillStyle = p.dots('#54468a', 0.8, 1.5); g.beginPath(); g.ellipse(9, 9, 18, 5, 0.15, 0, 7); g.fill(); p.shape('M0 -12L-8 9M0 -12L8 9', null, 1.6); for (const q of [15, 12.5]) { g.beginPath(); g.arc(0, -12, q, 0, 7); g.strokeStyle = C.ink; g.lineWidth = 1.9; g.stroke(); g.strokeStyle = C.marigold; g.lineWidth = 0.9; g.stroke(); } for (let i = 0; i < 12; i++) { const a = i * 0.5236; g.strokeStyle = C.ink; g.lineWidth = 0.4; g.beginPath(); g.moveTo(0, -12); g.lineTo(Math.cos(a) * 15, -12 + Math.sin(a) * 15); g.stroke(); p.at(Math.cos(a) * 15, -12 + Math.sin(a) * 15, () => p.shape('M-2 0H2L1.500 3H-1.500ZM-2 0Q0 -3 2 0', [C.terracotta, C.sky, C.mint, C.cream][i % 4], 0.4)); } g.beginPath(); g.arc(0, -12, 2.2, 0, 7); g.fillStyle = C.terracotta; g.fill(); g.lineWidth = 0.5; g.stroke(); }
+function bigTop(p: Pen, c: string): void { const g = p.g; g.fillStyle = p.dots('#54468a', 0.8, 1.5); g.fill(new Path2D('M-9 8L18 12L15 0L9 -3Z')); p.shape('M-9 8V-1H9V8Z', C.cream); g.fillStyle = c; for (const x of [-9, -3.4, 2.2, 6.8]) g.fillRect(x, -1, 2.2, 9); p.shape('M-9 8V-1H9V8Z', null); p.shape('M-11 -1L0 -12L11 -1Z', C.cream); g.fillStyle = c; g.fill(new Path2D('M-11 -1L0 -12L-6 -1ZM-2 -1L0 -12L2 -1ZM6 -1L0 -12L11 -1Z')); p.shape('M-11 -1L0 -12L11 -1Z', null); p.shape('M0 -12V-17L5 -15.400L0 -14', C.marigold, 0.5); p.shape('M-2 8V3L0 1L2 3V8Z', C.ink, 0.3); }
+function crane(p: Pen): void { p.shape('M-7 8V-2H7V8Z', C.sand); p.shape('M-7 3H7M-2.500 -2V8M2.500 -2V8M-5 -2V-5M0 -2V-6M5 -2V-5', null, 0.6); p.shape('M-3 2V-24H0V2M-3 -24L0 -19L-3 -14L0 -9L-3 -4L0 1M-9 -24H17M0 -24L-1.500 -29L-9 -24M-1.500 -29L17 -24', null, 0.9); p.shape('M-10 -24H-6V-20H-10Z', C.marigold); p.shape('M13 -24V-13', null, 0.5); p.shape('M11 -13H15V-10H11Z', C.terracotta); }
+function mill(p: Pen): void { const g = p.g; g.fillStyle = p.dots('#54468a', 0.8, 1.5); g.fill(new Path2D('M-9 8L16 12L14 0L8 -4Z')); p.shape('M-9 8V-2L-5 -6V-2L0 -6V-2L5 -6V-2H9V8Z', C.terracotta); g.fillStyle = C.ink; for (let i = 0; i < 5; i++) g.fillRect(-7.6 + i * 3.4, 1.5, 1.7, 3); p.shape('M5 -2L5.600 -24H8.400L9 -2Z', C.peach); g.fillStyle = C.cream; g.fillRect(5.8, -21, 2.5, 2.4); for (const [a, b, q] of [[9, -28, 2], [13, -31, 2.7], [18.5, -32, 3.2]]) { g.beginPath(); g.arc(a, b, q, 0, 7); g.fillStyle = C.cream; g.fill(); g.strokeStyle = C.ink; g.lineWidth = 0.4; g.stroke(); } }
 function fountain(p: Pen): void { const g = p.g; for (const [r, c] of [[6, C.cream], [4.6, C.sea], [2, C.cream]] as const) { g.beginPath(); g.ellipse(0, 0, r, r * 0.8, 0, 0, 7); g.fillStyle = c; g.fill(); g.strokeStyle = C.ink; g.lineWidth = 0.5; g.stroke(); } p.shape('M0 -1V-6M0 -6Q-3 -9 -4 -3M0 -6Q3 -9 4 -3M0 -6Q-1.500 -9 -2 -4M0 -6Q1.500 -9 2 -4', null, 0.6, C.sky); }
 function garden(p: Pen): void { const g = p.g; g.beginPath(); g.arc(0, 0, 9, 0, 7); g.fillStyle = C.leaf; g.fill(); g.strokeStyle = C.ink; g.lineWidth = 0.6; g.stroke(); g.strokeStyle = C.plaza; g.lineWidth = 1.8; g.beginPath(); g.moveTo(-9, 0); g.lineTo(9, 0); g.moveTo(0, -9); g.lineTo(0, 9); g.stroke(); tree(p, 0, 1, 4.4, C.terracotta); }
 function store(p: Pen): void {
@@ -439,8 +464,8 @@ export function* paintMini(g: G2, map: WorldMap): Generator<void> {
   g.fillStyle = '#c9aeb9'; g.fillRect(-HALF_W - MINI_PAD, -HALF_H - MINI_PAD, map.cols * TILE + MINI_PAD * 2, map.rows * TILE + MINI_PAD * 2);
   const sea = area((c, r) => beyond(map, c, r) === '~', 0.4); g.fillStyle = C.sea; g.fill(sea); g.save(); g.clip(sea); g.strokeStyle = C.seaLight; g.lineWidth = 7; g.stroke(sea); g.restore(); yield;
   g.fillStyle = C.sand; g.fill(area((c, r) => beyond(map, c, r) === 's', 0.3)); yield;
-  const open = area((c, r) => inside(map, c, r) && !map.solid(c, r) && map.char(c, r) !== 's', 0.15); g.strokeStyle = C.ink; g.lineWidth = 2.4; g.lineJoin = 'round'; g.stroke(open); g.fillStyle = C.paper; g.fill(open); yield;
-  g.fillStyle = C.main; g.fill(area((c, r) => ch(c, r) === '=')); g.fillStyle = '#a9d3a0'; g.fill(area((c, r) => ch(c, r) === 'g', 0.2)); g.fillStyle = C.plaza; g.fill(area((c, r) => !'.=gmcu#~vs '.includes(ch(c, r)) && !map.solid(c, r))); yield;
+  const open = area((c, r) => inside(map, c, r) && !'#~vs'.includes(ch(c, r)), 0.15); g.strokeStyle = C.ink; g.lineWidth = 2.4; g.lineJoin = 'round'; g.stroke(open); g.fillStyle = C.paper; g.fill(open); yield;
+  g.fillStyle = C.main; g.fill(area((c, r) => ch(c, r) === '=')); g.fillStyle = '#a9d3a0'; g.fill(area((c, r) => 'gl'.includes(ch(c, r)), 0.2)); g.fillStyle = C.plaza; g.fill(area((c, r) => !'.=glmcunwk#~vs '.includes(ch(c, r)))); g.fillStyle = C.sea; g.fill(area((c, r) => 'wk'.includes(ch(c, r)), 0.2)); yield;
   g.fillStyle = '#7d6a9c'; g.fill(area((c, r) => ch(c, r) === 'v' || ch(c, r) === 'u')); yield;
   g.fillStyle = pen.dots(C.dog, 0.42, 4); for (const d of map.dogs) { g.beginPath(); g.arc(d.x, d.z, d.r, 0, 7); g.fill(); }
 }

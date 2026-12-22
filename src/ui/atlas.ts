@@ -69,11 +69,11 @@ export class Atlas {
     this.k = Math.min(6, (Math.min(innerWidth, innerHeight) < 500 ? 2300 : 3300) / Math.max(sh.w, sh.h));
     const id = ++this.jobId; this.job = this.press(map, sh);
     const fonts = Promise.all(['700 20px "Passion One"', '600 20px Khand', '400 20px Kalam'].map((f) => document.fonts.load(f))).catch(() => []);
-    const idle: (fn: (d?: IdleDeadline) => void) => void = 'requestIdleCallback' in window ? (fn) => requestIdleCallback(fn, { timeout: 400 }) : (fn) => setTimeout(fn, 24);
+    const idle: (fn: (d?: IdleDeadline) => void) => void = 'requestIdleCallback' in window ? (fn) => requestIdleCallback(fn, { timeout: 80 }) : (fn) => setTimeout(fn, 24);
     const turn = (d?: IdleDeadline) => {
       if (id !== this.jobId || !this.job) return;
       if (this.plate && performance.now() - this.rode < 300) { setTimeout(turn, 400); return; }
-      const end = performance.now() + Math.min(4, Math.max(1.5, d?.timeRemaining() ?? 3));
+      const end = performance.now() + Math.min(5, Math.max(2.5, d?.timeRemaining() ?? 3));
       do if (this.job.next().done) { this.job = null; return; } while (performance.now() < end);
       idle(turn);
     };
@@ -90,7 +90,7 @@ export class Atlas {
 
   resize(): void {
     this.mw = 0;
-    if (this.isOpen && this.ctx) { this.warm(this.ctx.map); while (this.job && !this.job.next().done); this.job = null; this.frame(); }
+    if (this.isOpen && this.ctx) { this.warm(this.ctx.map); while (this.job && !this.job.next().done); this.job = null; this.home(); this.shoot(); this.frame(); }
   }
 
   // ---------------------------------------------------------------- the scrap
@@ -247,7 +247,7 @@ export class Atlas {
       const f = l.tone === 'plain' ? Math.max(11, 14.5 * u) : 19 * u;
       g.font = `${l.tone === 'plain' ? 600 : 700} ${f}px ${l.tone === 'plain' ? 'Khand' : '"Passion One"'}, sans-serif`; g.textAlign = 'left'; const w = g.measureText(l.text).width + f * 0.7, h = f * 1.16, cx = X(l.x), cy = Y(l.z);
       if (cx < -w || cx > this.w + w || cy < -40 || cy > this.h + 40) return;
-      const spots = l.tone === 'plain' ? [[l.r, -h / 2], [-l.r - w, -h / 2], [-w / 2, l.r], [-w / 2, -l.r - h]] : [[-w / 2, -l.r - h], [-w / 2, l.r], [l.r, -h / 2], [-l.r - w, -h / 2]];
+      const spots = l.tone === 'plain' ? [[l.r, -h / 2], [-l.r - w, -h / 2], [-w / 2, l.r], [-w / 2, -l.r - h]] : [[-w / 2, -l.r - h], [-w / 2, l.r], [l.r + 14 * u, -h / 2], [-l.r - 14 * u - w, -h / 2]];
       const at = spots.find(([a, b]) => !hit(cx + a, cy + b, w, h, must ? ground : 0) && cx + a > 4 && cx + a + w < this.w - 4 && cy + b > 4) ?? (must ? spots[0] : null); if (!at) return;
       const a = clamp(cx + at[0], 4, this.w - w - 4), b = cy + at[1]; claim(a, b, w, h);
       if (l.tone === 'plain') { g.strokeStyle = C.paper; g.lineWidth = f * 0.36; g.strokeText(l.text, a + f * 0.35, b + f * 0.86); g.fillStyle = C.ink; g.fillText(l.text, a + f * 0.35, b + f * 0.86); return; }
@@ -313,7 +313,7 @@ export function trace(map: WorldMap, route: FlowField, x: number, z: number, tx:
 
 /** One name per street, on its clearest stretch. */
 function roadNames(map: WorldMap): Name[] {
-  const out: Name[] = [], doors = [...map.pickups, ...map.drops];
+  const out: Name[] = [], doors = [...map.pickups, ...map.drops], { boxes } = lettered(map);
   for (const rd of map.roads) {
     const X = rd.axis === 'x', text = roadName(rd.id), need = text.length * 2.7; let best = -1e9, at = (rd.from + rd.to) / 2;
     for (let t = rd.from + need / 2; t <= rd.to - need / 2; t += 4) {
@@ -321,6 +321,9 @@ function roadNames(map: WorldMap): Name[] {
       for (const o of map.roads) if (o.axis !== rd.axis && o.from <= rd.at + 6 && o.to >= rd.at - 6) q += Math.min(0, Math.abs(o.at - t) - need / 2 - o.width / 2) * 1.2;
       for (const d of doors) if (Math.abs((X ? d.z : d.x) - rd.at) < 8) q += Math.min(0, Math.abs((X ? d.x : d.z) - t) - need / 2 - 5);
       for (const n of out) if (Math.hypot(n.x - (X ? t : rd.at), n.z - (X ? rd.at : t)) < 34) q -= 12;
+      const x = X ? t : rd.at, z = X ? rd.at : t, hx = X ? need / 2 : 4, hz = X ? 4 : need / 2;
+      for (const b of boxes) if (x + hx > b[0] && x - hx < b[2] && z + hz > b[1] && z - hz < b[3]) q -= 16;
+      for (let o = -need / 2; o <= need / 2; o += 5) if (map.char(map.col(X ? t + o : x), map.row(X ? z : t + o)) === 'u') q -= 5;
       if (q > best) { best = q; at = t; }
     }
     out.push({ text, x: X ? at : rd.at, z: X ? rd.at : at, up: !X, main: rd.main });
