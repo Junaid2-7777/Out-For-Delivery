@@ -55,7 +55,7 @@ function kerbs(map: WorldMap, g: Geo, c: number, r: number, x0: number, z0: numb
   const h = 0.11, w = 0.26, dark = ink(0xefe0cf, 1, C.asphaltDark, 0.5);
   const side = (dc: number, dr: number) => {
     const n = map.char(c + dc, r + dr); if (map.solid(c + dc, r + dr)) return;
-    const hide = dc > 0 ? 'nsw' : dc < 0 ? 'nse' : dr > 0 ? 'new' : 'nsew'; // only the road side of a kerb is ever seen
+    const hide = dc > 0 ? 'nsw' : dc < 0 ? 'nse' : dr > 0 ? 'new' : 'sew'; // only the road side of a kerb is ever seen
     const main = n === '=', plain = ink(n === 'm' ? 0xc98a6e : n === 'c' ? 0xd5dbc9 : 0xefe0cf);
     if (dc) { const e = dc > 0 ? x1 : x0, i = e - dc * KERB * 1.1; g.box(Math.min(e, i), 0, z0, Math.max(e, i), h, z1, WALK, WALK, hide); } else { const e = dr > 0 ? z1 : z0, i = e - dr * KERB * 1.1; g.box(x0, 0, Math.min(e, i), x1, h, Math.max(e, i), WALK, WALK, hide); }
     const n2 = main ? 8 : 1, s = TILE / n2;

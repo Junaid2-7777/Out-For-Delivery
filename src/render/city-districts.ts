@@ -155,9 +155,11 @@ function shed(map: WorldMap, L: Layers, c: number, r: number, w: number, d: numb
   s.box(x0, 0, z0, x1, h, z1, wall, wall, 't'); s.box(x0 - 0.06, 0, z0 - 0.06, x1 + 0.06, 0.6, z1 + 0.06, ink(hue, 0.7));
   for (let i = 0; i < n; i++) { const a0 = z0 + i * k, m = Math.max(1, Math.round((x1 - x0) / 1.5)), u = (x1 - x0) / m; // each tooth falls toward the viewer
     for (let j = 0; j < m; j++) s.quad([x0 + j * u, h, a0 + k], [x0 + (j + 1) * u, h, a0 + k], [x0 + (j + 1) * u, h + 1.7, a0], [x0 + j * u, h + 1.7, a0], sheet[j % 2]);
+    for (let j = 0; j < m; j++) s.quad([x0 + (j + 1) * u, h, a0], [x0 + j * u, h, a0], [x0 + j * u, h + 1.6, a0], [x0 + (j + 1) * u, h + 1.6, a0], ink(j % 2 ? 0x5f8fb5 : 0x8fc4e6)); // the glass
     s.tri([x1, h, a0 + k], [x1, h, a0], [x1, h + 1.7, a0], wall); s.tri([x0, h, a0], [x0, h, a0 + k], [x0, h + 1.7, a0], wall); s.box(x0 - 0.1, h + 1.6, a0 - 0.12, x1 + 0.1, h + 1.8, a0 + 0.14, CREAM);
     if ((i + c) % 2) { const v = x0 + (x1 - x0) * 0.3; t.quad([v, h + 0.45, a0 + k * 0.76], [v + 2, h + 0.45, a0 + k * 0.76], [v + 2, h + 1.32, a0 + k * 0.26], [v, h + 1.32, a0 + k * 0.26], ink(0xc0765a)); } }
   const m = Math.max(1, Math.floor((x1 - x0) / 4.4)), u = (x1 - x0) / m; for (let i = 0; i < m; i++) { const v = x0 + u * (i + 0.5); for (let j = 0; j < 7; j++) t.wall(v - 1.4, 0.1 + j * 0.4, v + 1.4, 0.5 + j * 0.4, z1 + 0.04, ink(j % 2 ? 0x9d92bd : 0x8679ab)); t.box(v - 1.6, 2.95, z1, v + 1.6, 3.1, z1 + 0.7, CREAM); }
+  if (!map.solid(c, r - 1)) { t.at((x0 + x1) / 2, 0, z0, Math.PI); for (let i = 0; i < m; i++) { const v = u * (i + 0.5) - (x1 - x0) / 2; for (let j = 0; j < 7; j++) t.wall(v - 1.4, 0.1 + j * 0.4, v + 1.4, 0.5 + j * 0.4, 0.08, ink(j % 2 ? 0x9d92bd : 0x8679ab)); t.box(v - 1.6, 2.95, 0, v + 1.6, 3.1, 0.7, CREAM); } t.at(0, 0, 0); } // and the same shutters on the north side
   if (mark) { s.cyl(x1 - 2.4, h, z0 + 2.2, 1, 0.75, 7.5, 10, RUST, null); s.cyl(x1 - 2.4, h + 5.6, z0 + 2.2, 0.86, 0.82, 0.8, 10, CREAM, null); s.cyl(x1 - 2.4, h + 7.5, z0 + 2.2, 0.95, 0.95, 0.35, 10, INK, DARK); }
 }
 
@@ -169,7 +171,7 @@ function trawler(L: Layers, x: number, z: number, yaw: number, hull: number, ban
     for (const e of [-1, 1]) { const P = (zz: number, w: number, h: number, k: number): V => [e * w * (0.72 + 0.28 * k), 0.05 + h * k, zz], q = (k0: number, k1: number, c: number) => { const a = P(za, wa, ha, k0), b = P(zb, wb, hb, k0), d = P(zb, wb, hb, k1), g = P(za, wa, ha, k1); e > 0 ? s.quad(b, a, g, d, ink(c)) : s.quad(a, b, d, g, ink(c)); }; q(0, 0.6, hull); q(0.6, 1, band);
       const ia: V = [e * wa * 0.88, ha, za], ib: V = [e * wb * 0.88, hb, zb], oa: V = [e * wa, ha + 0.12, za], ob: V = [e * wb, hb + 0.12, zb]; e > 0 ? s.quad(ia, oa, ob, ib, CREAM) : s.quad(oa, ia, ib, ob, CREAM); }
     s.quad([-wa * 0.88, 0.75, za], [-wb * 0.88, 0.8, zb], [wb * 0.88, 0.8, zb], [wa * 0.88, 0.75, za], i % 2 ? PLANK : ink(0xd9a272)); }
-  s.wall(-1.5, 0, 1.5, 1.4, -5.2, ink(band));
+  s.wall(-1.5, 0, 1.5, 1.4, -5.2, ink(band)); s.quad([1.5, 0, -5.2], [-1.5, 0, -5.2], [-1.5, 1.4, -5.2], [1.5, 1.4, -5.2], ink(band));
   s.cbox(0, 0.75, -2.6, 2.3, 1.9, 2.5, ink(cabin), CREAM); s.cbox(0, 2.65, -2.6, 2.7, 0.16, 2.9, ink(band)); for (const e of [-0.6, 0.6]) s.wall(e - 0.4, 1.65, e + 0.4, 2.35, -1.33, DARK);
   s.cbox(0, 0.8, 1.6, 0.18, 5, 0.18, INK); s.cbox(0, 5.2, 1.6, 2.4, 0.1, 0.1, INK); s.cbox(1, 0.8, 0.2, 0.7, 0.55, 0.7, ink(C.sky), CREAM); s.cbox(-0.9, 0.8, 0.6, 0.8, 0.5, 0.8, ink(C.marigold), CREAM);
   s.wire([0, 5.7, 1.6], [0, 2.2, 5.4], 0.2, 0.05, INK, 4); s.wire([0, 5.7, 1.6], [0, 2.8, -3.4], 0.2, 0.05, INK, 4);
@@ -250,6 +252,7 @@ function techPark(map: WorldMap, L: Layers, atlas: SignAtlas): void {
     s.box(x0, 0, z0, x1, h, z1, ink(hue, 0.8), ink(0xe9e2ee)); s.box(x0 - 0.35, 0, z0 - 0.35, x1 + 0.35, 0.3, z1 + 0.35, frame);
     const m = Math.round((x1 - x0) / 2.3), u = (x1 - x0) / m, f = Math.floor(h / 2.1), v = (h - 0.7) / f;
     for (let i = 0; i < m; i++) for (let j = 0; j < f; j++) { const lit = rng.chance(0.22), q = lit ? g : t; q.wall(x0 + i * u + 0.1, 0.4 + j * v, x0 + (i + 1) * u - 0.1, 0.4 + (j + 1) * v - 0.18, z1 + 0.05, lit ? LIT : glass[(i + j * 2 + n) % 3]); }
+    t.at(cx, 0, z0, Math.PI); for (let i = 0; i < m; i++) for (let j = 0; j < f; j++) t.wall(i * u + 0.1 - (x1 - x0) / 2, 0.4 + j * v, (i + 1) * u - 0.1 - (x1 - x0) / 2, 0.4 + (j + 1) * v - 0.18, 0.05, glass[(i * 2 + j + n) % 3]); t.at(0, 0, 0);
     for (const [x, yaw] of [[x0 - 0.05, -Math.PI / 2], [x1 + 0.05, Math.PI / 2]] as const) { const k = Math.round((z1 - z0) / 2.6), o = (z1 - z0) / k; t.at(x, 0, cz, yaw); for (let i = 0; i < k; i++) for (let j = 0; j < f; j++) t.wall(-(z1 - z0) / 2 + i * o + 0.1, 0.4 + j * v, -(z1 - z0) / 2 + (i + 1) * o - 0.1, 0.4 + (j + 1) * v - 0.18, 0, glass[(i * 2 + j + n) % 3]); t.at(0, 0, 0); }
     for (const q of [[x0, z0, x1, z0 + 0.4], [x0, z1 - 0.4, x1, z1 + 0.08], [x0, z0, x0 + 0.4, z1], [x1 - 0.4, z0, x1, z1]]) s.box(q[0], h, q[1], q[2], h + 0.5, q[3], frame);
     // roofs differ: a logo, a garden, a helipad, rows of panels

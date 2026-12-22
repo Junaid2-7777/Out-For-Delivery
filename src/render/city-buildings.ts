@@ -206,8 +206,8 @@ export class Buildings {
     const n = Math.max(1, Math.floor((x1 - x0) / 2.6)), st = (x1 - x0) / n; void yaw;
     for (let i = 0; i < n; i++) this.window(this.L.d((x0 + x1) / 2, z), this.L.g((x0 + x1) / 2, z), x0 + st * (i + 0.5), y + 0.8, z, true);
   }
-  private window(s: Geo, g: Geo, x: number, y: number, z: number, hood: boolean): void {
-    const { rng } = this, w = 0.62, h = 1.35;
+  private window(s: Geo, g: Geo, x: number, y: number, z: number, hood: boolean, rng = this.rng): void {
+    const w = 0.62, h = 1.35;
     s.box(x - w - 0.13, y - 0.13, z, x + w + 0.13, y + h + 0.13, z + 0.06, TRIM, TRIM, 'newt');
     if (rng.chance(0.5)) g.wall(x - w, y, x + w, y + h, z + 0.08, rng.chance(0.5) ? LIT : LIT2); else s.wall(x - w, y, x + w, y + h, z + 0.08, DARK);
     s.wall(x - 0.05, y, x + 0.05, y + h, z + 0.1, TRIM);
@@ -225,7 +225,8 @@ export class Buildings {
     }
   }
   private front(x: number, z: number, yaw: number, w: number, h: number, floor: number, hex: number, l: Lot, south: boolean): void {
-    const { rng, L } = this, s = L.d(x, z), g = L.g(x, z), cast = L.s(x, z).at(x, 0, z, yaw), north = yaw === Math.PI, from = s.tris; s.at(x, 0, z, yaw); g.at(x, 0, z, yaw);
+    const { rng, L } = this, s = L.d(x, z), g = L.g(x, z), cast = L.s(x, z).at(x, 0, z, yaw), north = yaw === Math.PI, own = north ? cityRng(700 + Math.round(x * 7 + z * 131)) : rng, from = s.tris; // north fronts roll their own dice, so the rest of the town stays as it was
+    s.at(x, 0, z, yaw); g.at(x, 0, z, yaw);
     const n = Math.max(1, Math.floor((w - 0.6) / 2.75)), st = w / n, floors = Math.max(1, Math.floor((h + 0.4) / floor));
     const shops = l.zone === 'market' ? 0.85 : l.zone === 'main' ? 0.8 : l.zone === 'colony' ? 0.12 : l.zone === 'edge' ? 0.4 : 0.42, shop = rng.chance(shops);
     let bl = 9, br = -9, hue: number = C.mint; const door = [...this.map.pickups, ...this.map.drops].some((p) => Math.hypot(p.doorX - x, p.doorZ - z) < w / 2 + 1);
@@ -233,7 +234,7 @@ export class Buildings {
       const m = Math.max(1, Math.round(w / 4.2)), sw = w / m;
       for (let i = 0; i < m; i++) {
         const c = -w / 2 + sw * (i + 0.5), hw = sw / 2 - 0.35;
-        if (north) { /* only the awning shows */ } else if (rng.chance(0.62)) { g.wall(c - hw, 0.3, c + hw, 2.3, 0.05, LIT); s.box(c - hw, 0, 0, c + hw, 0.85, 0.55, ink(rng.pick([C.mint, C.sky, C.mustard, C.terracotta]), 0.9), TRIM); for (let k = 0; k < 4; k++) s.cbox(c - hw + 0.35 + k * (hw / 2.1), 0.85, 0.28, 0.3, 0.25, 0.3, ink(rng.pick(CLOTH))); } else for (let k = 0; k < 6; k++) s.wall(c - hw, 0.1 + k * 0.38, c + hw, 0.1 + (k + 1) * 0.38, 0.05, k % 2 ? ink(0x9d92bd) : ink(0x8679ab));
+        if (own.chance(0.62)) { g.wall(c - hw, 0.3, c + hw, 2.3, 0.05, LIT); s.box(c - hw, 0, 0, c + hw, 0.85, 0.55, ink(own.pick([C.mint, C.sky, C.mustard, C.terracotta]), 0.9), TRIM); for (let k = 0; k < 4; k++) s.cbox(c - hw + 0.35 + k * (hw / 2.1), 0.85, 0.28, 0.3, 0.25, 0.3, ink(own.pick(CLOTH))); } else for (let k = 0; k < 6; k++) s.wall(c - hw, 0.1 + k * 0.38, c + hw, 0.1 + (k + 1) * 0.38, 0.05, k % 2 ? ink(0x9d92bd) : ink(0x8679ab));
         if (!door || south) this.awning(s, c, 2.75, hw + 0.2, rng.range(1.15, 1.6), ink((hue = rng.pick([C.marigold, C.mint, C.terracotta, C.sky, C.foliage, C.mustard]))), rng.chance(0.72) ? ink(C.offwhite, 1, hue, QUIET.stripe) : null, cast);
       }
       const px = x, clash = this.plates.some((q) => Math.abs(q.x - px) < w / 2 + 1 && Math.abs(q.z - z) < 4) && w < 12, crossing = Math.abs(x) < 26 && Math.abs(z + 20) < 4; // address boards and signals come first
@@ -241,11 +242,11 @@ export class Buildings {
         const low = h <= 5.5, y = low ? h + 0.1 : 2.9, lean = 0.55, F = low && !this.ridge[l.r * COLS + l.c] ? 0.24 : 0.82; if (!low) { bl = bx - bw / 2 - 0.9; br = bx + bw / 2 + 0.9; } // painted boards tip back so the street can read them
         s.box(bx - bw / 2 - 0.1, y - 0.1, 0, bx + bw / 2 + 0.1, y + 0.05, F + 0.04, LINE); s.quad([bx + bw / 2, y, F - 0.09], [bx - bw / 2, y, F - 0.09], [bx - bw / 2, y + bh, F - 0.09 - lean], [bx + bw / 2, y + bh, F - 0.09 - lean], LINE);
         g.quad([bx - bw / 2, y, F], [bx + bw / 2, y, F], [bx + bw / 2, y + bh, F - lean], [bx - bw / 2, y + bh, F - lean], ink(0xffffff), uv); }
-    } else for (let i = 0; i < n && !north; i++) { const c = -w / 2 + st * (i + 0.5); if (i === Math.floor(n / 2) && !door) { s.wall(c - 0.55, 0.1, c + 0.55, 2.3, 0.06, ink(rng.pick([C.terracotta, C.foliageDark, 0x6b5a9a]), 0.85)); s.box(c - 0.95, 2.45, 0, c + 0.95, 2.6, 0.9, TRIM); s.box(c - 0.8, 0, 0, c + 0.8, 0.22, 0.6, ink(0xe8cdb8)); } else this.window(s, g, c, 0.95, 0, south); }
-    for (let f = 1; f < floors && !north; f++) {
+    } else for (let i = 0; i < n; i++) { const c = -w / 2 + st * (i + 0.5); if (i === Math.floor(n / 2) && !door) { s.wall(c - 0.55, 0.1, c + 0.55, 2.3, 0.06, ink(own.pick([C.terracotta, C.foliageDark, 0x6b5a9a]), 0.85)); s.box(c - 0.95, 2.45, 0, c + 0.95, 2.6, 0.9, TRIM); s.box(c - 0.8, 0, 0, c + 0.8, 0.22, 0.6, ink(0xe8cdb8)); } else this.window(s, g, c, 0.95, 0, south || north, own); }
+    for (let f = 1; f < floors; f++) {
       const y = f * floor; s.box(-w / 2, y - 0.12, 0, w / 2, y + 0.06, 0.1, ink(hex, 1, 0xfdf0dc, 0.5), TRIM, 'newt');
       const balcony = south && rng.chance(0.62), bx = balcony && !(f === 1 && bl < 9) ? rng.int(0, Math.max(0, n - 2)) : -9;
-      for (let i = 0; i < n; i++) { const c = -w / 2 + st * (i + 0.5); if (f === 1 && c > bl && c < br) continue; this.window(s, g, c, y + (balcony && i >= bx && i <= bx + 1 ? 0.35 : 0.85), 0, south && !(balcony && i >= bx && i <= bx + 1)); }
+      for (let i = 0; i < n; i++) { const c = -w / 2 + st * (i + 0.5); if (f === 1 && c > bl && c < br) continue; this.window(s, g, c, y + (balcony && i >= bx && i <= bx + 1 ? 0.35 : 0.85), 0, (south || north) && !(balcony && i >= bx && i <= bx + 1), own); }
       if (bx >= 0) { const a = -w / 2 + st * bx + 0.25, e = Math.min(w / 2, -w / 2 + st * (bx + 2)) - 0.25, rail = ink(rng.pick([C.offwhite, C.sky, C.mint, C.mustard]));
         cast.box(a, y, 0, e, y + 0.16, 1.15, TRIM); s.box(a, y + 0.85, 1.05, e, y + 0.97, 1.17, rail); for (let u = a; u <= e; u += 0.42) s.wall(u, y + 0.16, u + 0.12, y + 0.86, 1.12, rail); s.box(a, y + 0.85, 0, a + 0.1, y + 0.97, 1.1, rail); s.box(e - 0.1, y + 0.85, 0, e, y + 0.97, 1.1, rail);
         if (rng.chance(0.6)) { const lf = L.l(x, z).at(x, 0, z, yaw).sway(y + 0.95, y + 0.1, 0.07); const u = rng.range(a, e - 1.3); lf.quad([u, y + 0.15, 1.24], [u + 1.1, y + 0.15, 1.24], [u + 1.1, y + 1, 1.2], [u, y + 1, 1.2], ink(rng.pick(CLOTH))); lf.at(0, 0, 0); } }

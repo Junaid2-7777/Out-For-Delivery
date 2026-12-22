@@ -25,8 +25,8 @@ export class Geo {
   private p: number[] = []; private n: number[] = []; private c: number[] = []; private u: number[] = []; private s: number[] = [];
   private ox = 0; private oy = 0; private oz = 0; private cs = 1; private sn = 0;
   private sw0 = 0; private sw1 = 1; private swA = 0;
-  /** cull drops faces that point due north, which the fixed camera never sees; flat also drops undersides */
-  constructor(readonly hasUv = false, readonly hasSway = false, private cull = true, private flatOnly = false) {}
+  /** flat drops undersides. Every other face stays: the camera turns, so each side of the town gets looked at */
+  constructor(readonly hasUv = false, readonly hasSway = false, private flatOnly = false) {}
   get tris(): number { return this.p.length / 9; }
 
   at(x: number, y: number, z: number, yaw = 0): this { this.ox = x; this.oy = y; this.oz = z; this.cs = Math.cos(yaw); this.sn = Math.sin(yaw); return this; }
@@ -39,7 +39,7 @@ export class Geo {
     const ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2], bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2];
     let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
     const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-    if ((this.cull && nz < -0.97) || (this.flatOnly && ny < -0.6)) { p.length = i; return; }
+    if (this.flatOnly && ny < -0.6) { p.length = i; return; }
     this.n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
     this.c.push(col.r, col.g, col.b, col.r, col.g, col.b, col.r, col.g, col.b);
     if (this.hasUv) this.u.push(ua, va, ub, vb, uc, vc);
@@ -214,7 +214,7 @@ export class Layers {
   /** solid casts shadows; detail is everything too small or too flat to bother the sun with */
   readonly solid: Geo[] = []; readonly detail: Geo[] = []; readonly leaf: Geo[] = []; readonly glow: Geo[] = [];
   readonly ground = new Geo(); readonly decal = new Geo(true);
-  constructor() { for (let i = 0; i < CNX * CNZ; i++) { this.solid.push(new Geo()); this.detail.push(new Geo(false, false, true, true)); this.leaf.push(new Geo(false, true, false)); this.glow.push(new Geo(true)); } }
+  constructor() { for (let i = 0; i < CNX * CNZ; i++) { this.solid.push(new Geo()); this.detail.push(new Geo(false, false, true)); this.leaf.push(new Geo(false, true)); this.glow.push(new Geo(true)); } }
   private i(x: number, z: number): number { const f = (v: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor(v / CH))); return f(z + HALF_H, CNZ) * CNX + f(x + HALF_W, CNX); }
   s(x: number, z: number): Geo { return this.solid[this.i(x, z)].at(0, 0, 0); }
   d(x: number, z: number): Geo { return this.detail[this.i(x, z)].at(0, 0, 0); }

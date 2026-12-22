@@ -24,7 +24,7 @@ function viaduct(map: WorldMap, L: Layers): void {
       s.box(x0, 0, za, x1, D, zb, STONE, ballast, (solidN ? 'n' : '') + (solidS ? 's' : ''));
       // one blind arch a bay on each flank, with a pilaster between bays
       for (const e of [-1, 1]) { t.at(e < 0 ? x0 : x1, 0, z + 2.5, e * Math.PI / 2); t.wall(-1.5, 0.1, 1.5, 3.4, 0.03, INK); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI, c = ((i + 1) / 6) * Math.PI; t.tri([0, 3.4, 0.03], [Math.cos(a) * 1.5, 3.4 + Math.sin(a) * 1.5, 0.03], [Math.cos(c) * 1.5, 3.4 + Math.sin(c) * 1.5, 0.03], INK); t.quad([Math.cos(a) * 1.5, 3.4 + Math.sin(a) * 1.5, 0.06], [Math.cos(a) * 1.9, 3.4 + Math.sin(a) * 1.9, 0.06], [Math.cos(c) * 1.9, 3.4 + Math.sin(c) * 1.9, 0.06], [Math.cos(c) * 1.5, 3.4 + Math.sin(c) * 1.5, 0.06], i % 2 ? CREAM : STONE2); } t.at(0, 0, 0); s.box(e < 0 ? x0 - 0.3 : x1, 0, za - 0.35, e < 0 ? x0 : x1 + 0.3, D - 0.4, za + 0.35, STONE2); }
-      if (!solidS) portal(t, zb, 1, X); 
+      if (!solidS) portal(t, zb, 1, X); if (!solidN) portal(t, za, -1, X);
     }
     for (const e of [-1, 1]) { const a = e < 0 ? x0 - 0.35 : x1 - 0.1; s.box(a, D - 0.35, za, a + 0.45, D + 0.6, zb, parapet, ink(0xf6e3d0)); }
     t.box(X - 2, D, za, X + 2, D + 0.18, zb, ink(0x9d8cab), ink(0x9d8cab));
@@ -56,7 +56,7 @@ export function boat(s: Geo, x: number, z: number, yaw: number, hull: number, ba
   for (let i = 0; i < 4; i++) for (const e of [-1, 1]) { const [za, wa, ha] = st[i], [zb, wb, hb] = st[i + 1], q = (k0: number, k1: number, c: number, out = 0) => { const f = (z0: number, w: number, h: number, k: number): V => [e * (w * (0.55 + 0.45 * k) + out), 0.05 + h * k, z0]; const a = f(za, wa, ha, k0), b = f(zb, wb, hb, k0), d = f(zb, wb, hb, k1), g = f(za, wa, ha, k1); e > 0 ? s.quad(b, a, g, d, ink(c)) : s.quad(a, b, d, g, ink(c)); }; q(0, 0.62, hull); q(0.62, 1, band, 0.02);
     const ia: V = [e * wa * 0.86, 0.05 + ha, za], ib: V = [e * wb * 0.86, 0.05 + hb, zb], oa: V = [e * (wa + 0.02), 0.06 + ha, za], ob: V = [e * (wb + 0.02), 0.06 + hb, zb]; e > 0 ? s.quad(ia, oa, ob, ib, CREAM) : s.quad(oa, ia, ib, ob, CREAM); }
   for (let i = 0; i < 4; i++) { const [za, wa] = st[i], [zb, wb] = st[i + 1]; s.quad([-wa * 0.85, 0.32, za], [-wb * 0.85, 0.34, zb], [wb * 0.85, 0.34, zb], [wa * 0.85, 0.32, za], ink(0x9a6a58)); }
-  for (const k of [-1.6, 0.1, 1.5]) s.cbox(0, 0.5, k, 1.5, 0.08, 0.34, ink(0xe9c79a)); s.wall(-0.45, 0.1, 0.45, 0.78, -3.0, ink(band)); s.at(0, 0, 0);
+  for (const k of [-1.6, 0.1, 1.5]) s.cbox(0, 0.5, k, 1.5, 0.08, 0.34, ink(0xe9c79a)); s.wall(-0.45, 0.1, 0.45, 0.78, -3.0, ink(band)); s.quad([0.45, 0.1, -3], [-0.45, 0.1, -3], [-0.45, 0.78, -3], [0.45, 0.78, -3], ink(band)); s.at(0, 0, 0);
 }
 
 export const LIGHT = { x: -139.6, z: 88 };
