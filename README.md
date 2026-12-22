@@ -96,6 +96,26 @@ No key needed. For live AI writing, put an Adaption Labs key in `.env.local`:
 ADAPTION_API_KEY=your-key
 ```
 
+## Engineering at a glance
+
+Every row can be checked in the code.
+
+| Claim | How it works | Where |
+|---|---|---|
+| **AI never blocks play** | Two models: if the first fails or takes over 1.5 s, the second joins and the first valid answer wins. Hard stop at 6 s, then local writing | [`api/ai.ts`](api/ai.ts), [`src/ai/`](src/ai) |
+| **AI output is not trusted** | Short JSON from fixed lists, validated in the browser and again on the server. Code decides stars, pay and tips | [`src/ai/schema.ts`](src/ai/schema.ts) |
+| **AI changes play, not just text** | Grudges choose chaser tactics; order traits change how you must ride | [`docs/05-ai-design.md`](docs/05-ai-design.md) |
+| **The key stays private** | The browser only talks to our own server function | [`api/ai.ts`](api/ai.ts) |
+| **Our own physics** | Fixed 120 Hz arcade step, no physics engine | [`src/game/`](src/game) |
+| **The city streams in** | 148 blocks, nearest first, so a ride starts without uploading the whole town | [`src/render/city-stream.ts`](src/render/city-stream.ts) |
+| **No audio files** | Engine, siren, rain and music are synthesised with WebAudio | [`src/audio/`](src/audio) |
+| **Tested** | 110 automated tests: `npm test` | [`src/`](src) |
+
+**Measured on 22 December 2026** at 1080p on an integrated AMD Radeon: about
+6 to 7 ms of GPU time per frame by day and 9 ms on a rainy night, with a median
+of 101 to 111 draw calls and about 170k triangles. The first download is about
+1.2 MB.
+
 ## Under the hood
 
 TypeScript, Vite, three.js, pmndrs `postprocessing`, WebAudio and Blender. The
