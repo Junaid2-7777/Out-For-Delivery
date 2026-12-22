@@ -26,10 +26,12 @@ const SPEC = {
   starRed: { shape: S.star, mode: FACE, life: 0.42, size: 1, ink: RED, rim: INK, curve: 'hold' },
   starPink: { shape: S.star, mode: FACE, life: 0.4, size: 1, ink: PINK, rim: INK, curve: 'hold' },
   rays: { shape: S.rays, mode: FLAT, life: 0.3, size: 1, ink: PAPER, rim: PAPER, curve: 'hold' },
+  raysPink: { shape: S.rays, mode: FLAT, life: 0.45, size: 1, ink: PINK, rim: PINK, curve: 'hold' },
   whip: { shape: S.dash, mode: FLAT, life: 0.3, size: 0.17, aspect: 13, ink: PAPER, rim: PAPER, drag: 1, curve: 'hold', aim: true },
   whipPink: { shape: S.dash, mode: FLAT, life: 0.36, size: 0.14, aspect: 11, ink: PINK, rim: PINK, drag: 1, curve: 'hold', aim: true },
   ring: { shape: S.ring, mode: FLAT, life: 0.42, size: 1, ink: PAPER, rim: PAPER, curve: 'grow' },
   ringPink: { shape: S.ring, mode: FLAT, life: 0.5, size: 1, ink: PINK, rim: PINK, curve: 'grow' },
+  ringMust: { shape: S.ring, mode: FLAT, life: 0.5, size: 1, ink: MUST, rim: MUST, curve: 'grow' },
   jaws: { shape: S.jaws, mode: FACE, life: 0.42, size: 1.25, ink: RED, rim: PAPER, curve: 'hold' },
   flame: { shape: S.flame, mode: FLAT, life: 0.17, size: 0.42, aspect: 2.6, ink: MARI, rim: PINK, drag: 2, curve: 'hold', aim: true },
   slip: { shape: S.slip, mode: FACE, life: 1.7, size: 0.21, aspect: 1.4, ink: OFF, rim: INK, gravity: 9, drag: 1.5, spin: 6, curve: 'fall' },
@@ -89,8 +91,9 @@ export class Fx {
     const { bus } = ctx, A = this.air, G = this.decals;
     bus.on('impact', (e) => {
       const k = clamp(e.strength / 16, 0.15, 1.2);
-      if (e.with === 'prop') { A.emit(SPEC.star, e.x, 0.9, e.z, 0, 0, 0, 0.6 + k * 0.5); return; }
-      A.emit(e.heavy ? SPEC.starRed : SPEC.star, e.x, 1.1, e.z, 0, 0, 0, 0.8 + k * 1.9);
+      if (e.with === 'prop') { A.emit(SPEC.star, e.x - e.nx * 0.6, 0.9, e.z - e.nz * 0.6, 0, 0, 0, 0.5 + k * 0.4); return; }
+      // The burst sits on the thing you hit, not on you.
+      A.emit(e.heavy ? SPEC.starRed : SPEC.star, e.x - e.nx * (0.5 + k), 1.1, e.z - e.nz * (0.5 + k), 0, 0, 0, 0.7 + k * 1.5);
       if (k > 0.45) G.emit(SPEC.rays, e.x, 0.05, e.z, 0, 0, 0, 2 + k * 2.6);
       const n = Math.round(3 + k * 9);
       for (let i = 0; i < n; i++) {
@@ -130,8 +133,10 @@ export class Fx {
     bus.on('orderDone', (e) => {
       const d = e.result.drop; if (!e.result.delivered) { for (let i = 0; i < 8; i++) A.emit(SPEC.soot, ctx.player.x, 0.8, ctx.player.z, rnd(-3, 3), 1, rnd(-3, 3)); return; }
       this.confetti(ctx.player.x, ctx.player.z, e.result.outcome === 'perfect' ? 56 : 34);
+      if (e.result.outcome === 'perfect') { G.emit(SPEC.raysPink, ctx.player.x, 0.05, ctx.player.z, 0, 0, 0, 7); G.emit(SPEC.ring, ctx.player.x, 0.05, ctx.player.z, 0, 0, 0, 5.5); }
       G.emit(SPEC.ringPink, d.x, 0.05, d.z, 0, 0, 0, 8);
     });
+    bus.on('bank', (e) => { const p = ctx.player; for (let i = 1; i <= e.tier; i++) G.emit(SPEC.ringMust, p.x, 0.05, p.z, p.vx * 0.5, 0, p.vz * 0.5, 1.6 + i * 1.5, 0, 0.8 + i * 0.25); for (let i = 0; i < e.tier * 7; i++) { const a = rnd(0, 6.28), v = rnd(3, 8); A.emit(SPEC.slipMust, p.x, 1.4, p.z, Math.sin(a) * v + p.vx * 0.7, rnd(8, 14), Math.cos(a) * v + p.vz * 0.7, 1.2); } });
     bus.on('orderStolen', () => { const p = ctx.player; A.emit(SPEC.starRed, p.x, 1.6, p.z, 0, 0, 0, 1.6); });
     bus.on('orderRecovered', () => { const p = ctx.player; A.emit(SPEC.starPink, p.x, 1.6, p.z, 0, 0, 0, 1.6); this.confetti(p.x, p.z, 12); });
     bus.on('horn', (e) => { G.emit(SPEC.ring, e.x, 0.05, e.z, 0, 0, 0, e.radius * 0.32); G.emit(SPEC.ring, e.x, 0.05, e.z, 0, 0, 0, e.radius * 0.5); });
@@ -139,12 +144,12 @@ export class Fx {
   }
 
   private confetti(x: number, z: number, n: number): void {
-    for (let i = 0; i < n; i++) { const a = rnd(0, 6.28), v = rnd(2, 9); this.air.emit(i % 4 === 0 ? SPEC.slipMust : i % 4 === 2 ? SPEC.slipPink : SPEC.slip, x, 1.3, z, Math.sin(a) * v + this.ctx.player.vx * 0.35, rnd(6, 13), Math.cos(a) * v + this.ctx.player.vz * 0.35, rnd(0.8, 1.35)); }
+    for (let i = 0; i < n; i++) { const a = rnd(0, 6.28), v = rnd(2, 9); this.air.emit(i % 4 === 0 ? SPEC.slipMust : i % 4 === 2 ? SPEC.slipPink : SPEC.slip, x, 1.3, z, Math.sin(a) * v + this.ctx.player.vx * 0.6, rnd(6, 13), Math.cos(a) * v + this.ctx.player.vz * 0.6, rnd(0.8, 1.35)); }
   }
 
   private smash(x: number, z: number, vx: number, vz: number, kind: string): void {
     const c = BREAK[kind] ?? BREAK.crate, big = kind === 'fruitcart' || kind === 'chaistall';
-    this.air.emit(SPEC.star, x, 1, z, 0, 0, 0, big ? 2 : 1.1);
+    this.air.emit(SPEC.star, x, 1, z, 0, 0, 0, big ? 1.5 : 0.8);
     this.chunk(x, z, vx, vz, c[0], c[1], big ? 14 : 7, big ? 0.42 : 0.3);
     for (let i = 0; i < (big ? 6 : 3); i++) this.air.emit(SPEC.dust, x, 0.5, z, rnd(-3, 3), 0.8, rnd(-3, 3), 1.3);
     if (kind === 'pot') this.decals.emit(SPEC.splatClay, x, 0.05, z, 0, 0, 0, 0.9);
@@ -196,15 +201,16 @@ export class Fx {
     let load = !p.grounded ? 0 : loose ? clamp(p.speed / 26, 0, 0.6) + clamp(slip / 16, 0, 0.4) : slip > SKID_AT ? clamp((slip - SKID_AT) / 6 + 0.45, 0, 1) : 0;
     if (!p.alive && p.speed > 2 && !loose) load = 0.8;
     const kind = loose ? RUT : RUBBER;
-    this.skids.lay(0, x + fx * WHEEL, z + fz * WHEEL, 0.10, load * 0.8, kind); this.skids.lay(1, x - fx * WHEEL, z - fz * WHEEL, 0.15, load, kind);
+    this.skids.lay(0, x + fx * WHEEL, z + fz * WHEEL, 0.15, load * 0.8, kind, 0.24); this.skids.lay(1, x - fx * WHEEL, z - fz * WHEEL, 0.25, load, kind, 0.24);
 
     const moved = Math.hypot(x - this.lx, z - this.lz); this.lx = x; this.lz = z;
     const rx = x - fx * WHEEL, rz = z - fz * WHEEL;
     if (load > 0 && moved < 5) {
-      this.smokeD += moved * (loose ? 0.45 + slip * 0.08 : 0.55 + load * 0.75);
+      this.smokeD += moved * (loose ? 0.45 + slip * 0.08 : 0.5 + load * 0.6);
+      const side = p.slip > 0 ? 1 : -1; // smoke is thrown to the outside of the slide, clear of the rider
       while (this.smokeD > 1) {
         this.smokeD--;
-        A.emit(loose ? (surf === 'sand' ? SPEC.sand : SPEC.dust) : SPEC.smoke, rx + rnd(-0.25, 0.25), 0.3, rz + rnd(-0.25, 0.25), p.vx * 0.28 + rnd(-1.4, 1.4), rnd(0.4, 1.2), p.vz * 0.28 + rnd(-1.4, 1.4), rnd(0.55, 0.85) + load * 0.45);
+        A.emit(loose ? (surf === 'sand' ? SPEC.sand : SPEC.dust) : SPEC.smoke, rx - fx * 0.3 + rnd(-0.4, 0.4), 0.2, rz - fz * 0.3 + rnd(-0.4, 0.4), p.vx * 0.1 - fz * side * slip * 0.12 + rnd(-1.8, 1.8), rnd(0.3, 1), p.vz * 0.1 + fx * side * slip * 0.12 + rnd(-1.8, 1.8), Math.random() < 0.35 ? rnd(0.85, 1.3) : rnd(0.35, 0.65));
       }
     }
     // The rear wheel tells you when letting go will kick.
@@ -240,7 +246,7 @@ export class Fx {
       let slot = this.slots.indexOf(c); if (slot < 0) { slot = this.slots.indexOf(null); if (slot < 0) continue; this.slots[slot] = c; }
       const fx = Math.sin(c.h), fz = Math.cos(c.h), slip = Math.abs(c.vx * -fz + c.vz * fx), car = c.kind === 'uncle';
       const load = c.y > 0.1 ? 0 : c.state === 'wrecked' ? clamp(sp / 8, 0, 1) : slip > 3 ? clamp(slip / 9 + 0.2, 0, 1) : loose ? clamp(sp / 34, 0, 0.45) : 0;
-      const o = car ? 0.72 : 0, b = car ? 1.2 : WHEEL, k = loose ? RUT : RUBBER, w = car ? 0.17 : 0.12;
+      const o = car ? 0.72 : 0, b = car ? 1.2 : WHEEL, k = loose ? RUT : RUBBER, w = car ? 0.24 : 0.18;
       this.skids.lay(2 + slot * 2, c.x - fx * b - fz * o, c.z - fz * b + fx * o, w, load, k, 0.5);
       if (car) this.skids.lay(3 + slot * 2, c.x - fx * b + fz * o, c.z - fz * b - fx * o, w, load, k, 0.5);
       if (puff && load > 0.15) this.air.emit(loose ? SPEC.dust : SPEC.smoke, c.x - fx * b, 0.3, c.z - fz * b, c.vx * 0.2 + rnd(-1, 1), 0.7, c.vz * 0.2 + rnd(-1, 1), car ? 1.2 : 0.9);

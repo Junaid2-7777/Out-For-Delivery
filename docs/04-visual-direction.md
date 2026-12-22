@@ -59,7 +59,15 @@ no emoji as icons, no purple-to-blue anything.
 
 ## Audio
 
-Synthesised with WebAudio, so there are no files to load. A buzzy two-stroke
-that you can read your speed from, tyres that sing in a drift, and a small
-street-band score (hand percussion, bass, a plucky lead) that gains a layer
-with every heat level. Impacts are dry and thumpy, like a print press.
+Synthesised with WebAudio, so there are no files to load. A soft two-stroke
+that you can read your speed from, quiet when cruising and louder under load,
+with no sub-bass of its own. Tyres that sing in a drift. Impacts are dry and
+thumpy, like a print press.
+
+The score is one sixteen-bar tune (`src/audio/score.ts`), AABA in D with a flat
+second and a raised seventh: a two-bar hook on a plucked lead, answered by a
+street reed, over hand drums and a bass. Layers join on bar lines as heat
+climbs, and nightfall drops the band into half time. The title and summary play
+sparser versions. Warnings are musical too: a heartbeat and a closing filter as
+the bust ring fills, a woodblock for the last ten seconds of an order, and a
+short motif for each returning nemesis.

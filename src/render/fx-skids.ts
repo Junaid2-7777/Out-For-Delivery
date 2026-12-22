@@ -22,18 +22,22 @@ export class Skids {
     this.aPos = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage); this.aInf = new THREE.BufferAttribute(this.inf, 4).setUsage(THREE.DynamicDrawUsage);
     this.geo.setIndex(new THREE.BufferAttribute(idx, 1)); this.geo.setAttribute('position', this.aPos); this.geo.setAttribute('inf', this.aInf); this.geo.setDrawRange(0, 0);
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uRub: { value: new THREE.Color(0.24, 0.17, 0.42) }, uRut: { value: new THREE.Color(0.70, 0.52, 0.55) } },
+      uniforms: { uRub: { value: new THREE.Color(0.17, 0.11, 0.33) }, uRut: { value: new THREE.Color(0.70, 0.52, 0.55) } },
       vertexShader: `attribute vec4 inf; varying vec4 vI; void main() { vI = inf; vec4 mv = modelViewMatrix * vec4(position, 1.0); mv.xyz *= 1.0 - 0.09 / length(mv.xyz); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: /* glsl */ `varying vec4 vI; uniform vec3 uRub, uRut;
         float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float ns(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
         void main() { // vI: side -1..1, metres along, ink load 0..1, kind
-          float load = vI.z, side = abs(vI.x);
-          float bristle = ns(vec2(vI.x * 4.5 + 9.0, vI.y * 0.55)), grain = ns(vec2(vI.x * 2.0, vI.y * 3.2) + 31.0);
-          float dry = bristle * 0.72 + grain * 0.28;
-          float a = smoothstep(dry - 0.08, dry + 0.08, load * 1.25 - side * side * 0.28);
+          float load = vI.z, side = abs(vI.x), px = max(fwidth(vI.x), 0.02);
+          // A loaded brush: two hard shoulders and a dry middle that fills in as the slide deepens.
+          float bristle = ns(vec2(vI.x * 5.5 + 9.0, vI.y * 0.35)), grain = ns(vec2(vI.x * 3.0, vI.y * 2.6) + 31.0);
+          float dry = bristle * 0.66 + grain * 0.34, shoulder = smoothstep(0.42, 0.66, side);
+          float ink = load * (0.86 + 0.42 * shoulder) + 0.10;
+          float a = smoothstep(dry - 0.07, dry + 0.07, ink) * (1.0 - smoothstep(0.98 - 2.0 * px, 1.0, side + 0.10 * (grain - 0.4)));
+          // Where it bites hardest the ink pools into a tread: short nicks, like a stamp.
+          a *= 1.0 - 0.55 * step(0.86, fract(vI.y * 1.35 + side * 0.22)) * smoothstep(0.55, 0.9, load) * (1.0 - shoulder);
           if (vI.w > 0.5) a *= 0.55 + 0.45 * step(0.5, fract(vI.y * 1.6 + side * 0.25));
-          gl_FragColor = vec4(mix(vec3(1.0), vI.w > 0.5 ? uRut : uRub, a * (vI.w > 0.5 ? 0.62 : 0.86)), 1.0);
+          gl_FragColor = vec4(mix(vec3(1.0), vI.w > 0.5 ? uRut : uRub, a * (vI.w > 0.5 ? 0.62 : 0.92)), 1.0);
         }`,
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending,
       blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
