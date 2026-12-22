@@ -322,7 +322,9 @@ and a bad review.
 
 The first order of every run is hand-written and simple, so a run starts with
 no waiting. It can be battered but not ruined, and the last scooter segment
-holds for the first minute until something has been delivered.
+holds for the first minute until something has been delivered. After the first
+delivery the next pickup is always along MG Road, in the old town or the tech
+park, except in the Daily Shift and on the very first shift.
 
 ## Upgrades
 

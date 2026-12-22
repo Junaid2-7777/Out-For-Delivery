@@ -31,6 +31,15 @@ describe('orders', () => {
     expect(daily(5, true)).toEqual(a);
   });
 
+  it('sends the second job out along MG Road, the same way for the same seed, and leaves the first shift alone', () => {
+    const second = (seed: number, first = false) => {
+      const g = new Game(); g.start('shift'); const { run, map, player } = g.ctx; run.seed = seed; run.first = first; run.deliveries = 1;
+      player.x = map.drops[0].x; player.z = map.drops[0].z; g.orders.next(g.ctx); return run.order!.pickup.id;
+    };
+    expect([second(2), second(3), second(2)]).toEqual(['p_jalebi', 'p_bytes', 'p_jalebi']);
+    expect(['p_jalebi', 'p_bytes']).not.toContain(second(2, true));
+  });
+
   it('ends a theft the rider never undid as stolen and unpaid, even inside the drop ring', () => {
     const g = new Game(); g.start('shift');
     const o = g.ctx.run.order!, p = g.ctx.player;

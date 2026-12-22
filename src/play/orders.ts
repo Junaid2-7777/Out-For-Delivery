@@ -64,7 +64,9 @@ export class Orders implements System {
     const daily = ctx.run.mode === 'daily', last = daily ? ctx.map.drops.find((d) => d.id === this.lastDrop) : null;
     const p = last ?? ctx.player, spec = this.writer.nextOrder(ctx), step = daily ? this.count - 2 : ctx.run.deliveries;
     const picks = [...ctx.map.pickups].filter((s) => dist(s.x, s.z, p.x, p.z) > 35).sort((a, b) => dist(a.x, a.z, p.x, p.z) - dist(b.x, b.z, p.x, p.z));
-    const pickup = picks[this.rng.chance(0.7) ? 0 : 1] ?? ctx.map.pickups[0];
+    // Left to the nearest shop, a run never leaves the old centre. So the second job lies straight along MG Road, in one of the two districts east of the line.
+    const near = picks[this.rng.chance(0.7) ? 0 : 1] ?? ctx.map.pickups[0], east = ctx.run.seed & 1 ? 'p_bytes' : 'p_jalebi';
+    const pickup = (!daily && !ctx.run.first && ctx.run.deliveries === 1 && picks.find((s) => s.id === east)) || near;
     const drops = ctx.map.drops.filter((d) => d.id !== this.lastDrop && this.pathLength(pickup, d) > 80 && this.pathLength(pickup, d) < 90 + 60 * (1 + step * 0.4));
     this.make(ctx, spec, pickup, this.fresh(drops.length ? drops : ctx.map.drops.filter((d) => this.pathLength(pickup, d) > 60)));
   }
