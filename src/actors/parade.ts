@@ -16,6 +16,8 @@ export class Parade {
   private xs = new Float32Array(N); private zs = new Float32Array(N); private hs = new Float32Array(N);
   /** a point near the middle of the line, for the camera */
   readonly middle = { x: 0, z: 0 };
+  /** metres behind the rider that point sits */
+  back = 20;
   /** metres ridden since the last sample */
   private odd = 0;
   private n = 0; private leg = 0; private cast: Agent[] = []; private stops: Spot[] = [];
@@ -48,7 +50,7 @@ export class Parade {
   }
 
   // Further back than the middle, because the camera leads the rider.
-  private mid(): void { const j = this.n + 159, i = j % N, k = (j + 1) % N, f = this.odd / EVERY; this.middle.x = lerp(this.xs[i], this.xs[k], f); this.middle.z = lerp(this.zs[i], this.zs[k], f); }
+  private mid(): void { const j = this.n - 1 - Math.round(this.back / EVERY) + N, i = j % N, k = (j + 1) % N, f = this.odd / EVERY; this.middle.x = lerp(this.xs[i], this.xs[k], f); this.middle.z = lerp(this.zs[i], this.zs[k], f); }
 
   private pose(a: Agent, k: number, t: number): void {
     const [, , late, side, weave, rate] = CAST[k], j = this.n - 1 - Math.round(late / EVERY) + N, i = j % N, i2 = (j + 1) % N, f = this.odd / EVERY, h = lerpAngle(this.hs[i], this.hs[i2], f), off = side + Math.sin(t * rate + k) * weave;

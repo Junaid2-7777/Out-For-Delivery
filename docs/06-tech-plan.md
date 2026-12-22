@@ -38,7 +38,8 @@ src/
     cop.ts             pursue + bust ring
     uncle.ts           charge
     rival.ts           intercept + order theft
-    director.ts        heat, spawn rules, build-up / peak / relax
+    director.ts        heat, spawn rules, build-up / peak / relax, specials, strays
+    parade.ts          the title's procession, for show only
   play/
     orders.ts          order queue, traits, timers, condition
     upgrades.ts        pick 1 of 3, active and passive effects
@@ -50,6 +51,7 @@ src/
     city-districts.ts  harbour, old town, tech park, fair: ground, landmarks, rides, ramps
     models.ts          vehicles and characters from primitives or GLB
     fx.ts              skid marks, particles, hit-stop, slow motion
+    toys.ts            prizes worn on the scooter: kite, rangoli tyres, nodding dog, ribbons
   ui/
     hud.ts             order card, heat, earnings, bars, arrows
     callout.ts         meetings, flame words, lost segments, banners, places
