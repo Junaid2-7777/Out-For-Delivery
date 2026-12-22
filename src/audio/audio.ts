@@ -49,17 +49,24 @@ export class GameAudio {
   private zone = ''; private zoneT = 0; private chain = 0; private talkEnd = 0; private talkRank = 0; private dipTo = 1; private dipEnd = 0; private chatT = 5; private chaiT = 8; private bellT = 14; private bugT = 0; private gullT = 6; private boomT = 5; private trainNear = false; private last = new Map<AudioParam, number>(); private plugs = new Map<AudioParam, Plug>(); private parkT = 0;
 
   constructor(private ctx: GameCtx) {
-    this.wire();
+    this.wire(); this.ready();
     // Phones only unlock sound from a finished touch, and may take it away again after a call: any later gesture brings it back.
     for (const k of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(k, () => this.unlock(), { capture: true, passive: true });
     // Keyboard confirms blip through the bus; a real click or tap has no event of its own.
     window.addEventListener('click', (e) => { if (e.isTrusted && (e.target as Element | null)?.closest?.('button')) this.blip('ok'); }, { capture: true, passive: true });
   }
 
+  /** Opening the sound card can take a third of a second, so it is done behind the loading screen, and the first tap only has to wake it. */
+  private spare: AudioContext | null = null;
+  private ready(): AudioContext | null {
+    try { const ac = new AudioContext({ latencyHint: 'interactive' }); void ac.suspend().catch(() => {}); this.ac = ac; this.build(ac); return this.spare = ac; } catch { return null; } finally { this.ac = null; }
+  }
+
   /** Call from a user gesture. Safe to call repeatedly. */
   unlock(): void {
     if (!this.ac) {
-      try { this.ac = new AudioContext({ latencyHint: 'interactive' }); this.build(this.ac); } catch { this.ac = null; return; }
+      const ac = this.spare ?? this.ready(); if (!ac) return;
+      this.ac = ac; this.spare = null; this.levels(); this.music.start();
     }
     if (!this.asleep && this.ac.state !== 'running') void this.ac.resume().catch(() => {});
   }
