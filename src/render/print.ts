@@ -8,13 +8,14 @@ import * as THREE from 'three';
 import { Effect, EffectAttribute, BlendFunction } from 'postprocessing';
 
 // three rotates its shadow filter by per-pixel noise, which prints as fur that crawls with the screen.
-// A fixed rosette gives a smooth edge, so the halftone dots stay round and stay put. Same softness, no trigonometry.
+// A fixed rosette plus shadowShift, which lets a material read the shadow at the middle of its halftone dot:
+// every dot gets one value, so it prints perfectly round, sits still in the world and only changes size.
 const ROSETTE = [[0.18, 0.1], [-0.19, 0.12], [0.02, -0.24], [0.62, -0.1], [0.36, 0.56], [-0.4, 0.6], [-0.66, -0.12], [-0.22, -0.68], [0.42, -0.58]];
 {
   const src = THREE.ShaderChunk.shadowmap_pars_fragment, a = src.indexOf('float phi = interleavedGradientNoise'), b = src.indexOf(') * 0.2;', a);
-  if (a > 0 && b > a) THREE.ShaderChunk.shadowmap_pars_fragment = `${src.slice(0, a)}shadow = (
+  if (a > 0 && b > a) THREE.ShaderChunk.shadowmap_pars_fragment = `vec3 shadowShift = vec3(0.0); float shadowEdge = 0.0;\n${src.slice(0, a)}shadowCoord.xyz += shadowShift; shadow = (
     ${ROSETTE.map(([x, y]) => `texture( shadowMap, vec3( shadowCoord.xy + vec2( ${x.toFixed(2)}, ${y.toFixed(2)} ) * radius, shadowCoord.z ) )`).join(' +\n    ')}
-  ) * ${(1 / ROSETTE.length).toFixed(6)};${src.slice(b + 8)}`;
+  ) * ${(1 / ROSETTE.length).toFixed(6)}; shadowEdge = step(0.001, shadow) * step(shadow, 0.999);${src.slice(b + 8)}`;
 }
 
 /** Uniforms shared by every print material. main.ts updates them once a frame. */
@@ -85,8 +86,12 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
         varying vec3 vPw;
         uniform vec3 uShade, uLit, uPlayer, uCamPos; uniform float uDot, uCut, uTime, uNight;
         uniform sampler2D uLamps; uniform vec4 uLights[8];
+        const mat2 DOT_TURN = mat2(0.866, -0.5, 0.5, 0.866);
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
+        #endif
         float dotField(vec2 p, float pitch) {
-          p = mat2(0.866, -0.5, 0.5, 0.866) * p / pitch;
+          p = DOT_TURN * p / pitch;
           vec2 q = fract(p) - 0.5;
           return length(q) * 1.4142;
         }
@@ -121,17 +126,32 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
             if (hole > 0.93 || length(g) * 1.4142 < hole * 1.08) discard;
           }
         }` : ''}`)
+      .replace('#include <lights_fragment_begin>', `${dots ? `
+        vec3 fn = normalize(cross(dFdx(vPw), dFdy(vPw))), an = abs(fn);
+        vec2 uvw = an.y > 0.6 ? vPw.xz : (an.x > an.z ? vPw.zy : vPw.xy);
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          // From here to the centre of this dot, staying on the surface.
+          vec2 dq = -0.8 * uDot * (fract(DOT_TURN * uvw / uDot) - 0.5) * DOT_TURN; vec3 hop;
+          if (an.y > 0.6) hop = vec3(dq.x, -(fn.x * dq.x + fn.z * dq.y) / fn.y, dq.y);
+          else if (an.x > an.z) hop = vec3(-(fn.z * dq.x + fn.y * dq.y) / fn.x, dq.y, dq.x);
+          else hop = vec3(dq, -(fn.x * dq.x + fn.y * dq.y) / fn.z);
+          shadowShift = (directionalShadowMatrix[0] * vec4(hop, 0.0)).xyz;
+        #endif` : ''}
+        #include <lights_fragment_begin>`)
       .replace('#include <opaque_fragment>', `
         float base = max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.001));
         float lit = max(max(reflectedLight.directDiffuse.r, reflectedLight.directDiffuse.g), reflectedLight.directDiffuse.b) / base;
         float ink = 1.0 - smoothstep(0.10, 0.62, lit); // how much shadow ink this point wants
         ${dots ? `
-        vec3 an = abs(normalize(cross(dFdx(vPw), dFdy(vPw))));
-        vec2 uvw = an.y > 0.6 ? vPw.xz : (an.x > an.z ? vPw.zy : vPw.xy);
         float d = dotField(uvw, uDot);
         float aa = max(fwidth(d), 0.02);
         // Edges and glancing faces break into dots; solid shadow keeps a faint paper sparkle.
-        float cover = smoothstep(d - aa, d + aa, ink * 1.26 - 0.07);
+        // On a shadow's edge the dots stay just short of touching, so they read as dots and not as tiles.
+        float grow = ink * 1.26 - 0.07;
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          grow = mix(grow, ink * 1.02, shadowEdge);
+        #endif
+        float cover = smoothstep(d - aa, d + aa, grow);
         ink = mix(cover, 1.0, step(0.999, ink)) * (ink > 0.9 ? mix(0.80, 1.0, smoothstep(0.34 - aa, 0.34 + aa, d)) : 1.0);
         ` : `ink = smoothstep(0.35, 0.65, ink);`}
         vec3 day = mix(uLit, uShade, ink);

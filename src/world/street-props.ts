@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GameCtx } from '../types';
 import { propGeometry, type PropKind } from '../render/models';
+import { castCoarse, withCoarse } from '../render/models-lod';
 import { printMaterial } from '../render/print';
 import { Rng } from '../game/rng';
 import { clamp } from '../game/math';
@@ -52,7 +53,8 @@ export class Furniture {
   build(): void {
     for (const k of KINDS) {
       const n = this.props.filter((p) => p.kind === k).length + (k === 'umbrella' ? 8 : 0);
-      const mesh = new THREE.InstancedMesh(propGeometry(k as PropKind), printMaterial(), Math.max(1, n));
+      const geo = withCoarse(propGeometry(k as PropKind), 0.15), mesh = new THREE.InstancedMesh(geo, printMaterial(), Math.max(1, n));
+      castCoarse(mesh, geo.drawRange.count, geo.userData.cast as number);
       mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.count = 0; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.meshes.set(k, mesh); this.group.add(mesh);
     }

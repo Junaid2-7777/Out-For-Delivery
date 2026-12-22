@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { applyPrint } from '../render/print';
+import { castCoarse, coarse } from '../render/models-lod';
 import { BONES, buildKit, type KitKey } from '../render/models-kit';
 import { tinted } from '../render/models-sculpt';
 
@@ -55,7 +56,12 @@ function sculpt(key: KitKey): THREE.BufferGeometry {
       col.push(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]); part.push(pivot[0], pivot[1], pivot[2], PART[name]); panel.push(a.getW(i) < 0.5 ? 1 : 0);
     }
   }
-  const g = new THREE.BufferGeometry();
+  // The coarse twin for the sun, limb by limb so it swings with the rest.
+  const full = pos.length / 3, tag = new Float32Array(full * 4); for (let i = 0; i < full; i++) tag[i * 4] = part[i * 4 + 3];
+  const low = coarse(pos, 0.13, tag), pivots = BONES.pedestrian.filter(([name]) => name in PART);
+  for (const v of low.pos) pos.push(v);
+  for (const b of low.bone) { const p = pivots.find(([name]) => PART[name] === b)![2]; part.push(p[0], p[1], p[2], b); nor.push(0, 1, 0); col.push(1, 1, 1); panel.push(0); }
+  const g = new THREE.BufferGeometry(); g.setDrawRange(0, full); g.userData.cast = low.bone.length;
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 4));
   g.setAttribute('aPanel', new THREE.Float32BufferAttribute(panel, 1));
@@ -79,7 +85,7 @@ export class Crowd {
       anim.setUsage(THREE.DynamicDrawUsage); ink.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('aAnim', anim); g.setAttribute('aInk', ink);
       const mesh = new THREE.InstancedMesh(g, mat, max);
-      mesh.customDepthMaterial = depth; mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = 0;
+      castCoarse(mesh, g.drawRange.count, g.userData.cast as number); mesh.customDepthMaterial = depth; mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = 0;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.group.add(mesh); this.meshes.push({ mesh, anim, ink });
     }

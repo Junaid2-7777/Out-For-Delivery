@@ -4,6 +4,7 @@ import { COLOURS } from '../game/config';
 import { inkMaterial, printMaterial } from './print';
 import { baseKind, BONES, buildKit, KIT_KEYS, type KitKey } from './models-kit';
 import { buildProp, PROP_KINDS } from './models-props';
+import { castCoarse, coarse } from './models-lod';
 import { tinted } from './models-sculpt';
 
 export type RigKind = 'player' | 'cop' | 'rival' | 'uncle' | 'dog' | 'car' | 'auto' | 'bus' | 'tempo' | 'cyclist' | 'bike' | 'pedestrian' | 'cow' | 'train';
@@ -50,7 +51,7 @@ export async function loadModels(): Promise<void> {
   for (const k of PROP_KINDS) propGeometry(k);
 }
 
-interface Base { geo: THREE.BufferGeometry; ink: THREE.BufferAttribute; sphere: THREE.Sphere }
+interface Base { full: number; cast: number; geo: THREE.BufferGeometry; ink: THREE.BufferAttribute; sphere: THREE.Sphere }
 const bases = new Map<KitKey, Base>();
 const skins = new Map<string, Base>();
 
@@ -65,23 +66,27 @@ function base(key: KitKey): Base {
     const g = code ? code[name].raw() : glb.get(`${key}__${name}`);
     if (g?.attributes.position.count) { parts.push([g, i]); n += g.attributes.position.count; }
   });
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), ink = new Float32Array(n * 4), si = new Uint8Array(n * 4), sw = new Float32Array(n * 4);
-  let o = 0;
+  let pos = new Float32Array(n * 3), si = new Uint8Array(n * 4), o = 0;
+  const full = n, nor0 = new Float32Array(n * 3), ink0 = new Float32Array(n * 4);
   for (const [g, bone] of parts) {
     const { position: p, normal: q, color: c } = g.attributes;
     for (let i = 0; i < p.count; i++, o++) {
       pos[o * 3] = p.getX(i); pos[o * 3 + 1] = p.getY(i); pos[o * 3 + 2] = p.getZ(i);
-      nor[o * 3] = q.getX(i); nor[o * 3 + 1] = q.getY(i); nor[o * 3 + 2] = q.getZ(i);
-      ink[o * 4] = c.getX(i); ink[o * 4 + 1] = c.getY(i); ink[o * 4 + 2] = c.getZ(i); ink[o * 4 + 3] = c.itemSize === 4 ? c.getW(i) : 1;
-      si[o * 4] = bone; sw[o * 4] = 1;
+      nor0[o * 3] = q.getX(i); nor0[o * 3 + 1] = q.getY(i); nor0[o * 3 + 2] = q.getZ(i);
+      ink0[o * 4] = c.getX(i); ink0[o * 4 + 1] = c.getY(i); ink0[o * 4 + 2] = c.getZ(i); ink0[o * 4 + 3] = c.itemSize === 4 ? c.getW(i) : 1;
+      si[o * 4] = bone;
     }
   }
+  const big = key === 'bus' || key === 'train', low = coarse(pos, big ? 0.24 : key === 'dog' ? 0.11 : 0.15, si), cast = low.bone.length;
+  const grow = <T extends Float32Array | Uint8Array>(a: T, size: number): T => { const r = new (a.constructor as new (k: number) => T)(size); r.set(a); return r; };
+  n += cast; pos = grow(pos, n * 3); si = grow(si, n * 4); pos.set(low.pos, full * 3); low.bone.forEach((b, i) => { si[(full + i) * 4] = b; });
+  const nor = grow(nor0, n * 3), ink = grow(ink0, n * 4), sw = new Float32Array(n * 4); for (let i = 0; i < n; i++) sw[i * 4] = 1;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
   geo.computeBoundingSphere();
   const sphere = geo.boundingSphere!.clone(); sphere.radius += 0.8;
-  const made = { geo, ink: new THREE.BufferAttribute(ink, 4), sphere }; bases.set(key, made);
+  const made = { full, cast, geo, ink: new THREE.BufferAttribute(ink, 4), sphere }; bases.set(key, made);
   return made;
 }
 
@@ -92,12 +97,12 @@ function skin(key: KitKey, colour: number): Base {
   const b = base(key), geo = new THREE.BufferGeometry();
   for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) geo.setAttribute(k, b.geo.attributes[k]);
   geo.setAttribute('color', new THREE.BufferAttribute(tinted(b.ink, new THREE.Color(colour)), 3));
-  const made = { geo, ink: b.ink, sphere: b.sphere }; skins.set(id, made);
+  const made = { full: b.full, cast: b.cast, geo, ink: b.ink, sphere: b.sphere }; skins.set(id, made);
   return made;
 }
 
 /** Repaints the player's scooter, helmet and box lid in place. The box mark, gloves and shoes stay Sijjy pink. */
-export function paintPlayer(l: { body: number; dark: number; helmet: number; stripe: number; lid: number }): void {
+export function paintPlayer(l: { body: number; dark: number; helmet: number; stripe: number; lid: number; top: number }): void {
   const { geo, ink } = skin('player', DEFAULTS.player ?? 0xffffff), out = geo.attributes.color as THREE.BufferAttribute;
   const { position, skinIndex } = geo.attributes, names = BONES.player.map(([n]) => n), to = new THREE.Color();
   const from = [COLOURS.pink, 0xc9175a, COLOURS.offwhite].map((c) => new THREE.Color(c));
@@ -105,7 +110,7 @@ export function paintPlayer(l: { body: number; dark: number; helmet: number; str
     const hue = from.findIndex((c) => Math.abs(ink.getX(i) - c.r) + Math.abs(ink.getY(i) - c.g) + Math.abs(ink.getZ(i) - c.b) < 0.03);
     if (hue < 0) continue;
     const bone = names[skinIndex.getX(i)], y = position.getY(i);
-    const c = bone === 'head' ? (hue === 2 ? l.stripe : l.helmet) : bone === 'box' ? (hue === 0 && y > 1.53 && y < 1.69 ? l.lid : null)
+    const c = bone === 'head' ? (hue === 2 ? l.stripe : l.helmet) : bone === 'box' ? (y < 1.53 || position.getZ(i) < -1.31 ? null : hue === 2 ? l.top : hue === 0 && y < 1.69 ? l.lid : null)
       : bone === 'chassis' || bone === 'front' ? (hue === 0 ? l.body : hue === 1 ? l.dark : null) : null;
     if (c === null) continue;
     to.set(c); out.setXYZ(i, to.r, to.g, to.b);
@@ -148,7 +153,7 @@ abstract class BaseRig implements Rig {
 
   constructor(readonly kind: RigKind, key: KitKey, colour: number) {
     this.seed = (made++ * 0.618) % 1; this.t = this.seed * 20;
-    const { geo, sphere } = skin(key, colour), bones: THREE.Bone[] = [], inv: THREE.Matrix4[] = [];
+    const { geo, sphere, full, cast } = skin(key, colour), bones: THREE.Bone[] = [], inv: THREE.Matrix4[] = [];
     let first: THREE.Bone | null = null;
     for (const [name, parent, p] of BONES[kind]) {
       const bone = new THREE.Bone(), o = parent ? BONES[kind].find((q) => q[0] === parent)![2] : [0, 0, 0];
@@ -160,7 +165,7 @@ abstract class BaseRig implements Rig {
     // The colour is a hair off white so skinned rigs keep a material, and a compiled program, to themselves.
     const mesh = new THREE.SkinnedMesh(geo, printMaterial({ dots: 'none', color: 0xfffffe }));
     mesh.add(first!); mesh.bind(new THREE.Skeleton(bones, inv), new THREE.Matrix4());
-    mesh.boundingSphere = sphere; mesh.castShadow = true;
+    mesh.boundingSphere = sphere; mesh.castShadow = true; castCoarse(mesh, full, cast);
     mesh.scale.setScalar(SCALE[kind] ?? 1);
     this.root.add(mesh);
   }
