@@ -8,7 +8,7 @@ import type { Unlock } from '../play/progress';
 import { UPGRADE_INFO } from '../play/upgrades';
 import { CFG } from '../game/config';
 import { clearEvidence, evidence, shoot, turntable } from '../render/photo';
-import { UPGRADE_ART, stars } from './art';
+import { TOY_ART, UPGRADE_ART, stars } from './art';
 import { sMark } from './brand';
 import { goalLine, loyaltyCard, prizeName } from './cards';
 import { OUT, SPRING, cells, el, isCalm, isCoarse, play, refs } from './dom';
@@ -57,7 +57,7 @@ const plate = (w: Who): string => `--g:${FACE_PLATE[w].ground};--d:${FACE_PLATE[
 function overlay(p: Speaker): HTMLElement {
   const W = innerWidth, H = innerHeight, tall = H > W, area = tall ? W * 0.86 * H * 0.24 : W * 0.46 * H * 0.42;
   const fs = Math.min(tall ? W * 0.125 : W * 0.075, H * 0.15, Math.sqrt(area / (p.line.length * 0.56)));
-  return el(`<div class="over" style="${plate(p.who)};--fs:${fs.toFixed(1)}px"><div class="ov-face">${face(p.who, p.mood)}</div>
+  return el(`<div class="gotcha" style="${plate(p.who)};--fs:${fs.toFixed(1)}px"><div class="ov-face">${face(p.who, p.mood)}</div>
     <div class="ov-say"><div class="ov-who"><small>${p.intro}</small><b>${esc(p.name)}</b></div><p class="ov-line"><span data-k="ovline">${esc(p.line)}</span></p><div class="stamp red ov-stamp"><span>${p.stamp}</span></div></div></div>`);
 }
 
@@ -73,12 +73,12 @@ const oneReview = (s: RunSummary): string => { const r = pickReview(s.results); 
 
 function grudgeCard(s: RunSummary, d: Debrief): string {
   const p = waiting(s, d), rest = d.grudges.filter((g) => g.kind !== p.who).slice(0, 3);
-  return `<div class="gr-plate" style="${plate(p.who)}">${face(p.who, p.mood)}<span class="gr-name">${esc(p.name)}</span>${rest.length ? `<span class="gr-rest" title="Also looking for you">${rest.map((g) => `<i style="${plate(g.kind)}">${face(g.kind, 'angry')}</i>`).join('')}</span>` : ''}</div>
+  return `<div class="gr-plate" style="${plate(p.who)}">${face(p.who, p.mood)}<span class="gr-name">${esc(p.name)}</span>${rest.length ? `<span class="gr-rest" title="Also looking for you">${rest.map((g) => `<i style="${plate(g.kind)}">${face(g.kind, g.kind === 'uncle' ? 'calm' : 'angry')}</i>`).join('')}</span>` : ''}</div>
     <div class="gr-say"><p>${esc(p.line)}${live(p.source)}</p><em>${esc(p.foot)}</em></div>`;
 }
 
 function prizeBlock(u: Unlock): string {
-  return `<div class="won-box"><div class="won-art" data-k="turn">${u.kind === 'pocket' ? `<i style="background:${UPGRADE_ART[u.id].plate}">${UPGRADE_ART[u.id].art}</i>` : ''}</div><div><small>You won</small><b>${prizeName(u)}</b><span>${u.kind === 'paint' ? 'Your next ride wears it.' : `${u.line}.`}</span></div></div>`;
+  return `<div class="won-box"><div class="won-art" data-k="turn">${u.kind === 'pocket' ? `<i style="background:${TOY_ART[u.toy].plate}">${TOY_ART[u.toy].art}</i>` : ''}</div><div><small>You won</small><b>${prizeName(u)}</b><span>${u.kind === 'paint' ? 'Your next ride wears it.' : `${u.line}.`}</span></div></div>`;
 }
 
 function fullReceipt(s: RunSummary, d: Debrief, p: ShiftProgress | null): string {
@@ -111,11 +111,11 @@ export class RunShow {
     this.fin = el(`<div class="fin">
       <div class="f-a"><div class="cause ${c.tone}" data-k="cause"><div class="paper-in"><div class="form-name"><span>${c.form}</span><span>${clock(s.time)}</span></div><h1>${c.title}</h1><p>${esc(c.body)}</p></div></div>
         <figure class="shot" data-k="shot"><i></i><div data-k="film"></div><figcaption>${CAPTION[s.cause]}</figcaption></figure></div>
-      <div class="f-b"><div class="f-total" data-k="total"><div class="f-money"><small>Rs</small><b data-k="money">${cells('0')}</b></div><span>${p?.practice ? 'Daily practice' : MODE_WORDS[s.mode][0]}. ${got} delivered${s.stats.wrecks ? `, ${s.stats.wrecks} ${s.stats.wrecks === 1 ? 'chaser' : 'chasers'} wrecked` : ''}</span>${s.isBest && s.earnings > 0 ? '<div class="stamp pink f-best" data-k="best"><span>New best</span></div>' : ''}</div>
+      <div class="f-b"><div class="f-total" data-k="total"><em data-k="headline">${esc(d.headline)}</em><div class="f-money"><small>Rs</small><b data-k="money">${cells('0')}</b></div><span>${p?.practice ? 'Daily practice' : MODE_WORDS[s.mode][0]}. ${got} delivered${s.stats.wrecks ? `, ${s.stats.wrecks} ${s.stats.wrecks === 1 ? 'chaser' : 'chasers'} wrecked` : ''}</span>${s.isBest && s.earnings > 0 ? '<div class="stamp pink f-best" data-k="best"><span>New best</span></div>' : ''}</div>
         <div class="f-card" data-k="card">${prize ? prizeBlock(prize) : p && s.mode !== 'free' ? `<div class="loyal">${loyaltyCard(p.after, fresh, p.streak > 1 ? `<span>${p.streak} day streak</span>` : '')}</div>` : ''}</div>
         <div class="f-review" data-k="review">${oneReview(s)}</div></div>
       <div class="f-c"><div class="f-grudge" data-k="grudge">${grudgeCard(s, d)}</div>
-        <div class="f-cta" data-k="cta"><p class="f-why">${esc(reason)}</p>${btn('again', `<kbd>R</kbd><span>${prize?.kind === 'paint' ? 'Put it on' : s.mode === 'daily' ? 'Practice run' : 'Ride again'}</span>`, 'big')}<div class="f-links">${btn('more', 'Full receipt', 'plain')}${btn('copy', 'Copy result', 'plain')}${btn('title', 'Title', 'plain')}</div></div></div>
+        <div class="f-cta" data-k="cta"><p class="f-why">${esc(reason)}</p>${btn('again', `<kbd>R</kbd><span>${prize ? 'Put it on' : s.mode === 'daily' ? 'Practice run' : 'Ride again'}</span>`, 'big')}<div class="f-links">${btn('more', 'Full receipt', 'plain')}${btn('copy', 'Copy result', 'plain')}${btn('title', 'Title', 'plain')}</div></div></div>
       </div>`);
     this.over = who ? overlay(who) : null;
     this.node = el('<div class="screen endrun"></div>'); this.node.append(this.fin); if (this.over) this.node.append(this.over);
@@ -197,7 +197,7 @@ export class RunShow {
     if (line && who && performance.now() - this.born < 450) line.textContent = who.line;
     const html = grudgeCard(this.s, d), g = this.k.grudge;
     if (g.dataset.line !== html) { g.innerHTML = html; g.dataset.line = html; if (!this.over) play(g.querySelector('.gr-say')!, [{ opacity: 0 }, { opacity: 1 }], 300, OUT); }
-    this.k.review.innerHTML = oneReview(this.s);
+    this.k.review.innerHTML = oneReview(this.s); this.k.headline.textContent = d.headline;
   }
 
   private unfold(): void {
@@ -233,7 +233,7 @@ export async function poster(s: RunSummary, p: Speaker): Promise<Blob> {
   g.fillStyle = pl.ground; g.fillRect(0, 0, S, S); g.fillStyle = pl.dots;
   for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) { const r = 8.5 * (y / 60); g.beginPath(); g.arc(x * 19 + (y % 2) * 9.5, y * 19, r, 0, 7); g.fill(); }
   const img = new Image(); img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(face(p.who, p.mood).replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg" width="804" height="816"'))}`;
-  await img.decode(); g.drawImage(img, 430, 384, 686, 696);
+  await img.decode(); g.drawImage(img, 462, 326, 634, 643);
   if (evidence) { g.save(); g.translate(330, 640); g.rotate(-0.06); g.fillStyle = ink; g.fillRect(-268, -188, 560, 416); g.fillStyle = '#fdf6ea'; g.fillRect(-280, -200, 560, 416); g.drawImage(evidence, -260, -180, 520, 357); g.restore(); }
   const type = (t: string, x: number, y: number, px: number, max = 960): void => { g.font = `700 ${px}px "Passion One", sans-serif`; const w = g.measureText(t).width; if (w > max) g.font = `700 ${px * max / w}px "Passion One", sans-serif`; g.fillStyle = pink; g.fillText(t, x + 7, y + 8); g.fillStyle = ink; g.fillText(t, x, y); };
   type(s.cause === 'quit' ? 'CLOCKED OUT' : `${CAUSE_STAMP[s.cause].toUpperCase()}${s.byName ? ` BY ${s.byName.toUpperCase()}` : ''}`, 60, 160, 150);

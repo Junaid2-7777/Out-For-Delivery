@@ -1,6 +1,7 @@
 /** Every drawing in the interface, as inline SVG. Flat inks and one key-line, no image files. */
 import type { ChaserKind, UpgradeId } from '../types';
 import { markBody } from './brand';
+export { face, FACE_PLATE, type Mood, type Who } from './faces';
 
 const INK = '#2a2050', CREAM = '#fff1d8', PINK = '#ff2e74';
 
@@ -106,6 +107,14 @@ export const UPGRADE_ART: Record<UpgradeId, { plate: string; art: string }> = {
   bone: { plate: '#ffb98f', art: svg(`<g transform="rotate(-38 50 50)"><path d="M26 40C20 26 2 32 8 46C0 54 8 72 22 64C26 66 28 60 30 60H70C72 60 74 66 78 64C92 72 100 54 92 46C98 32 80 26 74 40Z" fill="${CREAM}"/><path d="M34 51H50" stroke-width="4"/></g><path d="M14 22L24 28M30 8L36 18M84 88L74 82"/>`) },
   helmet: { plate: '#c3a6e0', art: svg(`<path d="M10 62C6 30 26 10 52 10C78 10 92 30 90 54L88 66H60L54 78H20C12 76 11 70 10 62Z" fill="#e2603f"/><path d="M50 36H90C91 46 90 56 88 64H58C50 60 48 48 50 36Z" fill="${INK}"/><path d="M60 44H74M59 52H66" stroke="${CREAM}" stroke-width="4"/><path d="M24 18C30 34 30 58 24 77M38 12C44 24 45 30 44 36" fill="none" stroke="${CREAM}" stroke-width="7"/><path d="M54 78C62 92 76 88 80 78" fill="none"/>`) },
   tatkal: { plate: '#9fd8b8', art: svg(`<g transform="rotate(-10 50 50)"><path d="M6 26H94V42A8 8 0 0 0 94 58V74H6V58A8 8 0 0 0 6 42Z" fill="${CREAM}"/><path d="M66 28V72" stroke-dasharray="1 9"/><rect x="73" y="33" width="14" height="34" rx="5" fill="${INK}"/><circle cx="80" cy="41" r="2.500" fill="#e8342f" stroke="none"/><circle cx="80" cy="50" r="2.500" fill="#f2c14e" stroke="none"/><circle cx="80" cy="59" r="4" fill="#9fd8b8" stroke="none"/><path d="M40 30L20 54H35L30 70L52 46H37Z" fill="#ffae1f"/></g>`) },
+};
+
+/** The four things you can wear on the scooter, drawn like stock on a toy-shop shelf. */
+export const TOY_ART: Record<'kite' | 'rangoli' | 'nodder' | 'streamers', { plate: string; art: string }> = {
+  kite: { plate: '#8fc4e6', art: svg(`<path d="M56 6L90 38L52 74L22 34Z" fill="${PINK}"/><path d="M56 6L52 74L22 34Z" fill="#ffae1f"/><path d="M22 34Q56 24 90 38M56 6L52 74" fill="none"/><path d="M52 74C46 84 34 78 28 86C22 94 12 88 8 96" fill="none"/><path d="M36 74L42 86L28 84ZM16 82L22 96L8 92Z" fill="#9fd8b8" stroke-width="4"/>`) },
+  rangoli: { plate: '#c3a6e0', art: svg(`${[0, 45, 90, 135, 180, 225, 270, 315].map((a, i) => `<path transform="rotate(${a} 50 50)" d="M50 34C38 24 42 10 50 4C58 10 62 24 50 34Z" fill="${i % 2 ? '#ffae1f' : PINK}" stroke-width="4"/>`).join('')}<circle cx="50" cy="50" r="17" fill="${INK}"/><circle cx="50" cy="50" r="8" fill="${CREAM}" stroke-width="3"/>`) },
+  nodder: { plate: '#9fd8b8', art: svg(`<path d="M30 92C24 70 36 60 52 60C70 60 80 72 76 92Z" fill="#d98a4b"/><path d="M42 54L46 60L40 63L48 67" fill="none" stroke-width="4"/><path d="M24 16C10 14 8 34 16 44L28 34ZM70 14C84 10 90 30 82 42L70 32Z" fill="#8f5227"/><path d="M48 8C66 8 76 20 74 36C72 52 60 58 48 58C36 58 24 52 22 36C20 20 30 8 48 8Z" fill="#e09450"/><path d="M48 32C58 34 62 42 60 48C56 56 40 56 36 48C34 42 38 34 48 32Z" fill="${CREAM}" stroke="none"/><circle cx="37" cy="28" r="3" fill="${INK}"/><circle cx="60" cy="28" r="3" fill="${INK}"/><path d="M42 38H54L48 44Z" fill="${INK}"/><path d="M8 58Q4 50 8 42M90 58Q95 50 90 44" fill="none" stroke-width="4"/>`) },
+  streamers: { plate: '#ffb98f', art: svg(`<path d="M8 22H34V52H8Z" fill="${PINK}"/><path d="M34 26C50 10 58 40 74 24C82 16 90 18 96 24L92 34C80 28 72 48 56 42C46 38 42 34 34 38Z" fill="#ffae1f"/><path d="M34 42C48 34 54 64 70 54C80 48 86 54 94 58L88 68C76 62 68 76 54 68C44 62 42 52 34 52Z" fill="#9fd8b8"/><path d="M22 52C20 68 38 70 40 84C42 92 50 94 56 90" fill="none" stroke="#e8342f" stroke-width="8"/>`) },
 };
 
 /** Halftone laid by a coverage function: 0 leaves paper, 1 is solid. Drawn once per resize. */

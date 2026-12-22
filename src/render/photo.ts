@@ -47,7 +47,7 @@ export function afterDraw(r: THREE.WebGLRenderer, cam: THREE.Camera, at: THREE.V
 
 // ---------------------------------------------------------------- turntable
 export const TURNS = 24;
-const S = 400;
+const S = 540;
 let set: { scene: THREE.Scene; cam: THREE.PerspectiveCamera; rig: Rig; rt: THREE.WebGLRenderTarget; flat: THREE.Material; norm: THREE.Material } | null = null;
 const sheets = new Map<string, (HTMLCanvasElement | undefined)[]>();
 const SRGB = Uint8ClampedArray.from({ length: 256 }, (_, i) => { const c = i / 255; return 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055); });
@@ -87,7 +87,7 @@ export function riderShot(l: Livery, turn: number, worn: Livery): HTMLCanvasElem
     }
     if (!on && !edge) continue;
     const lit = (n[p] - 128) * -0.45 + (n[p + 1] - 128) * 0.8 + (n[p + 2] - 128) * 0.4;
-    const u = (x + y) * 0.7071 / 6, v = (x - y) * 0.7071 / 6, dot = (Math.cos(u * 6.283) + Math.cos(v * 6.283)) * 0.25 + 0.5;
+    const u = (x + y) * 0.7071 / 7, v = (x - y) * 0.7071 / 7, dot = (Math.cos(u * 6.283) + Math.cos(v * 6.283)) * 0.25 + 0.5;
     const dark = edge > 1 || dot * 70 > lit + 38;
     d[q] = dark ? INK[0] : SRGB[a[p]]; d[q + 1] = dark ? INK[1] : SRGB[a[p + 1]]; d[q + 2] = dark ? INK[2] : SRGB[a[p + 2]]; d[q + 3] = 255;
   }

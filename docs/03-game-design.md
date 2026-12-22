@@ -376,16 +376,25 @@ version has only Busted and Wrecked.
 
 ## The shift summary
 
-Styled as the rider app's end-of-shift screen.
+Told in beats, not as a wall of text (`src/ui/summary.ts`).
 
-1. Earnings, deliveries, best multiplier, wrecks caused, time survived.
-2. **Three customer reviews**, written by the AI from what actually happened
-   on those orders.
-3. **Grudges:** each chaser that met you gets one line and one changed tactic
-   for next time.
-4. Your rider rating, out of five, carried between runs.
-5. `R` to ride again. The screen never blocks the restart while the AI is
-   still writing.
+1. **Whoever stopped you** fills the screen for 1.75 seconds and says the line
+   they will remember. If nobody did it, the cow gives a witness statement; an
+   account closed by three failed orders gets Sijjy Support. Any key or a tap
+   skips it. `R` restarts at once, here and at every later point.
+2. **Cause**, then a two-ink **evidence photo** of the crash, taken from the
+   real frame 0.2 seconds after the end (`src/render/photo.ts`).
+3. **The money** counts up under the headline, then the best stamp lands.
+4. **The prize**, turning in its new paint, or the loyalty card.
+5. **One review**: the lowest-rated, and the latest of those.
+6. **The grudge** waits beside Ride again, with the other chasers met behind
+   it. After a prize the same button says Put it on.
+
+Any key jumps the count to its end. Order lines, goals, the other reviews and
+the support note with its tip are folded under Full receipt. A small "live"
+mark shows on text the AI wrote; nothing is marked when it did not. Copy result
+puts the share text and a square poster on the clipboard, or only the text
+where pictures are not allowed.
 
 ## Modes
 
