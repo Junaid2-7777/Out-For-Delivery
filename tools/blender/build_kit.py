@@ -15,15 +15,16 @@ from mathutils.bvhtree import BVHTree
 SOFT = {'player': {'chassis': 2, 'front': 1, 'rider': 9}, 'rival': {'chassis': 2, 'front': 1, 'rider': 9}, 'cop': {'chassis': 1, 'rider': 9},
         'cow': {'body': 1, 'head': 1}, 'dog': {'body': 1, 'head': 1, 'tail': 1}}  # part: how many of its largest colour groups to fuse
 VOXEL = {'dog': 0.02, 'cow': 0.03}
-BUDGET = {'dog': 1.0}
+BUDGET = {'dog': 0.75}
 AO_TINT, AO_MAX, AO_DIST = (0.62, 0.50, 0.86), 0.5, 0.45
 
 data = json.load(open(JSON_PATH))
-old_scene = bpy.context.window.scene
+old_scene = next((s for s in bpy.data.scenes if s.name != 'OFD_Kit'), bpy.context.window.scene)
 kit = bpy.data.scenes.get('OFD_Kit') or bpy.data.scenes.new('OFD_Kit')
 for o in list(kit.objects):
     m = o.data; bpy.data.objects.remove(o)
     if m and m.users == 0: bpy.data.meshes.remove(m)
+for m in [m for m in bpy.data.meshes if '__' in m.name and m.users == 0]: bpy.data.meshes.remove(m)
 bpy.context.window.scene = kit
 
 def b(p): return (p[0], -p[2], p[1])
@@ -86,15 +87,21 @@ for kind, parts in models.items():
             d = r if r.dot(nv) > 0 else -r; w = d.dot(nv); tot += w
             loc, hn, _, dist = tree.ray_cast(o, d, AO_DIST)
             if loc and hn.dot(d) < 0: hit += w * (1 - dist / AO_DIST)
-        memo[k] = min(AO_MAX, max(0, hit / tot - 0.08) * 1.3); return memo[k]
+        memo[k] = min(AO_MAX, max(0, hit / max(tot, 1e-6) - 0.08) * 1.3); return memo[k]
     for sub, gl in parts.items():
-        me = bpy.data.meshes.new(f'{kind}__{sub}'); co, fa, no, cc = [], [], [], []
+        me = bpy.data.meshes.new(f'{kind}__{sub}'); co, fa, no, cc, seen = [], [], [], [], {}
         for c, tris in gl:
             for t in tris:
-                fa.append((len(co), len(co) + 1, len(co) + 2))
+                f = []
                 for q in t:
-                    a = 0 if kind == 'prop' else ao(*q); co.append(q[0]); no.append(q[1]); cc.append([c[i] * (1 - a + a * AO_TINT[i]) for i in range(3)] + [c[3]])
-        me.from_pydata(co, [], fa); me.normals_split_custom_set(no)
+                    # Share a vertex only when position, normal and ink all agree.
+                    k = (tuple(round(x, 4) for x in q[0]), tuple(round(x, 2) for x in q[1]), c)
+                    if k not in seen:
+                        a = 0 if kind == 'prop' else ao(*q)
+                        seen[k] = len(co); co.append(q[0]); no.append(q[1]); cc.append([c[i] * (1 - a + a * AO_TINT[i]) for i in range(3)] + [c[3]])
+                    f.append(seen[k])
+                if len(set(f)) == 3: fa.append(f)
+        me.from_pydata(co, [], fa); me.normals_split_custom_set_from_vertices(no)
         at = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')
         for i, c in enumerate(cc): at.data[i].color = c
         me.color_attributes.active_color = at; me.color_attributes.render_color_index = 0

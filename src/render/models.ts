@@ -155,7 +155,7 @@ abstract class BaseRig implements Rig {
 
 /** Anything on two wheels with somebody on it. */
 class BikeRig extends BaseRig {
-  private wobble = new Spring(170, 7); private wobbleP = new Spring(190, 8); private look = 0; private dir = 0; private spin = 0; private pedal = 0;
+  private wobble = new Spring(170, 7); private wobbleP = new Spring(190, 8); private look = 0; private dir = 1; private spin = 0; private pedal = 0;
   private beacon: THREE.Mesh | null = null; private halo: THREE.Mesh | null = null;
   constructor(kind: RigKind, key: KitKey, colour: number) {
     super(kind, key, colour);

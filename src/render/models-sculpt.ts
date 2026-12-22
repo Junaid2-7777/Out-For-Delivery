@@ -7,7 +7,7 @@ export type V3 = [number, number, number];
 export type Ink = number | 'panel' | 'panelDark' | 'panelLight';
 
 const PANEL = { panel: 1, panelDark: 0.72, panelLight: 1.18 } as const;
-const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), EU = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color();
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), EU = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color(), A = new THREE.Vector3(), B = new THREE.Vector3();
 
 export class Sculpt {
   private pos: number[] = []; private nor: number[] = [];
@@ -29,24 +29,32 @@ export class Sculpt {
     const n = toCreasedNormals(g, crease), p = n.attributes.position.array, q = n.attributes.normal.array;
     let a = 1;
     if (typeof ink === 'string') { C.setScalar(PANEL[ink]); a = 0; } else C.set(ink);
-    for (let i = 0; i < p.length; i += 3) { this.pos.push(p[i], p[i + 1], p[i + 2]); this.nor.push(q[i], q[i + 1], q[i + 2]); this.col.push(C.r, C.g, C.b, a); }
+    for (let t = 0; t < p.length; t += 9) {
+      // Sphere poles and pinched tips leave slivers: drop them.
+      A.set(p[t + 3] - p[t], p[t + 4] - p[t + 1], p[t + 5] - p[t + 2]); B.set(p[t + 6] - p[t], p[t + 7] - p[t + 1], p[t + 8] - p[t + 2]);
+      if (A.cross(B).lengthSq() < 1e-12) continue;
+      for (let i = t; i < t + 9; i += 3) { this.pos.push(p[i], p[i + 1], p[i + 2]); this.nor.push(q[i], q[i + 1], q[i + 2]); this.col.push(C.r, C.g, C.b, a); }
+    }
     return this;
   }
 
-  /** Skin over rings of equal length, capped at both ends. */
-  loft(ink: Ink, rings: V3[][], at?: V3, rot?: V3, crease?: number): this {
+  /** Skin over rings of equal length, capped at both ends. Caps are always flat ink. */
+  loft(ink: Ink, rings: V3[][], at?: V3, rot?: V3, crease?: number, caps = true, skin = true): this {
     const n = rings[0].length, v: number[] = [], ix: number[] = [];
     for (const r of rings) for (const p of r) v.push(...p);
     for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < n; j++) {
       const a = i * n + j, b = i * n + (j + 1) % n, c = a + n, d = b + n;
       ix.push(a, b, d, a, d, c);
     }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix);
+    if (skin) this.add(ink, g, at, rot, crease);
+    if (!caps) return this;
+    ix.length = 0;
     for (const [i, flip] of [[0, true], [rings.length - 1, false]] as const) for (let j = 1; j < n - 1; j++) {
       const o = i * n; if (flip) ix.push(o, o + j + 1, o + j); else ix.push(o, o + j, o + j + 1);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix);
-    return this.add(ink, g, at, rot, crease);
+    const lid = new THREE.BufferGeometry(); lid.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); lid.setIndex(ix);
+    return this.add(ink, lid, at, rot, 0.05);
   }
 
   /** Rounded slab, base centred on `at`: w across x, h up, d along z. r corner radius, b edge bevel, top scales the lid. */
@@ -61,7 +69,10 @@ export class Sculpt {
       }
       return out;
     };
-    return this.loft(ink, b < 0.003 ? [ring(0, 0), ring(h, 0)] : [ring(0, b), ring(b, 0), ring(h - b, 0), ring(h, b)], at, o.rot, 0.95);
+    if (b < 0.003) return this.loft(ink, [ring(0, 0), ring(h, 0)], at, o.rot, 0.95);
+    // Wall and chamfers are skinned apart, so each plane prints as one flat tone.
+    const r0 = ring(0, b), r1 = ring(b, 0), r2 = ring(h - b, 0), r3 = ring(h, b);
+    return this.loft(ink, [r1, r2], at, o.rot, 0.95, false).loft(ink, [r0, r3], at, o.rot, 0.95, true, false).loft(ink, [r0, r1], at, o.rot, 0.95, false).loft(ink, [r2, r3], at, o.rot, 0.95, false);
   }
 
   /** Soft body along z from [z, centre y, width, height, squareness 2 round to 5 boxy, centre x] sections. */
