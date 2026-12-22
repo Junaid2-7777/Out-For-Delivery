@@ -109,6 +109,17 @@ violet ink, one spot of pink. Panels may use a halftone corner or a slipped
 pink plate behind them. No glassmorphism, no gradients, no soft drop shadows,
 no emoji as icons, no purple-to-blue anything.
 
+**The start menu is the press itself** (`src/ui/press.ts`). The loader is a cream
+sheet with only the title's key-lines while a roller lays the pink plate. When the
+city is ready the violet plate slams, the window is pulled open and the rider lands:
+2.4 seconds on the first visit, about 0.6 after that, and any key or tap finishes it.
+Each mode has its own ink. Moving the focus pulls that ink over the slab and the
+plates jump and settle back into register. Choosing a mode floods the sheet with one
+solid pull, the run starts behind it, and the plates leave one by one. The big rider
+is the real model in your paint, inked once in `src/ui/hero.ts`, so there is no image
+to download. Settings, How to play and pause are plates on the same diagonal, and the
+city or the poster stays in view beside them.
+
 ## Audio
 
 Synthesised with WebAudio, so there are no files to load. A soft two-stroke

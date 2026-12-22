@@ -478,6 +478,11 @@ Nothing leaves the browser except the anonymous riding summary sent to the AI.
 
 ## Onboarding
 
+**The first question.** The very first Start asks once: "Show me how" (the
+introduction, then lessons) or "Just ride" (neither). The answer is remembered, and
+"Show me how again" in How to play brings both back. Every lesson can be skipped at
+once with X or a tap.
+
 **The introduction.** The first shift on a browser opens with five printed
 panels over the live city, 8.8 seconds in all: You, The city, One bag and one
 clock, the four chasers with one verb each, Go. Any key or tap turns the page;
