@@ -93,7 +93,7 @@ async function boot(): Promise<void> {
   bus.on('orderDone', (e) => { if (e.result.outcome === 'perfect' && !calm()) stage.punch(ctx.player.x, ctx.player.z, COLOURS.pink); });
   bus.on('chaserWreck', (e) => { if (e.chaser.kind !== 'dogs' && !calm()) stage.punch(e.x, e.z, COLOURS.marigold); });
 
-  title(); city.settle(red.focus, rig.cam);
+  title(); red.update(ctx, rig.cam, 0); city.settle(red.focus, rig.cam); // the town round the menu is hung before the loader lifts
   const ppos = new THREE.Vector3();
   await warmUp(stage, rig.cam, Object.fromEntries(Object.entries(SPECS).map(([k, v]) => [k, v.colours])), (k) => { if (k < 1) ui.loading(0.85 + 0.15 * k); });
   stage.onLost = () => pause(true);
