@@ -27,6 +27,9 @@ export const CFG = {
     sandDrag: 0.82,
     gravity: 24,
     hp: 3,
+    boostAt: [0.45, 0.95], // seconds of slide that charge each tier
+    boostAdd: [4, 6.5],
+    boostTime: [0.45, 0.7],
     heavyHit: 13.5, // closing speed that costs a segment
     invuln: 1.2,
   },
@@ -69,6 +72,8 @@ export const CFG = {
     holdSeconds: 7,
     decayPerSecond: 0.25,
     max: 9.9,
+    bankAt: [2, 3, 4],
+    bankPay: 50,
   },
 
   heat: {
@@ -95,6 +100,7 @@ export const CFG = {
     hitStop: 0.07,
     nearMissSlow: 0.35, // time scale
     nearMissSlowTime: 0.18,
+    slowCooldown: 4,
     traumaDecay: 1.5,
     shakeMax: 0.65,
     shakeRoll: 0.035,

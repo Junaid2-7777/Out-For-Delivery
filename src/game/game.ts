@@ -45,6 +45,7 @@ export class Game {
   autopilot = false;
   private acc = 0;
   private hitStop = 0; private slowT = 0; private slowTo = 1;
+  private slowReady = 0;
   private endT = 0; private offerT = -1; private lastHeat = 1; private summary: RunSummary | null = null;
   private pilot: Controls = { steer: 0, drift: false, brake: false, horn: false, use: false };
   private pilotAim = { x: 0, z: 0 }; private stuck = 0;
@@ -75,22 +76,37 @@ export class Game {
     });
     bus.on('bite', () => {
       const r = ctx.run; if (r.phase !== 'playing') return;
+      this.freeze(0.03);
       r.stats.bites++; if (r.order) r.order.bites++;
       ctx.player.slowed = 0.55; this.orders.damage(ctx, 7); this.scoring.halve(ctx, 'Bitten');
     });
     bus.on('land', (e) => { if (e.strength > 5.5) this.orders.damage(ctx, (e.strength - 5) * 2.5); });
     bus.on('redLight', () => { if (!ctx.run.upgrades.includes('tatkal')) this.heat(H.redLight); });
-    bus.on('nearMiss', () => { if (ctx.settings.slowmo) this.slow(CFG.feel.nearMissSlow, CFG.feel.nearMissSlowTime); });
-    bus.on('chaserWreck', () => { this.freeze(0.05); if (ctx.settings.slowmo) this.slow(0.4, 0.28); });
+    bus.on('nearMiss', (e) => {
+      // Slow motion is a treat, not a tax: only for a chain, and not again for a while.
+      if (ctx.settings.slowmo && e.count >= 3 && ctx.time > this.slowReady) { this.slow(CFG.feel.nearMissSlow, CFG.feel.nearMissSlowTime); this.slowReady = ctx.time + CFG.feel.slowCooldown; }
+    });
+    bus.on('chaserWreck', () => { this.freeze(0.09); if (ctx.settings.slowmo) this.slow(0.4, 0.26); });
     bus.on('chaserWake', (e) => this.met(e.chaser.kind));
     bus.on('chaserSpawn', (e) => { if (e.chaser.kind !== 'dogs') this.met(e.chaser.kind); });
     bus.on('orderDone', (e) => {
       const r = ctx.run;
+      if (e.result.delivered) this.bankTiers(e.result.multiplier);
       this.scoring.bank(ctx);
       if (e.result.delivered) { this.heat(H.delivery); r.calm = H.relax; this.offerT = 0.55; }
       else if (r.failures >= CFG.order.maxFailures && r.mode !== 'free') this.end('deactivated', null);
       else this.offerT = -0.8; // no upgrade, but the next order still comes
     });
+  }
+
+  /** A big multiplier at the door pays in kind as well as cash. */
+  private bankTiers(m: number): void {
+    const r = this.ctx.run, at = CFG.score.bankAt, tier = m >= at[2] ? 3 : m >= at[1] ? 2 : m >= at[0] ? 1 : 0;
+    if (!tier) return;
+    r.earnings += CFG.score.bankPay * tier;
+    if (tier >= 2 && r.active) r.active.charge = 1;
+    if (tier >= 3) r.scooterHp = Math.min(r.maxHp, r.scooterHp + 1);
+    this.ctx.bus.emit('bank', { tier: tier as 1 | 2 | 3, bonus: CFG.score.bankPay * tier });
   }
 
   private met(k: ChaserKind): void { if (!this.ctx.run.metKinds.includes(k)) this.ctx.run.metKinds.push(k); }
@@ -134,7 +150,7 @@ export class Game {
     const { ctx } = this, seed = mode === 'daily' ? daySeed() : (Math.random() * 2 ** 31) | 0;
     ctx.rng = new Rng(seed); ctx.time = 0; ctx.run = freshRun(mode, seed);
     const s = ctx.map.spawn; ctx.player.place(s.x, s.z, s.h, 9);
-    this.hitStop = this.slowT = this.endT = 0; this.offerT = -1; this.acc = 0; this.summary = null;
+    this.hitStop = this.slowT = this.endT = this.slowReady = 0; this.offerT = -1; this.acc = 0; this.summary = null;
     this.lastHeat = Math.floor(ctx.run.heat);
     this.director.grudges = this.store.data.grudges;
     this.upgrades.reset(ctx); this.scoring.reset(); this.traffic.reset(ctx); this.street.reset(ctx); this.director.reset(ctx);
@@ -157,7 +173,7 @@ export class Game {
   end(cause: EndCause, by: Chaser | null): void {
     const { run: r, player: p, map, bus } = this.ctx;
     if (r.phase !== 'playing') return;
-    if (cause !== 'busted') p.alive = false;
+    p.alive = false; this.freeze(0.18);
     const d = this.store.data, key = this.store.bestKey(r.mode), best = d.best[key] ?? 0, before = d.rating;
     const delivered = r.results.length ? r.results.reduce((s, o) => s + o.stars, 0) / r.results.length : before;
     d.rating = clamp(before * 0.85 + delivered * 0.15, 1, 5);

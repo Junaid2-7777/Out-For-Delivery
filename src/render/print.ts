@@ -13,9 +13,9 @@ export const PRINT = {
   uPlayer: { value: new THREE.Vector3() },
   uCamPos: { value: new THREE.Vector3(0, 50, 30) },
   /** multiplied over a colour where the shadow ink is laid */
-  uShade: { value: new THREE.Color(0.5, 0.4, 0.74) },
+  uShade: { value: new THREE.Color(0.47, 0.36, 0.72) },
   uLit: { value: new THREE.Color(1.0, 0.985, 0.95) },
-  uDot: { value: 0.42 },
+  uDot: { value: 0.36 },
   uCut: { value: 1 },
 };
 

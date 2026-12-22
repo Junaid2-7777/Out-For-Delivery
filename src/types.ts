@@ -265,6 +265,8 @@ export interface GameEvents {
   bite: { x: number; z: number };
   nearMiss: { x: number; z: number; count: number };
   drift: { seconds: number }; // fires when a scoring drift ends
+  /** a held drift released into a kick of speed; tier 1 or 2 */
+  driftBoost: { tier: 1 | 2; x: number; z: number };
   land: { x: number; z: number; strength: number };
   propBreak: { x: number; z: number; vx: number; vz: number; kind: string };
   horn: { x: number; z: number; radius: number };
@@ -287,6 +289,8 @@ export interface GameEvents {
   upgradePicked: { id: UpgradeId };
   upgradeUsed: { id: UpgradeId; x: number; z: number };
   multiplier: { value: number; delta: number; reason: string };
+  /** a delivery banked a high multiplier: extra cash, a nitro refill or a repair */
+  bank: { tier: 1 | 2 | 3; bonus: number };
   popup: { text: string; tone: 'good' | 'bad' | 'info'; x?: number; z?: number };
   uiBlip: { kind: 'move' | 'ok' | 'back' };
   settings: Settings;

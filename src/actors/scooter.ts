@@ -23,6 +23,11 @@ export class Scooter implements Body {
   forward = 0; // forward speed, m/s
   lean = 0;
   nitro = 0; // seconds left
+  /** drift-release kick: seconds left and added top speed */
+  boost = 0;
+  boostAdd = 0;
+  /** seconds of slide stored for the next release */
+  charge = 0;
   invuln = 0;
   /** seconds of bite slowdown left */
   slowed = 0;
@@ -39,7 +44,7 @@ export class Scooter implements Body {
     this.x = this.px = x; this.z = this.pz = z; this.h = this.ph = h;
     this.y = this.py = this.vy = 0;
     this.vx = Math.sin(h) * speed; this.vz = Math.cos(h) * speed;
-    this.steer = this.slip = this.lean = this.nitro = this.invuln = this.slowed = this.driftTime = this.gripT = 0;
+    this.steer = this.slip = this.lean = this.nitro = this.invuln = this.slowed = this.driftTime = this.gripT = this.boost = this.boostAdd = this.charge = 0;
     this.turnMul = this.ramMul = 1;
     this.drifting = false; this.alive = true; this.grounded = true;
   }
@@ -49,6 +54,7 @@ export class Scooter implements Body {
     this.invuln = Math.max(0, this.invuln - dt);
     this.nitro = Math.max(0, this.nitro - dt);
     this.slowed = Math.max(0, this.slowed - dt);
+    this.boost = Math.max(0, this.boost - dt);
 
     const surface = ctx.map.surface(this.x, this.z);
     const loose = surface === 'dust' ? S.dustGrip : surface === 'sand' ? S.sandGrip : 1;
@@ -61,6 +67,17 @@ export class Scooter implements Body {
     let fx = Math.sin(this.h), fz = Math.cos(this.h);
     this.forward = this.vx * fx + this.vz * fz;
     const wantDrift = this.alive && c.drift && this.grounded;
+    if (wantDrift && Math.abs(this.slip) > S.skidAt && this.forward > 5) this.charge += dt;
+    else if (!wantDrift && this.charge > 0) {
+      // Letting go of a held slide kicks the scooter forward: the reward for a clean corner.
+      const tier = this.charge >= S.boostAt[1] ? 2 : this.charge >= S.boostAt[0] ? 1 : 0;
+      this.charge = 0;
+      if (tier) {
+        this.boost = S.boostTime[tier - 1]; this.boostAdd = S.boostAdd[tier - 1];
+        const k = this.boostAdd * 0.7; this.vx += Math.sin(this.h) * k; this.vz += Math.cos(this.h) * k;
+        ctx.bus.emit('driftBoost', { tier: tier as 1 | 2, x: this.x, z: this.z });
+      }
+    }
     this.drifting = wantDrift;
 
     const authority = clamp(this.forward / S.steerFullAt, -0.6, 1);
@@ -81,6 +98,7 @@ export class Scooter implements Body {
       s *= Math.exp(-grip * dt);
 
       let top: number = this.nitro > 0 ? S.nitroSpeed : S.topSpeed;
+      if (this.boost > 0) top += this.boostAdd;
       if (surface === 'sand') top *= S.sandDrag;
       if (this.slowed > 0) top *= 0.55;
       if (this.alive) {
