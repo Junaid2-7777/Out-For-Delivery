@@ -33,7 +33,7 @@ export class Tailgate {
     this.slots = { title: k.title, modes: k.modes, tabs: k.tabs, plate: k.plate, slogan: k.slogan };
     k.modes.replaceChildren(); k.tabs.replaceChildren();
     this.rig = q('.tg-rig'); this.truck = q('.tg-truck'); this.back = q('.tg-back'); this.lit = q('.tg-dots .lit'); this.coats = [...this.root.querySelectorAll<HTMLElement>('.tg-coat i')];
-    this.truck.prepend(el(`<i class="tg-dog">${face('dogs', 'happy')}</i>`), el(`<i class="tg-mirror"><em>${face('cop')}</em><u>${GLINT}</u></i>`));
+    this.truck.prepend(el(`<i class="tg-mirror"><em>${face('cop')}</em><u>${GLINT}</u></i>`));
     q('.tg-box').before(el(`<i class="tg-charm">${CHARM}</i>`));
     this.rig.before(el(`<i class="tg-smoke">${`<u>${PUFF}</u>`.repeat(5)}</i>`));
     this.signal('red', FROM);
@@ -92,10 +92,9 @@ export class Tailgate {
   /** One small thing at a time, only while the menu is up and looked at. */
   private idle(): void {
     if (this.root.hidden || document.hidden || isCalm() || !this.root.classList.contains('up') || this.root.classList.contains('gone')) return;
-    const n = this.turn++ % 3, go = (s: string, f: Keyframe[], ms: number) => this.root.querySelector(s)?.animate(f, { duration: ms, easing: 'cubic-bezier(.3,1.3,.5,1)' });
-    if (n === 0) go('.tg-dog', [{ transform: 'translateX(-80%)', opacity: 1 }, { transform: 'none', offset: 0.14 }, { transform: 'rotate(-5deg)', offset: 0.5 }, { transform: 'none', offset: 0.86 }, { transform: 'translateX(-80%)', opacity: 1 }], 2600);
-    else if (n === 1) go('.tg-mirror u', [{ transform: 'scale(0) rotate(-40deg)' }, { transform: 'scale(1)', offset: 0.4 }, { transform: 'scale(0) rotate(50deg)' }], 700);
-    else go('.tg-charm', [{ transform: 'none' }, { transform: 'rotate(16deg)' }, { transform: 'rotate(-12deg)' }, { transform: 'rotate(6deg)' }, { transform: 'none' }], 1500);
+    const go = (s: string, f: Keyframe[], ms: number) => this.root.querySelector(s)?.animate(f, { duration: ms, easing: 'linear' });
+    if (this.turn++ % 2) go('.tg-mirror u', [{ transform: 'scale(0) rotate(-40deg)' }, { transform: 'scale(1)', offset: 0.4 }, { transform: 'scale(0) rotate(50deg)' }], 700);
+    else go('.tg-charm', [0, 13, -10, 6, -3, 0].map((d) => ({ transform: `rotate(${d}deg)`, easing: 'ease-in-out' })), 2400);
   }
 
   /** Green: lamps off, smoke, and the truck shrinks up the road. Any key or tap ends it at once. */
