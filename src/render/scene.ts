@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { EffectComposer, EffectPass, RenderPass, SMAAEffect } from 'postprocessing';
 import { COLOURS } from '../game/config';
+import { makeRig, type RigKind } from './models';
+import { hideNotice, showNotice } from './notice';
 import { PRINT, PrintEffect, SUN_DIR } from './print';
+import { Governor, STEPS, type Tier } from './tiers';
 
 const SUN_X = new THREE.Vector3(0, 1, 0).cross(SUN_DIR).normalize(), SUN_Y = SUN_DIR.clone().cross(SUN_X);
 /** Metres: tallest roof a shadow can land on, farthest ground worth shading, softness of a shadow edge. */
 const ROOF = 14, REACH = 110, BLUR = 0.6;
 
-export type Tier = 'low' | 'medium' | 'high';
+export type { Tier };
 
 /** Renderer, sun, shadow box and the print pass. */
 export class Stage {
@@ -18,7 +21,9 @@ export class Stage {
   readonly composer: EffectComposer;
   tier: Tier = 'high';
   private box = 0; private v = new THREE.Vector3();
-  private slow = 0; private changes = 0;
+  private auto = new Governor(); private step = -1; private smaa: EffectPass;
+  /** the GPU went away; main pauses the run on it */
+  onLost: () => void = () => {};
   /** eased effect levels */
   mis = 0; flash = 0; speed = 0; fade = 0;
 
@@ -31,32 +36,64 @@ export class Stage {
     this.scene.background = new THREE.Color(COLOURS.cream);
     this.sun.castShadow = true;
     const s = this.sun.shadow;
-    s.mapSize.set(2048, 2048);
+    s.mapSize.set(STEPS[0].shadow, STEPS[0].shadow);
     Object.assign(s.camera, { near: 10, far: 220 });
     s.bias = -0.0006; s.normalBias = 0.06;
     this.scene.add(this.sun, this.sun.target);
     this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
     this.composer.addPass(new RenderPass(this.scene, camera));
     this.composer.addPass(new EffectPass(camera, this.print));
-    this.composer.addPass(new EffectPass(camera, new SMAAEffect()));
+    this.composer.addPass((this.smaa = new EffectPass(camera, new SMAAEffect())));
+    this.guard(canvas);
     this.setTier('high');
   }
 
-  setTier(t: Tier): void {
-    this.tier = t;
-    const cap = t === 'high' ? 1.5 : t === 'medium' ? 1 : 0.75;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, cap));
-    const size = t === 'low' ? 1024 : 2048;
-    if (this.sun.shadow.mapSize.x !== size) { this.sun.shadow.mapSize.set(size, size); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.box = 0; }
+  /** three restores itself once the browser hands the context back; until then, say so instead of freezing. */
+  private guard(canvas: HTMLCanvasElement): void {
+    let late = 0;
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault(); this.onLost();
+      showNotice('The press jammed', 'Your graphics chip took a break. Loading fresh ink, your shift is on hold.');
+      late = window.setTimeout(() => showNotice('The press jammed', 'Your graphics chip has not come back. A reload will fix it, and your best scores are safe.', 'Reload'), 6000);
+    });
+    canvas.addEventListener('webglcontextrestored', () => { clearTimeout(late); hideNotice(); this.sun.shadow.needsUpdate = true; this.use(this.step, true); });
+  }
+
+  /**
+   * Draws one of everything behind the loader. Programs, shadow programs and vertex buffers are only truly built
+   * at the first draw, so without this the first dog, the first wreck and the first bus each cost a visible stutter.
+   */
+  warm(tints: Partial<Record<RigKind, readonly number[]>>): void {
+    const cast = new THREE.Group(), back: (() => void)[] = [];
+    for (const k of ['cop', 'rival', 'uncle', 'dog', 'cow', 'train'] as const) cast.add(makeRig(k).root);
+    for (const [k, list] of Object.entries(tints)) for (const c of list) cast.add(makeRig(k as RigKind, c).root);
+    for (let i = 0; i < 5; i++) cast.add(makeRig('dog').root); // every coat
+    this.scene.add(cast);
+    this.scene.traverse((o) => {
+      const m = o as THREE.InstancedMesh, { visible, frustumCulled } = o, count = m.count;
+      o.visible = true; o.frustumCulled = false; if (m.isInstancedMesh && !count) m.count = 1;
+      back.push(() => { o.visible = visible; o.frustumCulled = frustumCulled; if (m.isInstancedMesh) m.count = count; });
+    });
+    this.composer.render(0);
+    const gl = this.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); // wait for the driver
+    for (const f of back) f();
+    this.scene.remove(cast);
+  }
+
+  setTier(t: Tier): void { this.tier = t; this.use(STEPS.findIndex((s) => s.name === t)); }
+
+  private use(step: number, force = false): void {
+    if (step === this.step && !force) return;
+    this.step = step; const s = STEPS[step], shadow = this.sun.shadow;
+    this.tier = s.name;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, s.cap) * s.scale);
+    if (shadow.mapSize.x !== s.shadow) { shadow.mapSize.set(s.shadow, s.shadow); shadow.map?.dispose(); shadow.map = null; this.box = 0; }
+    this.smaa.enabled = s.smooth; this.composer.passes[1].renderToScreen = !s.smooth;
     this.resize();
   }
 
-  /** Steps quality down when frames stay slow. Locks after two changes. */
-  watch(frame: number, auto: boolean): void {
-    if (!auto || this.changes >= 2 || frame > 0.2) return;
-    this.slow = frame > 0.021 ? this.slow + frame : Math.max(0, this.slow - frame * 2);
-    if (this.slow > 2) { this.slow = 0; this.changes++; if (this.tier !== 'low') this.setTier(this.tier === 'high' ? 'medium' : 'low'); }
-  }
+  /** Automatic quality: see Governor. Call every frame with the real frame time. */
+  watch(frame: number, auto: boolean): void { if (auto) this.use(this.auto.frame(frame)); }
 
   resize(): void {
     const w = window.innerWidth, h = window.innerHeight;

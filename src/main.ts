@@ -9,12 +9,15 @@ import { Fx } from './render/fx';
 import { Night } from './render/night';
 import { Markers } from './render/markers';
 import { loadModels } from './render/models';
+import { hasWebGL2, showNotice } from './render/notice';
+import { SPECS } from './world/traffic';
 import { GameAudio } from './audio/audio';
 import { UI } from './ui/ui';
 import type { Debrief, ModeId } from './types';
 import { clamp, damp } from './game/math';
 
 async function boot(): Promise<void> {
+  if (!hasWebGL2()) { showNotice('This press needs WebGL 2', 'Out for Delivery draws its city with your graphics chip, and this browser is not letting it. Turn on hardware acceleration in the browser settings, or open the game in a recent Chrome, Edge, Firefox or Safari.', 'Try again'); return; }
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
   const params = new URLSearchParams(location.search);
   const game = new Game(), { ctx } = game, input = new Input(), rig = new ChaseCamera();
@@ -71,6 +74,8 @@ async function boot(): Promise<void> {
   title();
   const ppos = new THREE.Vector3();
   await stage.renderer.compileAsync(stage.scene, rig.cam).catch(() => {});
+  stage.warm(Object.fromEntries(Object.entries(SPECS).map(([k, v]) => [k, v.colours])));
+  stage.onLost = () => pause(true);
   ui.loading(1);
   if (params.has('mode')) start(params.get('mode') as ModeId);
   if (params.has('auto')) game.autopilot = true;
@@ -106,4 +111,4 @@ async function boot(): Promise<void> {
   if (import.meta.env.DEV) Object.assign(window, { __game: game, __stage: stage, __cam: rig, __input: input, THREE });
 }
 
-void boot();
+boot().catch((e) => { console.error(e); showNotice('The press jammed', 'Something went wrong while setting up the city. A reload usually sorts it out.', 'Reload'); });

@@ -10,7 +10,7 @@ type Quirk = 'none' | 'stop' | 'wrong';
 
 interface Spec { r: number; halfLen: number; mass: number; speed: [number, number]; accel: number; colours: readonly number[] }
 const C = COLOURS;
-const SPECS: Record<VehicleKind, Spec> = {
+export const SPECS: Record<VehicleKind, Spec> = {
   car: { r: 1.05, halfLen: 1.0, mass: 6, speed: [7.5, 10], accel: 4, colours: [C.sky, C.mint, C.lilac, C.offwhite, C.terracotta, C.concrete] },
   auto: { r: 0.85, halfLen: 0.55, mass: 3, speed: [6.5, 8.5], accel: 4, colours: [C.marigold] },
   bus: { r: 1.35, halfLen: 2.9, mass: 40, speed: [6, 7], accel: 2.2, colours: [C.terracotta, C.mint] },
