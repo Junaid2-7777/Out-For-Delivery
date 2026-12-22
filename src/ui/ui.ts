@@ -15,6 +15,10 @@ import type { FlowField } from '../world/flow';
 import { halftone, logoLoader } from './art';
 import { Nav, OUT, SPRING, cssVar, el, flag, play, refs, setCalm } from './dom';
 import { Hud } from './hud';
+import { garagePanel } from './cards';
+import { liveryFor } from '../play/progress';
+import { Progress } from '../play/progress-run';
+import { paintPlayer } from '../render/models';
 import { dispatchNote, dispatchTag, grudgePanel, pauseScreen, pickerScreen, reviewCards, settingsForm, summaryScreen, titleScreen } from './screens';
 import { touchControls } from './touch';
 import { shareCard } from './words';
@@ -36,6 +40,7 @@ export class UI {
   private hud: Hud; private nav: Nav; private loader: HTMLElement | null; private touch: HTMLElement | null = null;
   private screen: Screen = 'loading'; private under: Screen = 'title';
   private form: ReturnType<typeof settingsForm> | null = null; private formHost: { rows: HTMLElement[][]; r: number; c: number } | null = null;
+  private garage = false; private progress: Progress;
   private openAt = 0; private summary: RunSummary | null = null; private picked = false; private washKind = ''; private booted = false;
 
   constructor(private root: HTMLElement, private ctx: GameCtx, input: Input, private store: Store, private actions: UiActions) {
@@ -44,7 +49,8 @@ export class UI {
     root.replaceChildren(this.base);
     this.frame = this.base.querySelector('.frame')!; this.wash = this.base.querySelector('.wash')!; this.layer = this.base.querySelector('.layer')!;
     this.base.style.setProperty('--torn', torn(26, 5, 7)); this.base.style.setProperty('--zig', zig(34));
-    this.hud = new Hud(ctx, store, coarse);
+    this.progress = new Progress(ctx, store); this.progress.onPaint = () => this.repaint();
+    this.hud = new Hud(ctx, store, coarse, this.progress);
     this.base.insertBefore(this.hud.root, this.wash);
     if (coarse) { this.touch = touchControls(input, () => actions.pause(true)); this.base.append(this.touch); }
     this.loader = el(`<div class="loader">${logoLoader()}<p>Inking the city</p></div>`);
@@ -53,16 +59,13 @@ export class UI {
     setCalm(ctx.settings.reducedMotion); this.base.classList.toggle('calm', ctx.settings.reducedMotion);
     ctx.bus.on('settings', (s) => { setCalm(s.reducedMotion); this.base.classList.toggle('calm', s.reducedMotion); });
     input.on((a) => this.action(a));
-    window.addEventListener('keydown', (e) => {
-      if (e.repeat || !this.menuOpen) return;
-      if (e.code === 'ArrowUp' || e.code === 'KeyW') this.nav.move(0, -1);
-      if (e.code === 'ArrowDown' || e.code === 'KeyS') this.nav.move(0, 1);
-    });
     window.addEventListener('resize', () => this.resize());
     this.resize();
   }
 
   private get menuOpen(): boolean { return this.screen !== 'hud' && this.screen !== 'loading' && !this.loader; }
+
+  private repaint(): void { paintPlayer(liveryFor(this.store.data.paint, this.store.data.lifetime)); }
 
   private resize(): void {
     const w = innerWidth, h = innerHeight;
@@ -90,7 +93,7 @@ export class UI {
   }
 
   private open(screen: Screen, node: HTMLElement | null, wash: string): void {
-    this.screen = screen; this.form = null; this.formHost = null; this.openAt = performance.now();
+    this.screen = screen; this.form = null; this.formHost = null; this.garage = false; this.openAt = performance.now();
     this.layer.replaceChildren(...(node ? [node] : []));
     this.base.dataset.screen = screen;
     this.setWash(wash); this.nav.set([]);
@@ -100,6 +103,7 @@ export class UI {
   loading(progress: number): void {
     const l = this.loader;
     if (!l) return;
+    if (progress >= 0.85) this.repaint(); // the models are in by now
     const f = l.querySelector<SVGElement>('[data-k=fill]')!;
     f.style.transform = `translateY(${(1 - progress) * 440}px)`;
     if (progress >= 1 && !this.booted) {
@@ -112,19 +116,19 @@ export class UI {
   }
 
   showTitle(): void {
-    this.hud.hide();
+    this.hud.hide(); this.layer.classList.remove('formed');
     const n = titleScreen(this.store), k = refs(n);
     this.open('title', n, 'title');
     for (const m of ['shift', 'daily', 'rush', 'free'] as const) k[m].onclick = () => this.actions.start(m);
-    k.settings.onclick = () => this.openSettings();
-    this.nav.set([[k.shift], [k.daily, k.rush, k.free], [k.settings]]);
+    k.settings.onclick = () => this.openSettings(); k.garage.onclick = () => this.openGarage();
+    this.nav.set([[k.shift, k.garage], [k.daily, k.rush, k.free], [k.settings]]);
     if (!this.loader) this.enterTitle();
   }
   private enterTitle(): void {
     const k = refs(this.layer);
     if (!k.logo) return;
     play(k.logo, [{ transform: 'translate(-30%, -8%) rotate(-7deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 350);
-    [k.tag, k.shift, ...this.layer.querySelectorAll('.ticket'), k.strip].forEach((e, i) => play(e, [{ transform: 'translateY(2.2rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], 320, SPRING, 110 + i * 45));
+    [k.tag, k.shift, k.garage, ...this.layer.querySelectorAll('.ticket'), k.strip].forEach((e, i) => play(e, [{ transform: 'translateY(2.2rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], 320, SPRING, 110 + i * 45));
   }
 
   private openSettings(): void {
@@ -132,6 +136,12 @@ export class UI {
     this.formHost = { rows: this.nav.rows, r: this.nav.r, c: this.nav.c };
     this.form = f; this.layer.classList.add('formed'); this.layer.append(f.root); this.nav.set(f.rows);
     play(f.root, [{ transform: 'translateY(3rem) rotate(3deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 300);
+  }
+  private openGarage(): void {
+    const f = garagePanel(this.store, () => this.repaint(), () => this.showTitle());
+    this.formHost = { rows: this.nav.rows, r: this.nav.r, c: this.nav.c };
+    this.garage = true; this.layer.classList.add('formed'); this.layer.append(f.root); this.nav.set(f.rows);
+    play(f.root, [{ transform: 'translateY(3rem) rotate(-2deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 300);
   }
   private closeSettings(): void {
     if (!this.form || !this.formHost) return;
@@ -174,7 +184,7 @@ export class UI {
     }
     if (this.screen === 'pause') return;
     this.under = 'hud';
-    const n = pauseScreen(), k = refs(n);
+    const n = pauseScreen(this.progress.goals), k = refs(n);
     this.open('pause', n, 'pause');
     k.resume.onclick = () => this.actions.pause(false); k.restart.onclick = () => this.actions.restart();
     k.settings.onclick = () => this.openSettings(); k.title.onclick = () => this.actions.title();
@@ -184,7 +194,7 @@ export class UI {
 
   showSummary(s: RunSummary, d: Debrief): void {
     this.summary = s; this.hud.hide();
-    const n = summaryScreen(s, d), k = refs(n);
+    const n = summaryScreen(s, d, this.progress.last), k = refs(n);
     this.open('summary', n, 'summary');
     k.again.onclick = () => this.actions.restart(); k.title.onclick = () => this.actions.title(); k.copy.onclick = () => void this.copy(k.copy, s);
     this.nav.set([[k.again], [k.copy, k.title]]);
@@ -193,6 +203,7 @@ export class UI {
     k.receipt.animate([{ transform: 'translateY(-100%)' }, { transform: 'none' }], { duration: this.ctx.settings.reducedMotion ? 1 : 900, easing: 'steps(14, end)', fill: 'backwards' });
     play(k.total, [{ transform: 'scale(2.2) rotate(-7deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220, 'cubic-bezier(.5,0,.9,.6)', 900);
     if (k.newbest) play(k.newbest, [{ transform: 'rotate(-24deg) scale(2.8)', opacity: 0 }, { transform: 'rotate(-8deg) scale(1)', opacity: 1 }], 220, 'cubic-bezier(.5,0,.9,.6)', 1150);
+    n.querySelectorAll('.goal-ln.done i, .ly-row .fresh, .won-tag').forEach((e, i) => play(e, [{ transform: 'rotate(-30deg) scale(2.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200, 'cubic-bezier(.5,0,.9,.6)', 420 + i * 90));
     n.querySelectorAll('.cards .review').forEach((e, i) => play(e, [{ transform: 'translateY(2rem) rotate(5deg)', opacity: 0 }, { transform: `rotate(${i % 2 ? 0.8 : -0.8}deg)`, opacity: 1 }], 300, SPRING, 260 + i * 110));
     n.querySelectorAll('.grudge').forEach((e, i) => play(e, [{ transform: 'translateX(3rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], 300, SPRING, 380 + i * 110));
   }
@@ -205,7 +216,7 @@ export class UI {
   }
 
   private async copy(b: HTMLElement, s: RunSummary): Promise<void> {
-    const t = shareCard(s);
+    const t = shareCard(s, this.progress.last, this.store.data.dailyRun);
     let ok = await navigator.clipboard?.writeText(t).then(() => true, () => false);
     if (!ok) { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); ok = document.execCommand('copy'); a.remove(); }
     b.textContent = ok ? 'Copied' : 'Copy failed';
@@ -216,11 +227,15 @@ export class UI {
     if (!this.menuOpen) return;
     const held = performance.now() - this.openAt;
     if (this.form) {
-      if (a === 'left' || a === 'right') { this.form.change(this.nav.r, a === 'left' ? -1 : 1); this.ctx.bus.emit('uiBlip', { kind: 'move' }); }
+      if (a === 'up' || a === 'down') this.nav.move(0, a === 'up' ? -1 : 1);
+      else if (a === 'left' || a === 'right') { this.form.change(this.nav.r, a === 'left' ? -1 : 1); this.ctx.bus.emit('uiBlip', { kind: 'move' }); }
       else if (a === 'confirm') this.nav.confirm();
-      else if (a === 'pause' && this.screen === 'title') this.closeSettings();
+      else if (a === 'back' || (a === 'pause' && this.screen === 'title')) this.closeSettings();
       return;
     }
+    if (a === 'up' || a === 'down') { this.nav.move(0, a === 'up' ? -1 : 1); return; }
+    if (this.garage && (a === 'pause' || a === 'back')) { this.showTitle(); this.ctx.bus.emit('uiBlip', { kind: 'back' }); return; }
+    if (a === 'back' && this.screen === 'pause') { this.actions.pause(false); return; }
     if (this.screen === 'picker') {
       if (held < 250) return;
       if (a === 'left') this.nav.move(-1, 0); else if (a === 'right') this.nav.move(1, 0);
@@ -236,6 +251,7 @@ export class UI {
 
   /** Once per rendered frame. */
   update(_ctx: GameCtx, camera: THREE.PerspectiveCamera, route: FlowField, dt: number): void {
+    this.progress.step(dt);
     if (this.hud.root.hidden) { cssVar(this.frame, 'opacity', 0); flag(this.frame, 'on', false); return; }
     this.hud.update(camera, route, dt);
     const h = this.hud.hurt; flag(this.frame, 'on', h > 0); cssVar(this.frame, 'opacity', Math.min(1, h * 1.4));

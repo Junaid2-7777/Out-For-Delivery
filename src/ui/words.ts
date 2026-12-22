@@ -1,5 +1,7 @@
 /** Interface copy that is fixed by the code: plain words for every enum. */
 import type { ChaserKind, EndCause, ModeId, OrderOutcome, RunSummary, Tactic, Trait, ZoneId } from '../types';
+import type { ShiftProgress } from '../play/progress-run';
+import type { DailyRun } from '../save/store';
 
 export const TRAIT_WORDS: Record<Trait, [string, string]> = {
   fragile: ['Fragile', 'hits count double'], hot: ['Hot', 'speed is the tip'], cold: ['Cold', 'late means no tip'],
@@ -45,13 +47,20 @@ export function causeSlip(s: RunSummary): { form: string; title: string; body: s
   return { form: 'Shift report', title: 'Clocked out', body: 'You ended the shift yourself. The city is almost disappointed.', rows: [['Place', at], ['Time', clock(s.time)]], tone: 'plain' };
 }
 
-export function shareCard(s: RunSummary): string {
+const SQUARE: Record<string, string> = { g: '\u25a0', l: '\u25a8', s: '\u25a1' };
+/** The daily shares the scored attempt, whatever happened in practice afterwards. */
+export function shareCard(s: RunSummary, p: ShiftProgress | null = null, daily: DailyRun | null = null): string {
   const day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const row = (m: string) => [...m].map((c) => SQUARE[c]).join(' ');
+  if (s.mode === 'daily' && daily) return [
+    `OUT FOR DELIVERY | Daily Shift, ${day}`, daily.row ? `${row(daily.row)}  Rs ${money(daily.earnings)}` : `Rs ${money(daily.earnings)}`,
+    `${daily.deliveries} delivered on my one scored try${(p?.streak ?? 0) > 1 ? `, ${p!.streak} day streak` : ''}.`,
+  ].join('\n');
   const r = [...s.results].reverse().find((x) => x.review)?.review;
   const end = s.cause === 'quit' ? 'Clocked out' : s.cause === 'deactivated' ? 'Account deactivated' : `${CAUSE_STAMP[s.cause]}${s.byName ? ` by ${s.byName}` : ''} near ${ZONE_WORDS[s.zone]}`;
   return [
     `OUT FOR DELIVERY | ${MODE_WORDS[s.mode][0]}, ${day}`,
-    `Rs ${money(s.earnings)}${s.isBest ? ' (new best)' : ''}`,
+    `${s.results.length ? `${row(s.results.map((x) => (x.outcome === 'perfect' || x.outcome === 'good' ? 'g' : x.delivered ? 'l' : 's')).join(''))}  ` : ''}Rs ${money(s.earnings)}${s.isBest ? ' (new best)' : ''}`,
     `${s.deliveries} delivered, ${s.stats.wrecks} wrecks, best multiplier x${s.stats.bestMultiplier.toFixed(1)}, ${clock(s.time)} on the road`,
     end + '.',
     ...(r ? [`${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)} "${r.text}" ${r.customer}`] : []),

@@ -6,6 +6,8 @@ import type { FlowField } from '../world/flow';
 import { UPGRADE_INFO } from '../play/upgrades';
 import { KIND_COLOUR, KIND_ICON, PORTRAIT, UPGRADE_ART, bagIcon, flame, sMark, scooterIcon, stars } from './art';
 import { OUT, SPRING, type Refs, bump, cssVar, digits, el, flag, isCalm, num, play, refs, text } from './dom';
+import { goalDone, goalsCard } from './cards';
+import type { Progress } from '../play/progress-run';
 import { KIND_WORDS, STAMP_WORDS, TRAIT_WORDS, esc, money } from './words';
 
 const v3 = new THREE.Vector3();
@@ -25,21 +27,24 @@ export class Hud {
   private hint = -1; private hintT = 0; private steerT = 0; private driftT = 0; private aim = { x: 0, z: 0 };
   private near: (Chaser | null)[] = new Array(MAX_ARROWS).fill(null); private nearD = new Float32Array(MAX_ARROWS);
   private hpEls: HTMLElement[] = []; private passiveCount = -1; private heldId: UpgradeId | null = null;
-  private cause = '';
+  private cause = ''; private goalsWait = false; private kicked = false; private kickT = 0; private mx = 0; private my = 0;
 
-  constructor(private ctx: GameCtx, private store: Store, private coarse: boolean) {
+  constructor(private ctx: GameCtx, private store: Store, private coarse: boolean, private progress: Progress) {
     this.root = el(`<div class="hud" hidden>
       <div class="slips" data-k="slips"></div>
       <div class="heat" data-k="heat"><div class="flames" data-k="flames">${[0, 1, 2, 3, 4].map((i) => `<i>${flame(i)}</i>`).join('')}</div><div class="who" data-k="who"></div></div>
-      <div class="cash"><div class="cash-tag" data-k="cash"><small>Rs</small><b data-k="earn">0</b></div><div class="gain" data-k="gain"></div><div class="tobest" data-k="tobest"></div></div>
+      <div class="cash"><div class="cash-tag" data-k="cash"><small>Rs</small><b data-k="earn">0</b></div><div class="gain" data-k="gain"></div><div class="banked" data-k="banked"></div><div class="tobest" data-k="tobest"></div></div>
       <div class="ride" data-k="ride"><div class="row">${scooterIcon}<div class="hp" data-k="hp"></div></div><div class="row" data-k="bagrow">${bagIcon}<div class="bag"><i data-k="bag"></i></div></div></div>
       <div class="kit"><div class="passives" data-k="passives"></div><div class="held" data-k="held" hidden>
         <svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="27"/><circle data-k="charge" cx="32" cy="32" r="27" stroke-dasharray="${RING}"/></svg><div class="held-art" data-k="heldArt"></div><kbd>E</kbd><span data-k="heldName"></span></div></div>
       <div class="arrows" data-k="arrows"></div>
-      <div class="mult" data-k="mult"><div class="mult-disc" data-k="disc"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27"/><circle data-k="hold" cx="32" cy="32" r="27" stroke-dasharray="${RING}"/></svg><b data-k="multN">x1.0</b></div><div class="event" data-k="event"></div></div>
+      <div class="mult" data-k="mult"><div class="mult-disc" data-k="disc"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27"/><circle data-k="hold" cx="32" cy="32" r="27" stroke-dasharray="${RING}"/></svg><b data-k="multN">x1.0</b></div><div class="event" data-k="event"></div><div class="kick" data-k="kick"></div></div>
+      <div class="fly" data-k="fly"></div>
       <div class="pull" data-k="pull"><b>PULL AWAY!</b><i><u data-k="bust"></u></i></div>
       <div class="hint" data-k="hint"></div>
+      <div class="pop" data-k="pop"></div>
       <div class="nemesis" data-k="nemesis"></div>
+      <div class="goal-pop" data-k="goals"></div>
       <div class="reviews-pop" data-k="reviews"></div>
       <div class="slam" data-k="slam"></div>
     </div>`);
@@ -79,8 +84,15 @@ export class Hud {
       this.event(e.reason, e.delta, e.delta >= 0 ? 'good' : 'bad');
       bump(k.disc, e.delta >= 0 ? 1.3 : 0.7);
     });
-    bus.on('bank', (e) => { if (riding()) this.event(['', 'Banked', 'Banked, kit refilled', 'Banked, scooter fixed'][e.tier] + ` +Rs ${e.bonus}`, 0, 'good'); });
-    bus.on('popup', (e) => { if (riding()) this.event(e.text, 0, e.tone); });
+    bus.on('bank', (e) => { if (riding()) this.bank(e.tier, e.bonus); });
+    bus.on('popup', (e) => { if (riding()) this.pop(e.text, e.tone); });
+    bus.on('driftBoost', (e) => {
+      if (!riding()) return;
+      this.kicked = true; this.kickT = 0.65;
+      text(k.kick, e.tier > 1 ? 'Big kick!' : 'Kick!'); flag(k.kick, 'max', e.tier > 1);
+      k.kick.animate([{ transform: 'translateX(-1rem) skewX(-14deg) scale(.5)', opacity: 0 }, { transform: `skewX(-14deg) scale(${e.tier > 1 ? 1.25 : 1.05})`, opacity: 1, offset: 0.16 }, { transform: 'skewX(-14deg)', opacity: 1, offset: 0.7 }, { transform: 'translateX(1.6rem) skewX(-24deg)', opacity: 0 }], { duration: 620, easing: 'ease-out' });
+    });
+    this.progress.onGoal = (g) => { if (riding()) { this.slideIn(goalDone(g), 2600); bus.emit('uiBlip', { kind: 'ok' }); } };
     bus.on('playerHurt', (e) => {
       if (!riding()) return;
       this.hurtT = 1; const lost = this.hpEls[e.hp];
@@ -93,17 +105,19 @@ export class Hud {
       if (e.id === this.heldId) play(k.held, [{ transform: 'scale(.72) rotate(-14deg)' }, { transform: 'scale(1.18)' }, { transform: 'none' }], 340);
       this.event(UPGRADE_INFO[e.id].name + '!', 0, 'good');
     });
-    bus.on('upgradePicked', (e) => { if (riding()) requestAnimationFrame(() => { const t = UPGRADE_INFO[e.id].type === 'active' ? k.held : k.passives.lastElementChild; if (t) play(t, [{ transform: 'scale(2.2) rotate(-16deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 340); }); });
+    bus.on('upgradePicked', (e) => { if (riding() && this.goalsWait) this.showGoals(); if (riding()) requestAnimationFrame(() => { const t = UPGRADE_INFO[e.id].type === 'active' ? k.held : k.passives.lastElementChild; if (t) play(t, [{ transform: 'scale(2.2) rotate(-16deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 340); }); });
     bus.on('runEnd', (s) => { this.cause = s.cause; });
   }
 
   /** The run has already begun when this is called, so the first order is read from it. */
   show(): void {
     const { run } = this.ctx, k = this.k;
-    k.slips.textContent = ''; k.reviews.textContent = ''; k.nemesis.textContent = ''; k.event.textContent = ''; k.who.textContent = ''; k.gain.textContent = ''; k.slam.textContent = '';
+    k.slips.textContent = ''; k.reviews.textContent = ''; k.nemesis.textContent = ''; k.event.textContent = ''; k.who.textContent = ''; k.gain.textContent = ''; k.slam.textContent = ''; k.goals.textContent = ''; k.banked.textContent = ''; k.pop.textContent = ''; k.fly.textContent = '';
     this.slip = null; this.shown = run.earnings; this.eventT = this.whoT = this.hurtT = 0; this.cause = '';
     this.passiveCount = -1; this.heldId = null; k.held.hidden = true;
     this.hint = this.store.data.seenIntro || run.mode === 'free' ? -1 : 0; this.hintT = this.steerT = this.driftT = 0; this.paintHint();
+    // A first-time rider has enough to read, so the goals wait for the first drop.
+    this.goalsWait = !this.store.data.seenIntro; this.kicked = false; if (!this.goalsWait) this.showGoals();
     digits(k.earn, run.earnings, money); flag(this.root, 'over', false);
     this.root.hidden = false;
     if (run.order) this.newSlip(run.order);
@@ -111,20 +125,48 @@ export class Hud {
     play(k.ride, [{ transform: 'translateY(6rem)' }, { transform: 'none' }], 340, SPRING, 120);
     play(k.cash, [{ transform: 'translateX(9rem)' }, { transform: 'none' }], 340, SPRING, 90);
   }
+  private showGoals(): void { this.goalsWait = false; if (this.progress.goals.length) this.slideIn(goalsCard(this.progress.goals), 3000); }
+  /** One paper card at a time on the right edge. */
+  private slideIn(n: HTMLElement, stay: number): void {
+    this.k.goals.replaceChildren(n);
+    play(n, [{ transform: 'translateX(112%) rotate(5deg)' }, { transform: 'none' }], 320, SPRING);
+    const s = n.querySelector('.stamp'); if (s) play(s, [{ transform: 'rotate(-26deg) scale(2.8)', opacity: 0 }, { transform: 'rotate(-9deg)', opacity: 1 }], 200, 'cubic-bezier(.5,0,.9,.6)', 260);
+    n.animate([{ transform: 'none', opacity: 1 }, { transform: isCalm() ? 'none' : 'translateX(115%)', opacity: 0 }], { duration: 220, delay: stay, fill: 'forwards', easing: 'ease-in' }).onfinish = () => n.remove();
+  }
+
+  /** The multiplier leaves the scooter, lands on the price tag and pays. */
+  private bank(tier: 1 | 2 | 3, bonus: number): void {
+    const { k } = this, f = k.fly;
+    text(f, `x${this.ctx.run.multiplier.toFixed(1)}`);
+    const from = `translate(${this.mx.toFixed(0)}px,${this.my.toFixed(0)}px)`, to = `translate(${(this.w - this.rem * 7).toFixed(0)}px,${(this.rem * 1.6).toFixed(0)}px)`;
+    if (!isCalm()) f.animate([{ transform: `${from} scale(1)`, opacity: 1 }, { transform: `${from} scale(1.45)`, opacity: 1, offset: 0.25 }, { transform: `${to} scale(.7)`, opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.5,0,.7,1)' });
+    const b = el(`<span class="t${tier}">${['', 'Multiplier bonus', 'Kit refilled', 'Scooter fixed'][tier]} <b>+Rs ${bonus}</b></span>`);
+    k.banked.replaceChildren(b);
+    b.animate([{ transform: 'translateY(-.8rem) scale(.7)', opacity: 0 }, { transform: 'none', opacity: 1, offset: 0.08 }, { transform: 'none', opacity: 1, offset: 0.9 }, { opacity: 0 }], { duration: 2400, delay: 460, fill: 'both', easing: 'ease-out' }).onfinish = () => b.remove();
+    if (tier >= 2 && !k.held.hidden) play(k.held, [{ transform: 'scale(1.35) rotate(10deg)' }, { transform: 'none' }], 360, SPRING, 460);
+    if (tier >= 3) play(k.ride, [{ transform: 'scale(1.14) rotate(-3deg)' }, { transform: 'none' }], 360, SPRING, 460);
+  }
+
+  private pop(s: string, tone: 'good' | 'bad' | 'info'): void {
+    const n = el(`<span class="${tone}">${esc(s)}</span>`);
+    this.k.pop.replaceChildren(n);
+    n.animate([{ transform: 'translateY(2.4rem) rotate(-4deg)', opacity: 0 }, { transform: 'rotate(-1deg)', opacity: 1, offset: 0.09 }, { transform: 'rotate(-1deg)', opacity: 1, offset: 0.9 }, { opacity: 0 }], { duration: 2400, easing: 'ease-out' }).onfinish = () => n.remove();
+  }
+
   hide(): void { this.root.hidden = true; }
 
   private newSlip(o: ActiveOrder): void {
     if (this.slip) this.slip.root.remove();
     const s = o.spec;
     const root = el(`<div class="slip paper"><div class="paper-in">
-      <div class="slip-top">${sMark()}<span class="todo"><em class="t-pick">Pick up from</em><em class="t-drop">Deliver to</em></span><span class="metres"><b data-k="m">0</b> m</span></div>
+      <div class="slip-top">${sMark()}<span class="todo"><em class="t-pick">Pick up from</em><em class="t-drop">Deliver to</em><em class="t-thief">Stolen! Ram the thief</em></span><span class="metres"><b data-k="m">0</b> m</span></div>
       <div class="slip-main"><div class="dest" data-k="dest"></div><div class="time" data-k="time"><b data-k="sec">0</b><small data-k="tl">sec</small></div></div>
       <div class="dish">${esc(s.dish)}</div><div class="cust">${esc(s.customer)}</div><div class="note">${esc(s.note)}</div>
       ${s.traits.length ? `<div class="traits">${s.traits.map((t) => `<span class="trait"><b>${TRAIT_WORDS[t][0]}</b>${TRAIT_WORDS[t][1]}</span>`).join('')}</div>` : ''}
     </div></div>`);
     this.k.slips.append(root);
     this.slip = { root, k: refs(root), order: o };
-    flag(root, 'dropping', o.phase === 'toDrop');
+    flag(root, 'dropping', o.phase === 'toDrop'); this.underSlip(root);
     play(root, [{ transform: 'translateX(-115%) rotate(-7deg)' }, { transform: 'none' }], 350);
   }
 
@@ -149,10 +191,12 @@ export class Hud {
     if (r.review) this.review(r.review);
   }
 
+  /** The review sits just under the slip, however long the note was. */
+  private underSlip(slip: HTMLElement | null): void { this.k.reviews.style.setProperty('--rt', `${(slip?.offsetHeight ?? 220) + this.rem * 2.6}px`); }
+
   private review(r: Review): void {
     const c = el(`<div class="review paper"><div class="paper-in">${stars(r.stars)}<p>${esc(r.text)}</p><footer>${esc(r.customer)}</footer></div></div>`);
-    const slip = this.k.slips.lastElementChild as HTMLElement | null; // sits just under the slip, however long the note was
-    this.k.reviews.style.setProperty('--rt', `${(slip?.offsetHeight ?? 220) + this.rem * 2.6}px`);
+    this.underSlip(this.k.slips.lastElementChild as HTMLElement | null);
     this.k.reviews.replaceChildren(c);
     play(c, [{ transform: 'translate(-110%, 1rem) rotate(-12deg)' }, { transform: 'rotate(-1.500deg)' }], 340, SPRING, 380);
     const out = c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, delay: 4500, fill: 'forwards' });
@@ -160,9 +204,11 @@ export class Hud {
   }
 
   private nemesis(c: Chaser, line: string): void {
-    const n = el(`<div class="nem"><div class="nem-face" style="--kc:${KIND_COLOUR[c.kind]}">${PORTRAIT[c.kind]}</div><div class="nem-txt"><small>${KIND_WORDS[c.kind]}</small><h3>${esc(c.name)}</h3><p>${esc(line)}</p></div></div>`);
-    this.k.nemesis.replaceChildren(n);
-    play(n, [{ transform: 'translateX(110%) skewX(-12deg)' }, { transform: 'none' }], 320);
+    const old = this.store.nemesis(c.kind), met = (old?.meetings ?? 0) + 1;
+    const n = el(`<div class="nem"><div class="nem-face ink" style="--kc:${KIND_COLOUR[c.kind]}">${PORTRAIT[c.kind]}</div><div class="nem-txt"><small>${met > 1 ? `${KIND_WORDS[c.kind]}, meeting no. ${met}` : KIND_WORDS[c.kind]}</small><h3>${esc(c.name)} ${met > 1 ? (c.kind === 'dogs' ? 'are back' : 'is back') : ''}</h3><p>\u201c${esc(line)}\u201d${old?.source === 'live' && old.line === line ? ' <i class="src live">live AI</i>' : ''}</p>${old ? `<em>Last time: ${old.lastOutcome}</em>` : ''}</div></div>`);
+    this.whoT = 0; this.k.goals.textContent = ''; this.k.nemesis.replaceChildren(n);
+    play(n, [{ transform: 'translateX(110%) skewX(-12deg)' }, { transform: 'translateX(-1.4rem) skewX(3deg)', offset: 0.7 }, { transform: 'none' }], 380, OUT);
+    play(n.firstElementChild!.firstElementChild!, [{ transform: 'scale(2.1) rotate(-12deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220, 'cubic-bezier(.5,0,.9,.6)', 240);
     const out = n.animate([{ transform: 'none', opacity: 1 }, { transform: isCalm() ? 'none' : 'translateX(115%)', opacity: 0 }], { duration: 240, delay: 3200, fill: 'forwards', easing: 'ease-in' });
     out.onfinish = () => n.remove();
   }
@@ -178,7 +224,7 @@ export class Hud {
 
   private paintHint(): void {
     const h = this.k.hint, c = this.coarse;
-    const s = this.hint === 0 ? (c ? 'Drag on the left to steer' : '<kbd>A</kbd><kbd>D</kbd> to steer') : this.hint === 1 ? (c ? 'Hold DRIFT to slide' : 'Hold <kbd class="wide">SPACE</kbd> to drift') : this.hint === 2 ? 'Ride through the <mark>pink ring</mark>' : '';
+    const s = this.hint === 0 ? (c ? 'Drag on the left to steer' : '<kbd>A</kbd><kbd>D</kbd> to steer') : this.hint === 1 ? (c ? 'Hold DRIFT to slide' : 'Hold <kbd class="wide">SPACE</kbd> to drift') : this.hint === 2 ? 'Now <mark>let go</mark> for a kick' : this.hint === 3 ? 'Ride through the <mark>pink ring</mark>' : '';
     h.innerHTML = s; h.hidden = !s;
     if (s) play(h, [{ transform: 'translateX(-50%) translateY(2rem)', opacity: 0 }, { transform: 'translateX(-50%)', opacity: 1 }], 300);
   }
@@ -213,9 +259,11 @@ export class Hud {
     const s = this.slip;
     if (s) {
       const o = s.order, thief = o.stolenBy !== null, t = o.phase === 'toPickup' ? o.pickup : o.drop;
-      text(s.k.dest, thief ? 'Stolen! Ram the thief' : t.name);
+      let who: Chaser | null = null;
+      if (thief) for (const c of ctx.chasers) if (c.id === o.stolenBy) who = c;
+      text(s.k.dest, who ? who.name : t.name);
       const m = route.metres(p.x, p.z);
-      num(s.k.m, m > 1e6 ? Math.round(Math.hypot(t.x - p.x, t.z - p.z)) : Math.round(m / 10) * 10, String);
+      num(s.k.m, who ? Math.round(Math.hypot(who.x - p.x, who.z - p.z)) : m > 1e6 ? Math.round(Math.hypot(t.x - p.x, t.z - p.z)) : Math.round(m / 10) * 10, String);
       const left = Math.ceil(o.timeLeft);
       if (digits(s.k.sec, left, (n) => String(Math.abs(n))) && left <= 10 && left > 0 && carrying && !isCalm()) bump(s.k.sec, 1.18);
       text(s.k.tl, left <= 0 ? 'sec late' : 'sec');
@@ -229,8 +277,10 @@ export class Hud {
     this.eventT -= dt;
     const showMult = playing && r.multiplier > 1.04;
     flag(k.disc, 'off', !showMult); flag(k.event, 'off', this.eventT <= 0 || !playing);
-    if (showMult || this.eventT > 0) {
-      k.mult.style.transform = `translate3d(${Math.min(this.w - 260, sx + this.rem * 3.2).toFixed(1)}px,${Math.max(80, sy - this.rem * 5.2).toFixed(1)}px,0)`;
+    this.kickT -= dt;
+    if (showMult || this.eventT > 0 || this.kickT > 0) {
+      this.mx = Math.min(this.w - 260, sx + this.rem * 3.2); this.my = Math.max(80, sy - this.rem * 5.2);
+      k.mult.style.transform = `translate3d(${this.mx.toFixed(1)}px,${this.my.toFixed(1)}px,0)`;
       digits(k.multN, Math.round(r.multiplier * 10), (n) => `x${(n / 10).toFixed(1)}`);
       cssVar(k.hold, '--c', r.upgrades.includes('thermal') ? 1 : r.multiplierHold);
     }
@@ -258,7 +308,8 @@ export class Hud {
       if (!turn && route.next(p.x, p.z, this.aim, 4)) turn = Math.abs(Math.sin(p.h - Math.atan2(this.aim.x - p.x, this.aim.z - p.z))) > 0.4;
       flag(this.k.hint, 'wait', !turn);
       if (this.driftT > 0.3 || this.hintT > 11) this.hint = 2;
-    } else if (this.hint === 2 && this.hintT > 14) this.hint = -1;
+    } else if (this.hint === 2 && (this.kicked || this.hintT > 7)) this.hint = 3;
+    else if (this.hint === 3 && this.hintT > 14) this.hint = -1;
     if (was !== this.hint) { this.hintT = 0; flag(this.k.hint, 'wait', false); this.paintHint(); }
   }
 
@@ -278,7 +329,7 @@ export class Hud {
       if (d < nd[slot]) { near[slot] = c; nd[slot] = d; }
     }
     const t = this.arrows[0], tx = thief ? thief.x : o ? (o.phase === 'toPickup' ? o.pickup.x : o.drop.x) : 0, tz = thief ? thief.z : o ? (o.phase === 'toPickup' ? o.pickup.z : o.drop.z) : 0;
-    if (playing && o && this.place(t, camera, tx, tz, sx, sy, 1)) {
+    if (playing && o && this.place(t, camera, tx, tz, sx, sy, 1, thief ? 0 : 7.5)) {
       const m = thief ? 1e9 : route.metres(p.x, p.z);
       digits(t.root.children[2], Math.round((m > 1e6 ? Math.hypot(tx - p.x, tz - p.z) : m) / 10) * 10, (n) => `${n} m`);
     } else this.off(t);
@@ -291,9 +342,12 @@ export class Hud {
   private off(a: Arrow): void { if (a.on) { a.on = false; a.root.classList.remove('on'); } }
 
   /** Puts an arrow on the screen edge toward a world point. False when the point is already in view. */
-  private place(a: Arrow, camera: THREE.PerspectiveCamera, x: number, z: number, sx: number, sy: number, k: number): boolean {
+  private place(a: Arrow, camera: THREE.PerspectiveCamera, x: number, z: number, sx: number, sy: number, k: number, tall = 0): boolean {
     v3.set(x, 0.5, z).project(camera);
-    const p = this.ctx.player, inView = v3.z < 1 && Math.abs(v3.x) < 0.93 && Math.abs(v3.y) < 0.9;
+    let inView = v3.z < 1 && Math.abs(v3.x) < 0.95 && Math.abs(v3.y) < 0.95;
+    // The target's pin stands tall, so its head can be in view while its foot is not.
+    if (!inView && tall) { v3.set(x, tall, z).project(camera); inView = v3.z < 1 && Math.abs(v3.x) < 0.95 && Math.abs(v3.y) < 0.95; }
+    const p = this.ctx.player;
     if (inView) return false;
     const dx = x - p.x, dz = (z - p.z) * 0.84, L = Math.hypot(dx, dz) || 1, ux = dx / L, uy = dz / L, R = this.rem, pad = R * 3;
     const lx = ux > 0 ? (this.w - pad - sx) / ux : ux < 0 ? (pad - sx) / ux : 1e9, ly = uy > 0 ? (this.h - pad - sy) / uy : uy < 0 ? (pad - sy) / uy : 1e9;
