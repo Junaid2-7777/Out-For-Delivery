@@ -1,5 +1,6 @@
 import type { Chaser, GameCtx } from '../types';
 import { CFG } from '../game/config';
+import { BLOWS, type Blow } from '../game/game';
 import { clamp, damp } from '../game/math';
 import { PRINT } from '../render/print';
 import { Kit, saturator, type Make } from './kit';
@@ -15,6 +16,7 @@ const big = (f: (s: Sfx, o: AudioNode, t: number) => void): Make => (k, o, t) =>
 const BIG: Record<string, [number, Make]> = {
   wreck0: [0.9, big((s, o, t) => s.wreck(o, t))], wreck1: [0.9, big((s, o, t) => s.wreck(o, t))],
   callcop: [1.6, big((s, o, t) => s.call(o, t, 'cop'))], calldogs: [1.9, big((s, o, t) => s.call(o, t, 'dogs'))], calluncle: [1.8, big((s, o, t) => s.call(o, t, 'uncle'))], callrival: [1.6, big((s, o, t) => s.call(o, t, 'rival'))],
+  ...Object.fromEntries((['crash', 'chaser', 'perfect', 'special', 'bust', 'final'] as const).map((c) => [`blow${c}`, [1.1, big((s, o, t) => s.blow(o, t, BLOWS[c][0] + BLOWS[c][1], c))] as [number, Make]])),
   won: [1.9, big((s, o, t) => s.callEnd(o, t, true))], win: [2.4, big((s, o, t) => s.win(o, t))], prize: [2.1, big((s, o, t) => s.prize(o, t))],
 };
 
@@ -30,7 +32,7 @@ export function masterChain(ac: BaseAudioContext): { input: GainNode; out: GainN
 export class GameAudio {
   private ac: AudioContext | null = null;
   private kit!: Kit; private fx!: Sfx; private music!: Music;
-  private main!: GainNode; private uiBus!: GainNode; private endBus!: GainNode; private sfxBus!: GainNode; private worldBus!: GainNode; private musicBus!: GainNode; private duck!: GainNode;
+  private main!: GainNode; private uiBus!: GainNode; private endBus!: GainNode; private sfxBus!: GainNode; private worldBus!: GainNode; private musicBus!: GainNode; private duck!: GainNode; /** everything but the thump and the interface: an impact frame shuts it */ private hole!: GainNode;
   private pans: StereoPannerNode[] = []; private panGain: GainNode[] = []; private panI = 0;
   private engA!: OscillatorNode; private engB!: OscillatorNode; private engLfo!: OscillatorNode; private engAm!: GainNode; private engLp!: BiquadFilterNode; private eng!: GainNode; private exh!: GainNode; private exhF!: BiquadFilterNode;
   private skid!: GainNode; private skidF!: BiquadFilterNode; private sing!: OscillatorNode; private singG!: GainNode; private whine!: OscillatorNode; private whineG!: GainNode; private windG!: GainNode; private chargeO!: OscillatorNode; private chargeG!: GainNode;
@@ -38,7 +40,7 @@ export class GameAudio {
   private gate = new Map<string, number>();
   private rpm = 0; private load = 0; private wasSpeed = 0; private hot = 0; private heartT = 0; private tickAt = 0; private barkT = 0; private uncleT = 0; private trainLevel = 0; private trainPan = 0;
 
-  private asleep = false; private newBest = false; /** the summary's paperwork: 0 nothing seen yet, 1 the portrait is up, 2 the till has rung */ private shown = 2; private voices!: Voices; private ambBus!: GainNode; private voxBus!: GainNode; private voxTo!: BiquadFilterNode;
+  private aloft = false; private asleep = false; private newBest = false; /** the summary's paperwork: 0 nothing seen yet, 1 the portrait is up, 2 the till has rung */ private shown = 2; private voices!: Voices; private ambBus!: GainNode; private voxBus!: GainNode; private voxTo!: BiquadFilterNode;
   private sea!: Loop; private rain!: Loop; private murmur: Loop | null = null; private clack!: Loop;
   private zone = ''; private zoneT = 0; private chain = 0; private talkEnd = 0; private talkRank = 0; private dipTo = 1; private dipEnd = 0; private chatT = 5; private chaiT = 8; private bellT = 14; private bugT = 0; private gullT = 6; private boomT = 5; private trainNear = false; private last = new Map<AudioParam, number>();
 
@@ -73,10 +75,10 @@ export class GameAudio {
 
   private build(ac: AudioContext): void {
     this.kit = new Kit(ac); this.fx = new Sfx(this.kit); this.voices = new Voices(this.kit, ac instanceof OfflineAudioContext);
-    const m = masterChain(ac); m.out.connect(ac.destination); this.main = this.gain(1); this.main.connect(m.input);
+    const m = masterChain(ac); m.out.connect(ac.destination); this.main = this.gain(1); this.main.connect(m.input); this.hole = this.gain(1); this.hole.connect(this.main);
     this.sfxBus = this.gain(1); this.worldBus = this.gain(1); this.musicBus = this.gain(1); this.duck = this.gain(1);
-    this.uiBus = this.gain(1); this.uiBus.connect(this.main); this.endBus = this.gain(1); this.endBus.connect(this.main);
-    this.worldBus.connect(this.sfxBus).connect(this.main); this.duck.connect(this.musicBus).connect(this.main);
+    this.uiBus = this.gain(1); this.uiBus.connect(this.main); this.endBus = this.gain(1); this.endBus.connect(this.hole);
+    this.worldBus.connect(this.sfxBus).connect(this.hole); this.duck.connect(this.musicBus).connect(this.hole);
     this.ambBus = this.gain(1); this.ambBus.connect(this.sfxBus); this.voxBus = this.gain(0.9); this.voxTo = this.filter('highpass', 180); this.voxBus.connect(this.voxTo).connect(this.sfxBus);
     this.music = new Music(ac, this.duck, this.kit); this.music.start(); this.music.rehearse();
     for (const [k, [sec, make]] of Object.entries(BIG)) this.kit.print(k, sec, make);
@@ -144,9 +146,15 @@ export class GameAudio {
   /** Voices carry further than bumps do. */
   private near(x: number, z: number, level: number): GainNode { const d = Math.hypot(x - this.ctx.player.x, z - this.ctx.player.z); return this.at(x, z, level * Math.min(3, 1 + (d / 13) ** 2) / (1 + d / 30)); }
 
+  /** The poster is silent: a crack of the hit gets out, then nothing at all, then the press lands and the street comes back under it. */
+  private dropout(cause: Blow, hush: number): void {
+    if (!this.ok('blow', 1)) return; const now = this.ac!.currentTime, g = this.hole.gain; this.big('blow' + cause, this.uiBus, now + 0.02);
+    g.cancelScheduledValues(now); g.setValueAtTime(1, now); g.setValueAtTime(1, now + 0.02); g.linearRampToValueAtTime(0, now + 0.032); g.setValueAtTime(0, now + 0.02 + hush); g.linearRampToValueAtTime(1, now + 0.05 + hush);
+  }
+
   private blip(kind: 'move' | 'ok' | 'back'): void { if (this.ok('ui', 0.03)) this.fx.run(this.uiBus, this.t, kind === 'ok' ? [74, 81] : kind === 'back' ? [74, 69] : [78], 0.045, kind === 'move' ? 0.2 : 0.18, 'triangle', 0.05); }
   /** Whatever the last ending was still saying is cut short. */
-  private hush(): void { const g = this.endBus; g.gain.setTargetAtTime(0, this.ac!.currentTime, 0.012); setTimeout(() => g.disconnect(), 200); this.endBus = this.gain(1); this.endBus.connect(this.main); }
+  private hush(): void { const g = this.endBus; g.gain.setTargetAtTime(0, this.ac!.currentTime, 0.012); setTimeout(() => g.disconnect(), 200); this.endBus = this.gain(1); this.endBus.connect(this.hole); }
 
   private wire(): void {
     const { ctx } = this, { bus } = ctx;
@@ -173,6 +181,9 @@ export class GameAudio {
     bus.on('nearMiss', (e) => { if (this.ok('near', 0.08)) { this.fx.whoosh(this.at(e.x, e.z, 1.35), this.t, e.count); if (!this.title) this.dip(0.7, 0.12); if (e.count > 1 || Math.random() < 0.4) this.jeer(); } });
     bus.on('drift', (e) => { if (e.seconds > CFG.score.driftMin && this.ok('drift', 0.1)) this.kit.tone(this.sfxBus, this.t, { type: 'triangle', f: 900, to: 1350, glide: 0.04, g: 0.13, d: 0.06 }); });
     bus.on('driftBoost', (e) => { if (!this.ok('boost', 0.1) || this.title) return; this.kit.hiss(this.sfxBus, this.t, { f: 500, to: 3600, q: 0.9, g: 0.6 + e.tier * 0.18, a: 0.02, d: 0.24 + e.tier * 0.08 }); this.kit.tone(this.sfxBus, this.t, { type: 'sawtooth', f: 90, to: 190 + e.tier * 60, glide: 0.18, g: 0.18 + e.tier * 0.06, a: 0.008, d: 0.24, lp: 1300 }); this.fx.run(this.sfxBus, this.t, e.tier > 1 ? [74, 78, 81, 86] : [74, 81], 0.045, 0.2); });
+    bus.on('blow', (e) => this.dropout(e.cause, e.seconds));
+    bus.on('bigAir', (e) => { if (this.title || !this.ok('bigair', 0.4)) return; this.fx.touchdown(this.sfxBus, this.t, clamp((e.seconds - 0.6) / 1.2, 0, 1)); this.dip(0.5, 0.16); });
+    bus.on('splash', () => { if (!this.title && this.ok('splash', 0.5)) { this.fx.splash(this.sfxBus, this.t); this.dip(0.4, 0.3, 0.3); } });
     bus.on('land', (e) => { if (this.ok('land', 0.1)) this.fx.thud(this.at(e.x, e.z), this.t, clamp(e.strength / 9, 0, 1)); });
     bus.on('propBreak', (e) => { if (this.ok('prop', 0.045)) this.fx.smash(this.at(e.x, e.z, 0.85), this.t, e.kind); });
     bus.on('horn', () => { if (this.ok('horn', 0.2)) this.fx.toot(this.sfxBus, this.t, ctx.run.upgrades.includes('airhorn')); });
@@ -266,7 +277,9 @@ export class GameAudio {
     set(this.engA.frequency, f, 0.02); set(this.engB.frequency, f * 0.502, 0.02); set(this.engLfo.frequency, f * 0.25, 0.02);
     set(this.engLp.frequency, 340 + this.rpm * 420 + push * 900 + (p.nitro > 0 ? 500 : 0)); set(this.exhF.frequency, 500 + this.rpm * 600); set(this.exh.gain, 0.1 + push * 0.35);
     set(this.eng.gain, amb * (p.alive ? (0.085 + 0.1 * push + (p.boost > 0 || p.nitro > 0 ? 0.05 : 0)) * (1 - 0.3 * ctx.settings.music) : 0), 0.09);
-    set(this.whine.frequency, (900 + (CFG.upgrades.nitroTime - p.nitro) * 700) * bend); set(this.whineG.gain, amb * (p.nitro > 0 ? 0.11 : 0), 0.06); set(this.windG.gain, amb * clamp((sp - 9) / 17, 0, 1) * 0.11, 0.1);
+    set(this.whine.frequency, (900 + (CFG.upgrades.nitroTime - p.nitro) * 700) * bend); set(this.whineG.gain, amb * (p.nitro > 0 ? 0.11 : 0), 0.06); 
+    const up = !p.grounded && p.y > 0.7; if (up && !this.aloft && live && this.ok('takeoff', 0.4)) this.fx.takeoff(this.sfxBus, this.t); this.aloft = up;
+    set(this.windG.gain, amb * (clamp((sp - 9) / 17, 0, 1) * 0.11 + (up ? 0.16 + 0.05 * Math.min(p.y, 3) : 0)), up ? 0.05 : 0.1); // off the ground the engine lets go and the wind has it
 
     const surf = ctx.map.surface(p.x, p.z), loose = surf === 'dust' || surf === 'sand', slip = p.grounded ? clamp((Math.abs(p.slip) - 2.4) / 8, 0, 1) : 0;
     set(this.skidF.frequency, (loose ? 520 : 1250 + slip * 900) * bend); set(this.skid.gain, amb * (loose ? 0.1 * clamp(sp / 16, 0, 1) + slip * 0.3 : slip * 0.34));

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GameCtx } from '../types';
 import { CFG } from '../game/config';
 import { clamp, damp } from '../game/math';
+import { impact } from './impact';
 
 const C = CFG.camera;
 
@@ -42,6 +43,7 @@ export class ChaseCamera {
   }
 
   update(ctx: GameCtx, x: number, z: number, dt: number): void {
+    if (impact.holding && !this.shot) return; // a held frame holds the camera too; the shake waits behind it
     this.t += dt;
     const p = ctx.player, calm = ctx.settings.reducedMotion;
     // Half where it is going, half where it points: the view starts to turn as the bars do.

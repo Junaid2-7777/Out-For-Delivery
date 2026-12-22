@@ -3,6 +3,7 @@ import type { Chaser, GameCtx, GroundItem } from '../types';
 import { CFG, COLOURS } from '../game/config';
 import { clamp, smoothstep } from '../game/math';
 import { PRINT, printMaterial } from './print';
+import { impact } from './impact';
 import { propGeometry } from './models';
 import { FACE, FLAT, Marks, Particles, type Spec } from './fx-marks';
 import { FX_SHAPES, S } from './fx-shapes';
@@ -86,7 +87,7 @@ export class Fx {
     };
     this.props = [item('biscuits', propGeometry('biscuits'), 16), item('bone', propGeometry('bone'), 4), item('decoy', propGeometry('deliverybag'), 4)];
     this.group.add(this.skids.mesh, this.ground.mesh, this.airMarks.mesh, this.debris, this.tyre, ...this.props.map((p) => p.mesh));
-    this.wire(ctx);
+    this.wire(ctx); impact.wire(ctx);
   }
 
   private wire(ctx: GameCtx): void {
@@ -195,6 +196,7 @@ export class Fx {
     this.items(ctx, dt);
     this.decals.update(dt); this.lines.update(dt); this.air.update(dt);
     this.skids.flush(); this.ground.end(); this.airMarks.end();
+    if (impact.holding) this.airMarks.mesh.visible = false; // stars and smoke would hide the silhouettes; they come up as it lifts
   }
 
   /** First into the buffer, so skids, rings and stamps all print over them. Lamplight takes over after dark. */

@@ -19,6 +19,20 @@ import { Rng, daySeed } from './rng';
 
 const STEP = 1 / CFG.sim.hz;
 
+/** The moments big enough for an impact frame, and how long its two drawings stay up, in seconds. */
+export type Blow = 'crash' | 'chaser' | 'perfect' | 'special' | 'bust' | 'final';
+export const BLOWS: Record<Blow, readonly [number, number]> = {
+  crash: [0.07, 0.04], chaser: [0.065, 0.035], perfect: [0.065, 0.035], special: [0.07, 0.04], bust: [0.07, 0.04], final: [0.16, 0.1],
+};
+/** Seconds between two of them, so each stays an event. */
+const BLOW_GAP = 4;
+declare module '../types' {
+  interface GameEvents {
+    /** an impact frame starts; time stands still for `seconds`. n points from the culprit to the rider */
+    blow: { cause: Blow; x: number; z: number; nx: number; nz: number; seconds: number };
+  }
+}
+
 export function freshRun(mode: ModeId, seed: number): RunState {
   return {
     mode, seed, phase: 'title', time: 0, earnings: 0, multiplier: 1, multiplierHold: 0, heat: mode === 'rush' ? 3 : mode === 'free' ? 0 : 1,
@@ -49,6 +63,7 @@ export class Game {
   private acc = 0;
   private hitStop = 0; private slowT = 0; private slowTo = 1;
   private slowReady = 0;
+  private blowCd = 0; private due: { cause: Blow; x: number; z: number; nx: number; nz: number; wait: number; stop: number } | null = null; private hit = { x: 0, z: 0, nx: 1, nz: 0, at: -9 }; private downed = { x: 0, z: 0, at: -9 };
   private endT = 0; private offerT = -1; private lastHeat = 1; private patched = false; private summary: RunSummary | null = null;
   private pilot: Controls = { steer: 0, drift: false, brake: false, horn: false, use: false };
   private pilotAim = { x: 0, z: 0 }; private stuck = 0;
@@ -70,6 +85,7 @@ export class Game {
   private wire(): void {
     const { ctx } = this, { bus } = ctx, H = CFG.heat;
     bus.on('impact', (e) => {
+      Object.assign(this.hit, { x: e.x, z: e.z, nx: e.nx, nz: e.nz, at: ctx.time });
       const o = ctx.run.order;
       if (ctx.run.phase !== 'playing') return;
       if (e.with === 'prop') return;
@@ -91,13 +107,24 @@ export class Game {
       // Slow motion is a treat, not a tax: only for a chain, and not again for a while.
       if (ctx.settings.slowmo && e.count >= 3 && ctx.time > this.slowReady) { this.slow(CFG.feel.nearMissSlow, CFG.feel.nearMissSlowTime); this.slowReady = ctx.time + CFG.feel.slowCooldown; }
     });
-    bus.on('chaserWreck', () => { this.freeze(0.09); if (ctx.settings.slowmo) this.slow(0.4, 0.26); });
+    bus.on('chaserWreck', (e) => {
+      const p = ctx.player, dx = p.x - e.x, dz = p.z - e.z; Object.assign(this.downed, { x: e.x, z: e.z, at: ctx.time });
+      // Two steps late, in case this was the last of a special, which is the bigger news.
+      if (e.chaser.kind !== 'dogs' && Math.hypot(dx, dz) < 24) this.blow('chaser', e.x, e.z, dx, dz, 0.09, 3); else this.freeze(0.09);
+      if (ctx.settings.slowmo) this.slow(0.4, 0.26);
+    });
+    bus.on('playerHurt', (e) => {
+      const p = ctx.player, h = this.hit, fresh = ctx.time - h.at < 0.1;
+      if (e.hp > 0) this.blow('crash', fresh ? h.x : p.x, fresh ? h.z : p.z, fresh ? h.nx : -p.vx, fresh ? h.nz : -p.vz);
+    });
+    bus.on('specialEnd', (e) => { const p = ctx.player, d = this.downed, near = ctx.time - d.at < 1; if (e.wiped) this.blow('special', near ? d.x : p.x, near ? d.z : p.z, near ? p.x - d.x : 1, near ? p.z - d.z : 0); });
     bus.on('chaserWake', (e) => this.met(e.chaser.kind));
     bus.on('chaserSpawn', (e) => { if (e.chaser.kind !== 'dogs') this.met(e.chaser.kind); });
     bus.on('orderDone', (e) => {
       const r = ctx.run;
       if (e.result.delivered) this.bankTiers(e.result.multiplier);
       this.scoring.bank(ctx);
+      if (e.result.outcome === 'perfect') this.blow('perfect', ctx.player.x, ctx.player.z, 1, 0);
       if (e.result.delivered) { this.heat(H.delivery); r.calm = H.relax; this.offerT = 0.85;
         // Once a shift, a flawless drop earns a repair: the way back from a bad minute is riding well.
         if (!this.patched && e.result.outcome === 'perfect' && r.scooterHp < r.maxHp) { this.patched = true; r.scooterHp++; bus.emit('popup', { text: 'Perfect drop: scooter patched up', tone: 'good' }); } }
@@ -119,6 +146,18 @@ export class Game {
   private met(k: ChaserKind): void { if (!this.ctx.run.metKinds.includes(k)) this.ctx.run.metKinds.push(k); }
   heat(v: number): void { addHeat(this.ctx.run, v); }
   freeze(s: number): void { this.hitStop = Math.max(this.hitStop, s); }
+  /** Asks for an impact frame. The biggest news of the moment wins; if it is too soon after the last one, only `stop` seconds of hit stop are left of it. */
+  private blow(cause: Blow, x: number, z: number, nx: number, nz: number, stop = 0, wait = 0): void {
+    const r = this.ctx.run, n = Math.hypot(nx, nz) || 1, rank = (b: Blow) => Object.keys(BLOWS).indexOf(b);
+    if (r.phase === 'title' || r.phase === 'summary' || (this.due && rank(this.due.cause) > rank(cause))) return;
+    this.due = { cause, x, z, nx: nx / n, nz: nz / n, wait, stop };
+  }
+  private strike(): void {
+    const d = this.due; if (!d || d.wait > 0) return; this.due = null;
+    if (this.blowCd > 0) { this.freeze(d.stop); return; }
+    const [a, b] = BLOWS[d.cause]; this.blowCd = BLOW_GAP; this.freeze(a + b);
+    this.ctx.bus.emit('blow', { cause: d.cause, x: d.x, z: d.z, nx: d.nx, nz: d.nz, seconds: a + b });
+  }
   slow(to: number, s: number): void { this.slowTo = to; this.slowT = Math.max(this.slowT, s); }
 
   /** A heavy hit. Chaser rams call this through the director's impact events. */
@@ -178,7 +217,7 @@ export class Game {
     const runs = mode === 'shift' ? this.store.data.runs : 99;
     ctx.run.first = runs === 0; this.director.patience = runs < 2 ? 2 : 1;
     const s = ctx.map.spawn; ctx.player.place(s.x, s.z, s.h, 9);
-    this.hitStop = this.slowT = this.endT = this.slowReady = 0; this.offerT = -1; this.acc = 0; this.summary = null; this.patched = false;
+    this.hitStop = this.slowT = this.endT = this.slowReady = this.blowCd = 0; this.due = null; this.hit.at = this.downed.at = -9; this.offerT = -1; this.acc = 0; this.summary = null; this.patched = false;
     this.lastHeat = Math.floor(ctx.run.heat);
     // Personal grudges would make the daily a different city for everyone.
     this.director.grudges = mode === 'daily' ? [] : this.store.data.grudges;
@@ -204,6 +243,10 @@ export class Game {
     if (r.phase !== 'playing') return;
     p.alive = false; r.ended = cause; this.freeze(0.18);
     if (cause === 'wrecked') p.tumble();
+    if (cause === 'wrecked' || cause === 'busted') {
+      const h = this.hit, fresh = cause === 'wrecked' && this.ctx.time - h.at < 0.1, x = fresh ? h.x : by ? (p.x + by.x) / 2 : p.x, z = fresh ? h.z : by ? (p.z + by.z) / 2 : p.z;
+      this.blow(cause === 'wrecked' ? 'final' : 'bust', x, z, fresh ? h.nx : by ? p.x - by.x : 1, fresh ? h.nz : by ? p.z - by.z : 0);
+    }
     const d = this.store.data, key = this.store.bestKey(r.mode), best = d.best[key] ?? 0, before = d.rating;
     const delivered = r.results.length ? r.results.reduce((s, o) => s + o.stars, 0) / r.results.length : before;
     d.rating = clamp(before * 0.85 + delivered * 0.15, 1, 5);
@@ -228,20 +271,21 @@ export class Game {
     else if (r.phase === 'picking') this.timeScale = 0.03;
     else if (r.phase === 'ending') this.timeScale = 0.45;
     else this.timeScale = this.slowT > 0 ? this.slowTo : 1;
-    this.slowT -= real;
+    this.slowT -= real; this.blowCd -= real;
     if (this.hitStop > 0) { this.hitStop -= real; return 0; }
     if (r.phase === 'ending' && (this.endT -= real) <= 0) { this.setPhase('summary'); this.onSummary(this.summary!); }
     const dt = real * this.timeScale;
     this.acc += dt;
     const c = this.autopilot ? this.drive() : controls;
     while (this.acc >= STEP) { this.acc -= STEP; this.step(c); }
+    this.strike();
     this.alpha = this.acc / STEP;
     return dt;
   }
 
   private step(c: Controls): void {
     const { ctx } = this, r = ctx.run, playing = r.phase === 'playing';
-    ctx.time += STEP;
+    ctx.time += STEP; if (this.due) this.due.wait--;
     const t = this.orders.target(ctx);
     if (t) this.route.aim(t.x, t.z);
     ctx.player.step(ctx, c, STEP);

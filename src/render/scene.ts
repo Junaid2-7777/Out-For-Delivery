@@ -3,6 +3,7 @@ import { EffectComposer, EffectPass, RenderPass, SMAAEffect } from 'postprocessi
 import { COLOURS } from '../game/config';
 import { makeRig, type RigKind } from './models';
 import { hideNotice, showNotice } from './notice';
+import { impact } from './impact';
 import { afterDraw } from './photo';
 import { PRINT, PrintEffect, SUN_DIR } from './print';
 import { Governor, PHONE, STEPS, isPhone, type Step, type Tier } from './tiers';
@@ -25,15 +26,17 @@ export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly sun = new THREE.DirectionalLight(0xffffff, Math.PI);
-  readonly print = new PrintEffect();
+  readonly print = new PrintEffect(impact.u);
+  /** for the harness */
+  readonly impact = impact;
   readonly composer: EffectComposer;
   tier: Tier = 'high';
-  private box = 0; private v = new THREE.Vector3();
+  private box = 0; private v = new THREE.Vector3(); private home = new THREE.Vector3();
   private phone = isPhone(); private steps: readonly Step[] = this.phone ? PHONE : STEPS;
   private auto = new Governor(this.phone ? 1 : 0); private step = -1; private smaa: EffectPass;
   /** the GPU went away; main pauses the run on it */
   onLost: () => void = () => {};
-  /** eased effect levels */
+  /** eased effect levels. flash is spent: impact frames took its place */
   mis = 0; flash = 0; speed = 0; fade = 0;
   /** multiplied over the shadow ink; see District */
   readonly tint = new THREE.Color(1, 1, 1);
@@ -91,8 +94,10 @@ export class Stage {
       o.visible = true; o.frustumCulled = false; if (m.isInstancedMesh && !count) m.count = 1;
       back.push(() => { o.visible = visible; o.frustumCulled = frustumCulled; if (m.isInstancedMesh) m.count = count; });
     });
+    PRINT.uBlowBy.value.z = impact.u.uBlow.value = 1; // the first big hit must not be the first time its branch runs
     this.composer.render(0);
     const gl = this.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); // wait for the driver
+    PRINT.uBlowBy.value.z = impact.u.uBlow.value = 0;
     for (const f of back) f();
     this.scene.remove(cast);
   }
@@ -152,6 +157,7 @@ export class Stage {
   /** The press comes down around a point in the world. One every three seconds at most, so it stays an event. Returns whether it did. */
   punch(x: number, z: number, ink: number, force = false): boolean {
     if (this.punchCd > 0 && !force) return false;
+    if (impact.on) return false;
     const v = this.v.set(x, 0.8, z).project(this.camera);
     if (Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95) return false;
     this.print.punchAt(v.x / 2 + 0.5, v.y / 2 + 0.5, ink); this.punchT = 0; this.punchCd = 3;
@@ -184,13 +190,20 @@ export class Stage {
   }
 
   render(focus: THREE.Vector3, player: THREE.Vector3, dt: number, time: number): void {
+    const cam = this.camera, home = this.home.copy(cam.position); cam.updateMatrixWorld();
+    // The poster takes the place of the punch and of the slip, and hands the slip back as it lifts: the plates settle into register.
+    if (impact.step(dt, cam)) { this.mis = 13; this.print.dir(impact.u.uBlowSlip.value.x, impact.u.uBlowSlip.value.y); }
+    // Closer along the line to the contact: it stays put on the screen and everything else rushes out from it.
+    if (impact.on) { cam.position.sub(impact.at).multiplyScalar(impact.near).add(impact.at); this.punchT = 9; this.punchCd = 3; if (impact.holding) this.mis = 0; }
+    impact.u.uBlow.value = impact.cover; PRINT.uBlowBy.value.set(impact.at.x, impact.at.z, impact.on ? 4.5 : 0);
     this.aimSun(focus);
-    this.mis *= Math.exp(-7 * dt); this.flash = Math.max(0, this.flash - dt * 9);
+    this.mis *= Math.exp(-7 * dt);
     PRINT.uTime.value = time; PRINT.uPlayer.value.copy(player); PRINT.uCamPos.value.copy(this.camera.position);
-    this.print.set('uMis', this.mis); this.print.set('uFlash', this.flash > 0 ? 1 : 0);
+    this.print.set('uMis', this.mis);
     this.ink(dt, time); this.print.set('uRain', PRINT.uWet.value * this.rain);
     this.print.set('uSpeed', this.speed); this.print.set('uSeed', time);
     this.renderer.info.reset();
-    this.composer.render(dt); afterDraw(this.renderer, this.camera, player);
+    this.composer.render(dt);
+    if (impact.on) { cam.position.copy(home); cam.updateMatrixWorld(); } else afterDraw(this.renderer, cam, player); // no evidence photo of a poster
   }
 }

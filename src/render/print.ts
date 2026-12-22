@@ -35,6 +35,8 @@ export const PRINT = {
   uCut: { value: 1 },
   /** 0 evening, 1 night */
   uNight: { value: 0 },
+  /** an impact frame: x, z of the contact and how far round it things count as part of it. 0 is off */
+  uBlowBy: { value: new THREE.Vector3(0, 0, 0) },
   /** street-lamp pools, one texel per metre, and the box they cover: west, north, 1 / width, 1 / depth */
   uLampBox: { value: new THREE.Vector4(-160, -160, 1 / 320, 1 / 320) },
   uLamps: { value: null as THREE.Texture | null },
@@ -90,7 +92,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vPw;
-        uniform vec3 uShade, uShadeB, uWave, uLit, uPlayer, uCamPos; uniform float uDot, uCut, uTime, uNight, uWet;
+        uniform vec3 uShade, uShadeB, uWave, uLit, uPlayer, uCamPos, uBlowBy; uniform float uDot, uCut, uTime, uNight, uWet;
         uniform sampler2D uLamps; uniform vec4 uLampBox; uniform vec4 uLights[8];
         const mat2 DOT_TURN = mat2(0.866, -0.5, 0.5, 0.866);
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -219,7 +221,9 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
           day = mix(day, wet, uWet);
         }` : ''}
         outgoingLight = diffuseColor.rgb * day + totalEmissiveRadiance;
-        #include <opaque_fragment>`);
+        #include <opaque_fragment>
+        // Impact frame: the print pass is told what is a figure and what is a building through the unused alpha.
+        if (uBlowBy.z > 0.0) gl_FragColor.a = ${dots ? 'vPw.y > 0.9 ? 0.6 : 1.0' : 'min(distance(vPw.xz, uBlowBy.xy), distance(vPw.xz, uPlayer.xz) + uBlowBy.z - 2.2) < uBlowBy.z ? 0.2 : 1.0'};`);
   };
   m.customProgramCacheKey = () => `print-${dots}-${cut}`;
 }
@@ -235,9 +239,11 @@ export function inkMaterial(color: THREE.ColorRepresentation, opacity = 1, extra
 
 /** Full-screen half of the print: ink key-lines from depth, slipping plates, paper grain, impact flash. */
 export class PrintEffect extends Effect {
-  constructor() {
+  /** blow: the uniforms of impact.ts */
+  constructor(blow: Record<string, { value: unknown }>) {
     super('PrintEffect', /* glsl */ `
-      uniform float uMis, uFlash, uLine, uSpeed, uFade, uSeed, uPunch, uPunchR, uFever, uRain, uVeil; uniform vec3 uInkCol, uPaperCol, uPinkCol, uPunchInk; uniform vec2 uMisDir, uPunchAt;
+      uniform float uMis, uLine, uSpeed, uFade, uSeed, uPunch, uPunchR, uFever, uRain, uVeil; uniform vec3 uInkCol, uPaperCol, uPinkCol, uPunchInk; uniform vec2 uMisDir, uPunchAt;
+      uniform float uBlow, uBlowSeed; uniform vec2 uBlowAt, uBlowSlip; uniform vec3 uBlowAxis, uBlowRay, uBlowInk[7]; uniform vec4 uBlowStar;
       const mat2 TURN = mat2(0.866, -0.5, 0.5, 0.866);
       // No screen derivatives and no mip lookups inside the branches below: one of either and Direct3D runs every branch on every frame.
       float dotAt(vec2 p) { return length(fract(TURN * p) - 0.5) * 1.4142; }
@@ -255,6 +261,14 @@ export class PrintEffect extends Effect {
         float z = (cameraNear * cameraFar) / (cameraFar - c * (cameraFar - cameraNear));
         float m = max(abs(h), abs(v)) * z * z * (cameraFar - cameraNear) / (cameraNear * cameraFar);
         return smoothstep(0.10, 0.34, m);
+      }
+      // A torn star with straight-edged spikes, pulled out along the blow. s scales it.
+      float burst(vec2 q, float s) {
+        q = vec2(dot(q, uBlowAxis.xy) / uBlowAxis.z, dot(q, vec2(-uBlowAxis.y, uBlowAxis.x)));
+        float k = (atan(q.y, q.x) / 6.28318 + 0.5) * uBlowStar.x, n = mod(floor(k), uBlowStar.x), lean = 0.5 + (hash(vec2(n, uBlowSeed)) - 0.5) * 0.7 * uBlowStar.w, f = fract(k);
+        float up = f < lean ? f / lean : (1.0 - f) / (1.0 - lean), tip = uBlowStar.z * mix(1.0, 0.5 + 0.8 * hash(vec2(n, uBlowSeed + 3.0)), uBlowStar.w);
+        if (uBlowStar.y > uBlowStar.z) up *= up * up; // turned inward: a round shackle with thin teeth
+        return step(length(q), s / mix(1.0 / uBlowStar.y, 1.0 / tip, up));
       }
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
         vec2 px = texelSize * uLine;
@@ -307,9 +321,18 @@ export class PrintEffect extends Effect {
           float hold = uPunch * 1.55 - 0.3 * r, on = step(star - 0.008, r) * smoothstep(d - 0.06, d + 0.06, hold);
           col = mix(col, two, on);
         }
-        if (uFlash > 0.01) { // two-ink impact frame
-          float l = dot(col, vec3(0.299, 0.587, 0.114));
-          col = mix(col, mix(uInkCol, uPaperCol, smoothstep(0.16, 0.2, l)), uFlash);
+        if (uBlow > 0.003) { // impact frame: solids only. Ground, buildings, speed lines, a burst with one plate slipped, and the figures on top
+          vec2 q = (uv - uBlowAt) * vec2(aspect, 1.0); float r = length(q) + 1e-4, a = inputColor.a, fig = step(a, 0.4), d = dotAt(q * 40.0);
+          float k = (atan(q.y, q.x) / 6.28318 + 0.5) * uBlowRay.x, n = floor(k), from = uBlowRay.y * (0.9 + 0.8 * hash(vec2(n, uBlowSeed + 11.0)));
+          float line = step(abs(fract(k) - 0.5) * 2.0, uBlowRay.z * (0.35 + 0.65 * hash(vec2(n, uBlowSeed))) * smoothstep(from, from + 0.7, r));
+          vec3 art = mix(mix(uBlowInk[0], uBlowInk[1], step(a, 0.8)), uBlowInk[2], line);
+          art = mix(art, uBlowInk[4], burst(q - uBlowSlip, 1.05));
+          art = mix(art, uBlowInk[3], burst(q, 1.0));
+          art = mix(art, uBlowInk[4], step(textureLod(inputBuffer, uv - uBlowSlip * vec2(1.0 / aspect, 1.0) * 0.7, 0.0).a, 0.4));
+          float lightPart = max(step(0.72, grey(inputColor.rgb)), step(0.45, e)); // creases are cut out of the solid, as in a lino print
+          art = mix(art, mix(uBlowInk[5], uBlowInk[6], lightPart), fig);
+          float hold = uBlow * 1.6 - 0.3 * r; // it lets go dot by dot, from the far corners in
+          col = mix(col, art * (1.0 + g * 0.045), smoothstep(d - 0.06, d + 0.06, hold));
         }
         if (uFade > 0.001) { // print wipe: a halftone front runs off the sheet from corner to corner, a pink band at its lip
           vec2 q = vec2(uv.x * aspect, uv.y); float d = dotAt(q * 17.0), diag = (uv.x * 0.62 + (1.0 - uv.y) * 0.38);
@@ -318,19 +341,20 @@ export class PrintEffect extends Effect {
           col = mix(col, uPaperCol, smoothstep(d - w, d + w, front));
         }
         col = mix(col, uPaperCol, uVeil);
-        outputColor = vec4(col, inputColor.a);
+        outputColor = vec4(col, 1.0);
       }`, {
       attributes: EffectAttribute.DEPTH, blendFunction: BlendFunction.NORMAL,
       uniforms: new Map<string, THREE.Uniform>([
-        ['uMis', new THREE.Uniform(0)], ['uMisDir', new THREE.Uniform(new THREE.Vector2(1, 0.4))], ['uFlash', new THREE.Uniform(0)],
+        ['uMis', new THREE.Uniform(0)], ['uMisDir', new THREE.Uniform(new THREE.Vector2(1, 0.4))],
         ['uLine', new THREE.Uniform(1)], ['uSpeed', new THREE.Uniform(0)], ['uFade', new THREE.Uniform(0)], ['uSeed', new THREE.Uniform(0)],
         ['uPunch', new THREE.Uniform(0)], ['uPunchR', new THREE.Uniform(0.2)], ['uPunchAt', new THREE.Uniform(new THREE.Vector2(0.5, 0.5))], ['uPunchInk', new THREE.Uniform(new THREE.Color(0xff2e74))],
         ['uFever', new THREE.Uniform(0)], ['uRain', new THREE.Uniform(0)], ['uVeil', new THREE.Uniform(0)], ['uPinkCol', new THREE.Uniform(new THREE.Color(0xff2e74))],
         ['uInkCol', new THREE.Uniform(new THREE.Color(0x2a2050))], ['uPaperCol', new THREE.Uniform(new THREE.Color(0xfff1d8))],
+        ...Object.entries(blow).map(([k, v]) => [k, v as THREE.Uniform] as [string, THREE.Uniform]),
       ]),
     });
   }
-  set(name: 'uMis' | 'uFlash' | 'uLine' | 'uSpeed' | 'uFade' | 'uSeed' | 'uPunch' | 'uPunchR' | 'uFever' | 'uRain' | 'uVeil', v: number): void { this.uniforms.get(name)!.value = v; }
+  set(name: 'uMis' | 'uLine' | 'uSpeed' | 'uFade' | 'uSeed' | 'uPunch' | 'uPunchR' | 'uFever' | 'uRain' | 'uVeil', v: number): void { this.uniforms.get(name)!.value = v; }
   get(name: string): number { return this.uniforms.get(name)!.value as number; }
   punchAt(u: number, v: number, ink: number): void { (this.uniforms.get('uPunchAt')!.value as THREE.Vector2).set(u, v); (this.uniforms.get('uPunchInk')!.value as THREE.Color).set(ink); }
   dir(x: number, y: number): void { (this.uniforms.get('uMisDir')!.value as THREE.Vector2).set(x, y); }

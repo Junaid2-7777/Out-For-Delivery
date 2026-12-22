@@ -17,6 +17,29 @@ export class Sfx {
     if (!soft) k.hiss(o, t, { type: 'highpass', f: 2600, g: 0.5 * s, a: 0.001, d: 0.03 + 0.07 * s }); // the crack on top
     if (s > 0.7) { k.tone(o, t + 0.01, { type: 'square', f: 311, to: 290, g: 0.08, d: 0.22, lp: 1800 }); k.tone(o, t + 0.01, { type: 'square', f: 467, to: 440, g: 0.06, d: 0.16, lp: 2200 }); }
   }
+  /** What an impact frame sounds like once the silence is over: the press coming down. A breath is drawn in while it hangs. */
+  blow(o: AudioNode, t: number, hush: number, cause: 'crash' | 'chaser' | 'perfect' | 'special' | 'bust' | 'final'): void {
+    const k = this.k, u = t + hush, last = cause === 'final', big = last ? 1.25 : cause === 'crash' || cause === 'special' ? 1 : 0.8;
+    k.hiss(o, t + 0.012, { type: 'highpass', f: 1800, to: 6500, g: 0.07 * big, a: hush * 0.85, d: 0.02 });
+    k.tone(o, u, { f: 165, to: last ? 30 : 40, glide: 0.1, g: 1.05 * big, a: 0.001, d: last ? 0.62 : 0.3 });
+    k.tone(o, u, { type: 'triangle', f: 520, to: 170, glide: 0.05, g: 0.55 * big, a: 0.001, d: 0.1 }); // for speakers with no floor
+    k.hiss(o, u, { type: 'lowpass', f: 3200, to: 160, g: 0.75 * big, a: 0.001, d: last ? 0.4 : 0.17 }); k.hiss(o, u, { type: 'highpass', f: 3800, g: 0.3, a: 0.001, d: 0.045 });
+    if (cause === 'perfect') for (const [i, n] of [74, 81, 86].entries()) this.bell(o, u + i * 0.012, n, 0.16, 0.5);
+    if (cause === 'special') { this.brass(o, u, [50, 57, 62, 66], 0.16, 0.13); k.tone(o, u + 0.13, { f: 140, to: 44, glide: 0.08, g: 0.8, a: 0.001, d: 0.24 }); }
+    if (cause === 'bust') for (const [i, f] of [1310, 1735, 2290].entries()) { k.tone(o, u, { type: 'triangle', f, g: 0.13 - i * 0.03, a: 0.001, d: 0.2 }); k.tone(o, u + 0.085, { type: 'triangle', f: f * 0.89, g: 0.13 - i * 0.03, a: 0.001, d: 0.32 }); } // two clicks of a cuff
+  }
+  /** Leaving a kicker: a push of air that opens upward. */
+  takeoff(o: AudioNode, t: number): void { const k = this.k; k.tone(o, t, { type: 'triangle', f: 150, to: 330, glide: 0.16, g: 0.3, a: 0.004, d: 0.18 }); k.hiss(o, t, { f: 420, to: 2600, q: 1.1, g: 0.6, a: 0.03, d: 0.3 }); }
+  /** Coming down from real height: springs, chassis, then two notes that say it held. s 0..1 */
+  touchdown(o: AudioNode, t: number, s: number): void {
+    const k = this.k; k.tone(o, t, { f: 130 + 40 * s, to: 38, glide: 0.1, g: 0.6 + 0.4 * s, a: 0.001, d: 0.2 + 0.14 * s }); k.tone(o, t, { type: 'triangle', f: 360, to: 150, glide: 0.05, g: 0.4, a: 0.001, d: 0.09 });
+    k.hiss(o, t, { type: 'lowpass', f: 2200, to: 260, g: 0.45 + 0.3 * s, a: 0.001, d: 0.14 }); k.tone(o, t + 0.05, { type: 'sawtooth', f: 210, to: 340, glide: 0.06, g: 0.12, a: 0.005, d: 0.12, lp: 1500, vib: 90, vibRate: 26 });
+    this.run(o, t + 0.09, s > 0.5 ? [74, 81, 86] : [74, 81], 0.055, 0.17);
+  }
+  splash(o: AudioNode, t: number): void {
+    const k = this.k; k.tone(o, t, { f: 190, to: 55, glide: 0.12, g: 0.7, a: 0.002, d: 0.2 }); k.hiss(o, t, { f: 1500, to: 420, q: 0.6, g: 1, a: 0.004, d: 0.34 }); k.hiss(o, t + 0.1, { type: 'highpass', f: 2400, to: 4200, g: 0.32, a: 0.06, d: 0.5 });
+    for (let i = 0; i < 7; i++) { const f = 260 + Math.random() * 520; k.tone(o, t + 0.16 + i * 0.055 + Math.random() * 0.03, { f, to: f * 1.9, glide: 0.05, g: 0.17 - i * 0.015, a: 0.004, d: 0.06 }); } // bubbles
+  }
   wreck(o: AudioNode, t: number): void {
     const k = this.k; this.impact(o, t, 1.15, false);
     for (let i = 0; i < 9; i++) { const u = t + 0.08 + i * 0.05 + Math.random() * 0.04; k.tone(o, u, { type: 'triangle', f: 500 + Math.random() * 1700, g: 0.16 * (1 - i / 11), a: 0.001, d: 0.07 }); k.hiss(o, u, { f: 1500 + Math.random() * 3000, q: 4, g: 0.24 * (1 - i / 11), d: 0.03 }); }
