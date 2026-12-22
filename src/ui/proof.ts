@@ -84,16 +84,18 @@ export class Proof {
     words.forEach((w, i) => play(w, [{ transform: 'none' }, { transform: 'translateY(-.18em) rotate(-2deg)', offset: 0.4 }, { transform: 'none' }], 300, SPRING, i * 130));
     if (this.shown) return true;
     this.shown = true;
-    const tags = el(`<span class="pf-tags"><small>It was told</small>${ties.map((k, i) => `<i style="--t:${INKS[i]}">${esc(l.facts[k.fact].label)}</i>`).join('')}</span>`);
+    // Tags stand in the order of their words across the page, so the threads do not cross.
+    const mid = (x: Element): number => { const r = x.getBoundingClientRect(); return r.left + r.width / 2; }, order = ties.map((_, i) => i).sort((a, b) => mid(words[a]) - mid(words[b]));
+    const tags = el(`<span class="pf-tags"><small>It was told</small>${order.map((i) => `<i data-n="${i}" style="--t:${INKS[i]}">${esc(l.facts[ties[i].fact].label)}</i>`).join('')}</span>`);
     strip.append(tags); strip.classList.add('told');
     const o = stage.getBoundingClientRect(), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'pf-run'); svg.setAttribute('aria-hidden', 'true');
     [...tags.querySelectorAll<HTMLElement>('i')].forEach((t, i) => {
-      const a = words[i].getBoundingClientRect(), b = t.getBoundingClientRect(), up = a.top > b.bottom;
-      const x0 = a.left + a.width / 2 - o.left, y0 = (up ? a.top : a.bottom) - o.top, x1 = b.left + b.width / 2 - o.left, y1 = (up ? b.bottom : b.top) - o.top, dy = y1 - y0;
-      svg.insertAdjacentHTML('beforeend', `<path pathLength="1" d="M${x0.toFixed(1)} ${y0.toFixed(1)}C${(x0 + wobble(i + 1) * 14).toFixed(1)} ${(y0 + dy * 0.6).toFixed(1)} ${(x1 + wobble(i + 4) * 14).toFixed(1)} ${(y1 - dy * 0.6).toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}" stroke="${INKS[i]}"/>`);
+      const n = +t.dataset.n!, a = words[n].getBoundingClientRect(), b = t.getBoundingClientRect(), up = a.top > b.bottom;
+      const x0 = a.left + a.width / 2 - o.left, y0 = (up ? a.top : a.bottom) - o.top, x1 = Math.max(b.left + 16, Math.min(b.right - 16, a.left + a.width / 2)) - o.left, y1 = (up ? b.bottom : b.top) - o.top, dy = y1 - y0;
+      svg.insertAdjacentHTML('beforeend', `<path pathLength="1" d="M${x0.toFixed(1)} ${y0.toFixed(1)}C${(x0 + wobble(i + 1) * 14).toFixed(1)} ${(y0 + dy * 0.6).toFixed(1)} ${(x1 + wobble(i + 4) * 14).toFixed(1)} ${(y1 - dy * 0.6).toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}" stroke="${INKS[n]}"/>`);
       play(t, [{ transform: 'translateY(.8rem) rotate(-4deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240, SPRING, 380 + i * 170);
     });
-    stage.append(svg);
+    stage.append(svg); stage.addEventListener('scroll', () => svg.remove(), { capture: true, once: true });
     if (!isCalm()) [...svg.children].forEach((p, i) => p.animate([{ strokeDasharray: '0 1', opacity: 0 }, { strokeDasharray: '.01 1', opacity: 1, offset: 0.02 }, { strokeDasharray: '1 0', opacity: 1 }], { duration: 340, delay: 160 + i * 170, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'backwards' }));
     setTimeout(() => {
       play(svg, [{ opacity: 1 }, { opacity: 0 }], 200, OUT).onfinish = () => svg.remove();
