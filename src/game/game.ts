@@ -73,7 +73,7 @@ export class Game {
       const o = ctx.run.order;
       if (ctx.run.phase !== 'playing') return;
       if (e.with === 'prop') return;
-      if (o && e.strength > 6) { o.hits++; this.orders.damage(ctx, clamp((e.strength - 6) * CFG.order.knock, 2, 14)); }
+      if (o && e.strength > 6) { o.hits++; this.orders.damage(ctx, clamp((e.strength - 6) * CFG.order.knock, 2, 10)); }
       if (e.strength > 9) this.freeze(CFG.feel.hitStop * clamp(e.strength / 18, 0.5, 1.4));
       if (e.with === 'vehicle' && e.strength > 4) this.heat(H.vehicleHit);
       if (e.heavy) this.hurt(null); else if (e.strength > 7) this.scoring.halve(ctx, 'Ouch');

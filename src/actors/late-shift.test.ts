@@ -73,3 +73,27 @@ describe('ways out', () => {
     }
   });
 });
+
+describe('a first shift', () => {
+  it('meets one new kind of chaser per delivery, under a low sky, and never more than 22 at once', () => {
+    const g = new Game(), { ctx } = g, met = new Set<ChaserKind>(); let most = 0;
+    ctx.bus.on('chaserWake', (e) => met.add(e.chaser.kind)); ctx.bus.on('chaserSpawn', (e) => met.add(e.chaser.kind));
+    g.onOffer = (c) => g.pick(c[0]); g.start('shift'); g.autopilot = true;
+    expect(ctx.run.first).toBe(true); expect(ctx.run.order!.drop.id).toBe('d_college');
+    const allowed: ChaserKind[] = ['dogs', 'cop', 'rival', 'uncle'];
+    for (let i = 0; i < 90 * 60 && ctx.run.deliveries < 3; i++) {
+      ctx.run.scooterHp = 3; ctx.run.bust = 0; ctx.run.failures = 0; g.frame(1 / 60, idle); most = Math.max(most, ctx.chasers.length);
+      for (const k of met) expect(allowed.indexOf(k)).toBeLessThanOrEqual(ctx.run.deliveries);
+      if (ctx.run.deliveries < 3) expect(ctx.run.heat).toBeLessThanOrEqual(3);
+    }
+    expect(met.has('dogs')).toBe(true); expect(most).toBeLessThanOrEqual(22);
+  }, 60000);
+
+  it('the police let go once, and only once', () => {
+    const { g, ctx } = ride(null, 20), a = beside(g, 'cop', 1.8);
+    ctx.run.bust = 0.999; for (let i = 0; i < 6; i++) g.director.step(ctx, 1 / 120);
+    expect(ctx.run.rescued).toBe(true); expect(ctx.run.bust).toBeLessThan(0.4); expect(a.state).toBe('stunned');
+    a.state = 'chase'; a.x = ctx.player.x + 1.8; a.z = ctx.player.z; ctx.run.bust = 0.999; for (let i = 0; i < 6; i++) g.director.step(ctx, 1 / 120);
+    expect(ctx.run.bust).toBe(1);
+  });
+});

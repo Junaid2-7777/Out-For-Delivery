@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Game } from '../game/game';
+import { addHeat } from '../game/heat';
+import type { Chaser } from '../types';
+import { Progress } from './progress-run';
 import { absorb, freshSave } from '../save/store';
 
 const idle = { steer: 0, drift: false, brake: false, horn: false, use: false };
@@ -45,5 +48,22 @@ describe('orders', () => {
     const a = freshSave(), b = freshSave(); a.best.shift = 10; b.best.shift = 9000; b.best.rush = 5; a.lifetime = 700;
     absorb(a, b);
     expect(a.best).toEqual({ shift: 9000, rush: 5 }); expect(a.lifetime).toBe(700);
+    b.lifetime = 5000; b.paint = 'mint'; b.pocket = 'biscuits'; b.goals = [{ id: 'x2', tries: 1 }]; b.rating = 3; absorb(a, b);
+    expect(a).toMatchObject({ paint: 'mint', pocket: 'biscuits', goals: [{ id: 'x2', tries: 1 }], rating: 3, lifetime: 5000 });
+  });
+
+  it('keeps Free Ride free of heat, and pays nothing for wrecks once the run is over', () => {
+    const g = new Game(); g.start('free'); const { ctx } = g, chaser = { kind: 'cop' } as Chaser;
+    ctx.run.order = null; addHeat(ctx.run, 2); expect(ctx.run.heat).toBe(0);
+    g.start('shift'); ctx.run.phase = 'ending'; ctx.bus.emit('chaserWreck', { chaser, by: 'wall', x: 0, z: 0 });
+    expect(ctx.run.earnings).toBe(0); expect(ctx.run.stats.wrecks).toBe(0);
+  });
+
+  it('banks a run in progress when the tab closes, once', () => {
+    const g = new Game(), p = new Progress(g.ctx, g.store); g.start('shift'); p.goals = [];
+    g.ctx.run.earnings = 900; p.step(1); for (const f of g.store.leaving) f();
+    expect(g.store.data.best.shift).toBe(900); expect(g.store.data.lifetime).toBe(1000);
+    g.ctx.run.earnings = 950; p.step(1); for (const f of g.store.leaving) f(); for (const f of g.store.leaving) f();
+    expect(g.store.data.lifetime).toBe(1050);
   });
 });

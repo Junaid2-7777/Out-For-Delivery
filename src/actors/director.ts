@@ -29,11 +29,11 @@ const D = {
   openAt: 2.2, openerTime: 10,
   snatch: 2.9, // how far the rival can reach for the bag, from the side
   grab: [0.36, 0.7], // how much of the ring one police ram fills, early and late in a shift
-  late: [90, 80], // from this second, over this many, the law stops being patient
+  late: [70, 60], // from this second, over this many, the law stops being patient
   shake: [0.4, 0.7], // how much of the bust ring a drift kick of each tier knocks off
   specialAt: 58, specialFor: 16, specialGap: 13, specialPay: 150, specialStep: 50,
   specialEvery: 26, comboFrom: 3, crewMax: 5, // at heat 5: seconds from one start to the next, the first double act, bikes in one crew
-  quiet: 3.6, stirGap: 2, strays: 3, // seconds without anything happening before the street makes its own fun
+  quiet: 3, stirGap: 1.5, strays: 3, // seconds without anything happening before the street makes its own fun
 };
 
 /** The late shift: every half minute somebody sends everybody. Regulars step back, one clear idea at a time. */
@@ -381,6 +381,7 @@ export class Director implements System {
     const { run, player: p } = ctx;
     if (run.time - this.thrillAt < D.quiet || run.time < this.stirT || run.calm > 3 || p.speed < 6) return;
     this.stirT = run.time + D.stirGap;
+    if (!run.first) { this.gapT = 0; for (const k of ['cop', 'uncle', 'rival'] as const) this.cd[k][0] = Math.min(this.cd[k][0], 0.5); }
     for (const a of this.agents) if (a.kind === 'uncle' && a.state === 'chase' && a.phase === 'none' && !a.dead && Math.hypot(a.x - p.x, a.z - p.z) < 40) { a.cool = 0; a.pressing = true; }
     const ax = p.x + p.vx * 1.5, az = p.z + p.vz * 1.5;
     let best: Pack | null = null, bd = 48;
@@ -911,7 +912,7 @@ export class Director implements System {
     a.stun(0.8, 11 * a.side); a.vx *= 0.7; a.vz *= 0.7; a.hop(3);
   }
 
-  /** 0 until a minute and a half, 1 at nearly three. */
+  /** 0 until seventy seconds, 1 a minute later. */
   private late(ctx: GameCtx): number { return clamp((ctx.run.time - D.late[0]) / D.late[1], 0, 1); }
   /** Newcomers get a slower ring, but not for ever. */
   private mercy(ctx: GameCtx): number { return lerp(this.patience, 1, this.late(ctx)); }

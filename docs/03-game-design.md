@@ -159,7 +159,7 @@ Heat is the chase level, shown as five flame pips at the top of the screen.
 | 1 | A dog pack in whichever dog territory you enter |
 | 2 | The traffic cop |
 | 3 | The angry uncle. The rival, whenever there is a bag worth stealing. A second dog territory wakes |
-| 4 | A second cop. Police rams now cost a segment |
+| 4 | A second cop |
 | 5 | A second uncle. Everything respawns faster, and roadblocks appear on the main road |
 
 **Overtime** builds from 35 to 85 seconds into a shift: chasers close up faster,
@@ -168,7 +168,7 @@ once instead of two.
 
 ### Specials: the late shift
 
-From 70 seconds in, at heat 4 or more, somebody sends everybody. The regulars
+From 58 seconds in, at heat 4 or more, somebody sends everybody. The regulars
 peel off and one named group comes instead, called out as it sets off:
 
 | Special | Who |
@@ -179,11 +179,31 @@ peel off and one named group comes instead, called out as it sets off:
 | **Fatafat fleet** | Three rivals, all after the same bag. Needs an order in hand |
 
 - The run's seed picks who comes first, then they take turns.
-- One lasts 17 seconds, or until all three are wrecked. The next comes 13
-  seconds later.
+- One lasts 16 seconds, or until everyone in it is wrecked. The next comes 13
+  seconds later. At heat 5 they run to a timetable, a new one every 26 seconds.
+- The crew grows by one every second time, up to five. From the fourth on, every
+  other one is a **double act**: VIP motorcade (police and cars), Baraat with
+  dogs, Fatafat police escort, or the whole neighbourhood. Those last three
+  seconds longer and pay half as much again.
 - Outlasting one pays Rs 150, and Rs 50 more each time. Leaving none standing
   pays double.
 - The usual limit of two or three pressing at once still holds.
+
+### Never a dull street
+
+If nothing has happened for 3 seconds, the director makes something happen: a
+nearby uncle charges, the closest sleeping pack wakes, or three strays with no
+address come out of a side street just up the road and melt away afterwards. A
+charge or a leap that only just misses you counts as a close call. There are
+never more than 22 chasers alive; sleeping packs out of sight give up their seats.
+
+### The first shift
+
+Somebody's very first shift meets one new kind of chaser per delivery: dogs, then
+the cop, the rival and the uncle. Heat is held at 3 until the third delivery. The
+first order goes right at Station Road and left at the college, so the first
+corner comes within a few seconds. From the second shift the normal director
+runs. The Daily Shift never does this: it is the same for everyone.
 
 ### Night falls
 
@@ -232,7 +252,12 @@ differ, and each has a built-in weakness.
 - **Effect:** if he stays within 3 m of you for 1.5 seconds while you are
   under 9 m/s, you are **busted** and the run ends. At speed the ring fills in
   2.6 seconds, falling to 1.4 in overtime; it drains when you pull clear. A ring fills around you
-  as a warning. In the first 45 seconds the ring takes 1.4 times as long.
+  as a warning. In the first 45 seconds the ring takes 1.4 times as long, and
+  in somebody's first two shifts twice as long, easing off between 70 and 130
+  seconds. Police do not damage the scooter: a ram fills a third of the ring,
+  rising to 70 percent late in a shift.
+- **One rescue per run:** the first time the ring fills he drops his challan book,
+  nearby police wobble and the scooter leaps away. The second time is the end.
 - **Way out:** the kick at the end of a held drift knocks 40% or 70% off the
   ring and leaves him spinning.
 - **Weakness:** he reacts a fraction late and turns no tighter than you, so a
@@ -413,7 +438,9 @@ Nothing here makes the rider stronger, and nothing delays a restart.
   start with a Rs 100 joining bonus on it. Twelve levels alternate paint (eight
   liveries, all with the pink S) and pocket items: start the shift holding
   biscuits, a decoy or a bone, or with the handbrake turn. A prize is put on
-  at once, and the Garage on the title changes it. Restarting mid-run still
+  at once, and the Garage on the title changes it. Each pocket item brings a toy
+  everyone can see: a paper kite in tow, drifts that print rangolis, a nodding dog
+  on the box, or ribbons. Restarting mid-run still
   keeps the money. Prices are in `src/play/progress.ts`.
 - **Shift goals.** Three dares per run, one easy (Rs 75), one medium (Rs 150),
   one hard (Rs 250), from 35 in `src/play/progress-goals.ts`. Unfinished goals

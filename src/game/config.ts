@@ -69,9 +69,9 @@ export const CFG = {
     cashStop: 1.2,
     cashSpeed: 1.2,
     maxFailures: 3,
-    fragile: 1.7, // times the damage
+    fragile: 1.6, // times the damage
     thread: 20, // condition left by the knock that would have ruined it, once per order
-    bite: 4, hurt: 12, knock: 1.1, // condition per m/s over 6
+    bite: 3, hurt: 8, knock: 0.8, // condition per m/s over 6
   },
 
   score: {
