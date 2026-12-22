@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { defineConfig, loadEnv, runnerImport, type Plugin } from 'vite';
 
 type Api = typeof import('./api/ai');
@@ -32,8 +34,17 @@ function aiProxy(key: string): Plugin {
   };
 }
 
+/** Emits models/kit.pack, the kit gzipped, and points the preload at it. See fetchKit in render/models.ts. */
+function packKit(): Plugin {
+  return {
+    name: 'pack-kit', apply: 'build',
+    generateBundle() { this.emitFile({ type: 'asset', fileName: 'models/kit.pack', source: gzipSync(readFileSync('public/models/kit.glb'), { level: 9 }) }); },
+    transformIndexHtml: (html) => (process.env.NODE_ENV === 'development' ? html : html.replace('models/kit.glb', 'models/kit.pack')),
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [aiProxy(loadEnv(mode, process.cwd(), 'ADAPTION_').ADAPTION_API_KEY ?? '')],
+  plugins: [aiProxy(loadEnv(mode, process.cwd(), 'ADAPTION_').ADAPTION_API_KEY ?? ''), packKit()],
   server: { port: 5173, strictPort: true, host: 'localhost' },
   build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
 }));

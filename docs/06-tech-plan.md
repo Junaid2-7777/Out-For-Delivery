@@ -128,9 +128,8 @@ renderer:    antialias off, stencil off, depth off (the composer handles it),
 pixel ratio: min(devicePixelRatio, 1.5); 1.0 on the low tier
 colour:      sRGB output; ACES tone mapping in the composer
 camera:      perspective, fov 35, pitch ~55 deg, ~40 m from the player
-sun:         #FFF1D6, intensity 2.5, soft shadows, 2048 map (1024 low),
-             orthographic box of +/-35 m that follows the player,
-             snapped to shadow texels to stop shimmer
+sun:         #FFF1D6, intensity 2.5, soft shadows, 1536 map (1024 or 768 lower),
+             orthographic box fitted to the view, snapped to its own texels
 fill:        hemisphere light, sky #BCD7FF, ground #C9A27A, intensity 0.9
 fog:         linear, sky-coloured, near 60, far 160
 post:        one EffectPass: bloom (mipmap blur, intensity 0.6, threshold 0.9),
@@ -155,10 +154,38 @@ post:        one EffectPass: bloom (mipmap blur, intensity 0.6, threshold 0.9),
 - Skid marks, particles and decals are **pooled** instanced quads.
 - `await renderer.compileAsync(scene, camera)` runs behind the loading screen,
   so no shader compiles during the first chase.
-- **Automatic quality:** if the average frame time stays above 20 ms for two
-  seconds, step down one tier, and lock after three changes. Drop order: pixel
-  ratio, bloom resolution, shadow map size, anti-aliasing, particle count,
-  then real shadows (blob shadows remain).
+- **Automatic quality** (`render/tiers.ts`): averages 1.6 s windows of ordinary
+  frames; frames over 0.1 s (loading, hidden tab) are thrown away. Above 19.6 ms
+  it steps down: pixel scale 1, 0.85, 0.7, then 0.6 without anti-aliasing, with a
+  smaller shadow map. A step that buys less than 7% is undone and the search
+  ends, so a 30 Hz display or a busy CPU never costs picture. It never steps up.
+- **Shadows:** the box wraps what the camera sees and is locked to its own
+  texels. The sun draws a coarse copy of each rig and prop, stored after the full
+  one in the same buffer (`render/models-lod.ts`). Ground and walls read the
+  shadow at the centre of each halftone dot, so dots are round and never crawl.
+- **Warm-up:** `Stage.warm()` draws one of everything behind the loader.
+- **Lost GPU or no WebGL 2:** `render/notice.ts` says so in plain words. After a
+  lost context the run pauses and the picture comes back by itself.
+
+### Measured, 22 December
+
+Integrated Radeon (Ryzen 9 5900HX), Chrome, 1920x1080, heat forced to 5, other
+work running on the machine. `tools/perf.mjs` replays a seeded shift and times
+the GPU; `tools/hitch.mjs` plays in real time and lists slow frames. The "after"
+column also contains the richer city and interface added the same hour.
+
+| | Before | After |
+|---|---|---|
+| Triangles, shadows included: median / worst | 321k / 405k | 228k / 259k |
+| Draw calls: median / worst | 132 / 163 | 125 / 150 |
+| GPU, evening: median | 6.7 ms | 6.0 ms |
+| GPU, night: median / worst | not isolated | 7.0 / 10.7 ms |
+| Worst script time in one frame, about 40 s of play | 162 ms | 17 ms |
+| First load, compressed | 2.1 MB | 1.05 MB |
+| Title ready: 10 / 20 Mbit, shaders already cached | 3.4 / 2.6 s | 2.6 / 2.1 s |
+| Title ready: first ever visit, local network, cold shaders | not measured | 3.8 s |
+
+Anti-aliasing is the dearest single pass, about 2 ms. FXAA measured no cheaper.
 
 ## Assets
 

@@ -30,12 +30,22 @@ export interface Rig { readonly kind: RigKind; readonly root: THREE.Group; updat
 /** GLB meshes named `kind__part` (or `prop__kind`), in rig space, with rgba vertex colour. Alpha 0 marks a tintable panel. */
 const glb = new Map<string, THREE.BufferGeometry>();
 
+/** The build ships the kit gzipped (a third of the size), because hosts do not compress .glb files. The plain file is the way back. */
+async function fetchKit(): Promise<ArrayBuffer> {
+  const dir = `${import.meta.env.BASE_URL}models/`, get = async (name: string) => { const r = await fetch(dir + name); if (!r.ok) throw new Error(name); return r.arrayBuffer(); };
+  if (import.meta.env.PROD) try {
+    const b = await get('kit.pack'), head = new Uint8Array(b, 0, 2);
+    if (head[0] !== 0x1f || head[1] !== 0x8b) return b; // the host already unpacked it
+    return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  } catch { /* old browser or missing pack */ }
+  return get('kit.glb');
+}
+
 /** Loads the GLB kit. Always resolves: whatever is missing falls back to the code-built shape. */
 export async function loadModels(): Promise<void> {
   try {
-    const url = `${import.meta.env.BASE_URL}models/kit.glb`;
     const gltf = await Promise.race([
-      new GLTFLoader().loadAsync(url),
+      fetchKit().then((b) => new GLTFLoader().parseAsync(b, '')),
       new Promise<never>((_, no) => setTimeout(() => no(new Error('kit timed out')), 8000)),
     ]);
     gltf.scene.updateMatrixWorld(true);

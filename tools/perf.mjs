@@ -52,7 +52,7 @@ for (const k of ['tris', 'main', 'calls', 'mc', 'cpu', 'gpu', 'worst', 'chasers'
 const top = rows.reduce((a, b) => (b.tris > a.tris ? b : a)); console.log('heaviest', JSON.stringify(top), 'end', rows.at(-1).phase);
 if (arg('top')) console.log(await page.evaluate(() => {
   const st = window.__stage, seen = new Map(), add = (o, k) => { const g = o.geometry, n = Math.min(g.drawRange.count, (g.index ?? g.attributes.position).count) / 3 * (o.isInstancedMesh ? o.count : 1); const id = `${o.type}/${o.parent?.parent?.type === 'Scene' ? '' : 'rig'}/${o.castShadow ? 'cast' : ''}/${Math.round((g.index ?? g.attributes.position).count / 3)}x${o.isInstancedMesh ? 'n' : 1}`; const r = seen.get(id) ?? { main: 0, shadow: 0, n: 0 }; r[k] += n; r.n++; seen.set(id, r); };
-  st.scene.traverse((o) => { if (o.isMesh) { o.onBeforeRender = () => add(o, 'main'); o.onBeforeShadow = () => add(o, 'shadow'); } });
+  st.scene.traverse((o) => { if (o.isMesh) { const b = o.onBeforeShadow; o.onBeforeRender = () => add(o, 'main'); o.onBeforeShadow = (...a) => { b.apply(o, a); add(o, 'shadow'); }; } });
   st.composer.render(0);
   return [...seen].sort((a, b) => b[1].main + b[1].shadow - a[1].main - a[1].shadow).slice(0, 45).map(([k, r]) => `${k} main ${r.main | 0} shadow ${r.shadow | 0} draws ${r.n}`).join('\n');
 }));
