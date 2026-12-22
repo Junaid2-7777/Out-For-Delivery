@@ -24,6 +24,8 @@ customers' reviews and the grudges your chasers now hold against you.
 | [08-stretch-ideas.md](08-stretch-ideas.md) | What to add if we get ahead of schedule |
 | [09-research-notes.md](09-research-notes.md) | Sources behind the decisions |
 | [10-game-feel-research.md](10-game-feel-research.md) | Numbers for handling, juice, pacing and retention |
+| [11-submission.md](11-submission.md) | Text for Devpost, the trailer tool and the last thirty minutes |
+| [12-deploy.md](12-deploy.md) | Putting it online, checking it and rolling it back |
 | [CREDITS.md](CREDITS.md) | Third-party assets and their licences |
 
 ## Highlights

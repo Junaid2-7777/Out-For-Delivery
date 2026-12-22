@@ -5,23 +5,28 @@
 
 ![A chase through the city](docs/media/chase.webp)
 
-A top-down arcade chase game for the browser, set in a small coastal town that
-looks like a screen print come alive. Street dogs, a traffic cop, an angry uncle
-in a hatchback and a rival rider all chase you while you try to drop orders on
-time. Runs last one to three minutes. `R` restarts instantly.
+**You are a delivery rider. Everyone is chasing you. Get dinner there anyway.**
 
-Built from scratch during LARPATHON on 22 December 2026.
+- **Ride:** the scooter speeds up by itself. You steer, drift and squeeze
+  through traffic to pick up an order and drop it before its timer runs out.
+- **Get chased:** street dogs, a traffic cop, an angry uncle in a hatchback and
+  a rival rider all want you. Lead them into traffic, or into each other.
+- **Get remembered:** an AI writes the customers, their reviews and the grudges.
+  A chaser with a grudge brings a new tactic to your next run.
+
+It plays in the browser with a keyboard, a gamepad or a touch screen. `R`
+restarts at once. Built from scratch during LARPATHON on 22 December 2026.
 
 | | |
 |---|---|
-| ![Title screen](docs/media/title.webp) | ![Riding with everyone behind you](docs/media/hook.webp) |
-| ![Close calls in traffic](docs/media/near.webp) | ![Traffic takes out a chaser](docs/media/run.webp) |
+| ![Title screen](docs/media/title.webp) | ![Drifting out of a junction, with the order card and shift goals](docs/media/hook.webp) |
+| ![Dogs and traffic close in on the main road](docs/media/near.webp) | ![Traffic takes out a chaser](docs/media/run.webp) |
 | ![Down the market lane after dark](docs/media/wreck.webp) | ![Night](docs/media/night.webp) |
 
 ## Play it locally
 
 ```
-npm install
+npm install        # Node 22.12 or newer
 npm run dev
 ```
 
@@ -40,6 +45,7 @@ ADAPTION_API_KEY=your-key
 | `Q` or `H` | Horn |
 | `E` | Use your held upgrade |
 | `R` | Restart |
+| `N` | City map |
 | `Esc` | Pause |
 
 ## How the AI works
@@ -52,7 +58,7 @@ waiting there.
 Nothing ever waits for it. Reviews are written while you are still riding to the
 door, for each way the delivery could turn out, so the right one is ready the
 moment you arrive. Every call has a timeout, a validator and a local fallback,
-and AI text is labelled live or offline. See [docs/05-ai-design.md](docs/05-ai-design.md).
+and text written by the live AI is marked as live. See [docs/05-ai-design.md](docs/05-ai-design.md).
 
 ## Built with
 
@@ -60,4 +66,5 @@ TypeScript, Vite, three.js, pmndrs `postprocessing`, WebAudio, Blender, and
 Adaption Labs hosted inference. Design notes are in [docs/](docs/README.md).
 The submission text and the one-command trailer tool are in
 [docs/11-submission.md](docs/11-submission.md). Fonts and licences are in
-[docs/CREDITS.md](docs/CREDITS.md).
+[docs/CREDITS.md](docs/CREDITS.md). To put it online, follow
+[docs/12-deploy.md](docs/12-deploy.md).

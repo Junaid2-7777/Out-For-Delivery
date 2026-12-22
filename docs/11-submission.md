@@ -54,8 +54,8 @@ riding. When the bag changes hands it shows the one that came true. The debrief
 is prepared during the run in the same way.
 
 **It cannot break a run.** Every call has a time limit. Every answer is checked
-in the browser and on the server. Local writing fills any gap, and each review
-on the summary is labelled `live AI` or `offline`. The whole game works with no
+in the browser and on the server. Local writing fills any gap, and text
+written by the live AI is marked `live`. The whole game works with no
 key. The model never decides stars, pay or tips.
 
 The key stays on the server. The game sends an anonymous summary of the run and
@@ -128,18 +128,18 @@ exactly as long as they first took. The captions are added on top.
 
 ## The final thirty minutes
 
-**5:15, deploy**
+**5:15, deploy** (exact steps and expected output in [12-deploy.md](12-deploy.md))
 - [ ] `npm run build` and `npm test` pass, and `main` is pushed
 - [ ] The repository is public
 - [ ] Deploy to Vercel. Build command `npm run build`, output folder `dist`
-- [ ] Set `ADAPTION_API_KEY` in Vercel's environment settings, without a `VITE_`
-      prefix, then deploy again so it is picked up
+- [ ] Set `ADAPTION_API_KEY` on the import screen, without a `VITE_` prefix. If
+      it is added later, redeploy so it is picked up
 - [ ] Attach the domain (promo code from `#claim-domain`)
 
 **5:22, smoke test in a private window on the live address**
 - [ ] `/api/ai` shows `{"live":true}`
 - [ ] A run starts, a delivery lands, `R` restarts, the console has no errors
-- [ ] The summary shows a review labelled `live AI`
+- [ ] A review is marked `live`
 - [ ] It opens and steers on a phone
 
 **5:28, video**
