@@ -149,7 +149,7 @@ async function open(browser, s, { sound = false, seconds = 1 } = {}) {
   });
   await page.addInitScript(takeover, { seed: s.seed, sound, seconds, tape: s.tape ?? null, opening: !!s.opening });
   await page.goto(`${BASE}/?${s.title ? '' : `mode=${s.mode ?? 'shift'}&`}auto=1${s.ai ? '&ai=1' : ''}${s.sky ?? ''}`);
-  await page.waitForFunction(() => window.__game, null, { timeout: 40000 }); if (!s.opening) await page.waitForTimeout(700);
+  await page.waitForFunction(() => window.__game, null, { timeout: 40000, polling: 100 }); if (!s.opening) await page.waitForTimeout(700);
   await page.evaluate((o) => window.__film.flip(o), { title: !!s.title, skill: s.skill, again: !!s.again, stop: s.stop, acts: s.acts, place: s.place, hands: s.hands, ai: !!s.ai });
   return { page, errs, close: () => ctx.close() };
 }
