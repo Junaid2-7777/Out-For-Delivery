@@ -124,7 +124,7 @@ const CHASER: Record<ChaserKind, [string, string[]]> = {
 // Everyday words such as 'old', 'fair' and 'park' stay out: they would tie a line to a place it never meant.
 const ZONE: Record<ZoneId | 'harbour' | 'oldtown' | 'techpark' | 'fair', [string, string[]]> = {
   main: ['the main road', ['road']], market: ['the market', ['market']], colony: ['the colony', ['colony']], underpass: ['the underpass', ['underpass']], maidan: ['the maidan', ['maidan']], beach: ['the beach road', ['beach']], hub: ['the depot', ['depot']], street: ['the back streets', ['street', 'streets']],
-  harbour: ['the fishing harbour', ['harbour', 'jetty', 'quay']], oldtown: ['the old town', ['town']], techpark: ['the tech park', ['tech']], fair: ['the fairground', ['fairground']],
+  harbour: ['the harbour', ['harbour', 'jetty', 'quay']], oldtown: ['the old town', ['town']], techpark: ['the tech park', ['tech']], fair: ['the fairground', ['fairground']],
 };
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
