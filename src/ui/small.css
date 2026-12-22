@@ -83,9 +83,10 @@
   .reviews-pop { left: .7rem; width: 14rem; top: calc(var(--rt, 10rem) + 2.2rem + var(--st)); } .review p { font-size: 1rem; }
   .nemesis { top: calc(max(9.7rem, var(--rt, 0rem)) + 2.1rem + var(--st)); } .nem { width: 21.5rem; } .nem .nem-face { width: 7rem; padding: .5rem .3rem 0 1.4rem; } .nem h3 { font-size: 1.6rem; } .nem-txt { padding: .5rem 0 .4rem .7rem; } .nem p { font-size: 1rem; line-height: 1.15; }
   .goal-pop, .nemesis:not(:empty) + .goal-pop { width: 18.5rem; top: calc(max(9.7rem, var(--rt, 0rem)) + 2.1rem + var(--st)); right: .7rem; } .goal-ln { font-size: 1.05rem; }
-  .hint { bottom: calc(10.9rem + var(--sb)); white-space: nowrap; font-size: 1.3rem; } .pop, .hint:not([hidden]) ~ .pop { bottom: calc(14.6rem + var(--sb)); } .pop span { font-size: 1.2rem; }
+  .hint { bottom: calc(10.9rem + var(--sb)); white-space: nowrap; font-size: 1.3rem; } .pop { bottom: calc(10.9rem + var(--sb)); } .hint:not([hidden]) ~ .pop, .hud:has(.held:not([hidden])) .pop { bottom: calc(14.6rem + var(--sb)); } .pop span { font-size: 1.2rem; }
   .mult { display: block; } .mult-disc { width: 3.7rem; height: 3.7rem; } .mult-disc b { font-size: 1.4rem; line-height: 3.7rem; } .event { position: absolute; top: 4rem; right: 0; font-size: 1.05rem; } .kick { left: auto; right: 0; top: 6rem; }
   .pull b { font-size: 2.2rem; }
+  .hud:has(.held:not([hidden])) .hint { bottom: calc(14.4rem + var(--sb)); } .hud:has(.held:not([hidden])) .hint:not([hidden]) ~ .pop { bottom: calc(17.8rem + var(--sb)); } .cash { z-index: 4; }
   /* one paper at a time under the slip */
   .nemesis:not(:empty) ~ .reviews-pop, .goal-pop:not(:empty) ~ .reviews-pop, .nemesis:not(:empty) + .goal-pop, .hud:has(.nemesis:not(:empty), .reviews-pop:not(:empty), .goal-pop:not(:empty)) .who { opacity: 0; }
 
