@@ -41,10 +41,10 @@ export class Night {
     PRINT.uLamps.value = t;
   }
 
-  /** Dusk begins about a minute in; full night by two. Rush hour starts at dusk. */
+  /** Dusk begins about a minute in, hangs in warm magenta for a moment, and is full night by two. Rush hour starts at dusk. */
   update(ctx: GameCtx, x: number, z: number, h: number, dt: number, force?: number): void {
     const r = ctx.run, t = r.time + (r.mode === 'rush' ? 75 : 0);
-    const want = force ?? (r.phase === 'title' || r.mode === 'free' ? 0 : smoothstep(65, 115, t));
+    const want = force ?? (r.phase === 'title' || r.mode === 'free' ? 0 : 0.36 * smoothstep(65, 78, t) + 0.64 * smoothstep(88, 115, t));
     this.level = want < this.level - 0.5 ? want : this.level + (want - this.level) * Math.min(1, dt * 2 + 0.002);
     PRINT.uNight.value = this.level;
     if (this.level < 0.01) return;

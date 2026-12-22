@@ -1,7 +1,7 @@
 import { COLOURS as C } from '../game/config';
 import type { Rng } from '../game/rng';
 import { COLS, HALF_H, HALF_W, ROWS, TILE, type Box, type WorldMap } from '../world/map';
-import { cityRng, ink, type Geo, type Ink, type Layers, type SignAtlas, type V } from './city-geo';
+import { cityRng, ink, isPaper, type Geo, type Ink, type Layers, type SignAtlas, type V } from './city-geo';
 
 interface Lot { c: number; r: number; w: number; h: number; box: Box; open: { n: boolean; s: boolean; e: boolean; w: boolean }; low: boolean; zone: 'market' | 'colony' | 'main' | 'south' | 'beach' | 'edge' | 'east' }
 
@@ -18,10 +18,15 @@ export class Buildings {
   readonly top: number[] = new Array(COLS * ROWS).fill(0);
   /** extra height of a pitched roof, so boards clear it */
   private readonly ridge: number[] = new Array(COLS * ROWS).fill(0);
+  /** shop boards that face the camera, so trees and poles can stand clear of them */
+  readonly boards: { x: number; z: number; hw: number }[] = [];
+  /** where the address boards will go; roofs keep clutter out from in front */
+  readonly plates: { x: number; z: number }[] = [];
   private rng = cityRng(20); private shop = 0; private lastWall = -1; private yards = 0;
   constructor(private map: WorldMap, private L: Layers, private atlas: SignAtlas) {
+    for (const p of [...map.pickups, ...map.drops]) { const dx = Math.sign(p.doorX - p.x), dz = Math.sign(p.doorZ - p.z); if (!(dx && dz)) this.plates.push({ x: p.x + dx * 8.9, z: p.z + dz * 6 + (dz < 0 ? -0.35 : 1.4 * dz) }); }
     for (const lot of this.lots()) this.build(lot);
-    this.store(); for (const s of [...map.pickups, ...map.drops]) this.doorstep(s);
+    this.station(); this.store(); for (const s of [...map.pickups, ...map.drops]) this.doorstep(s);
   }
 
   heightAt(x: number, z: number): number { const c = this.map.col(x), r = this.map.row(z); return c < 0 || r < 0 || c >= COLS || r >= ROWS ? 0 : this.top[r * COLS + c]; }
@@ -29,8 +34,8 @@ export class Buildings {
   // ---------------------------------------------------------------- lots
   private lots(): Lot[] {
     const { map, rng } = this, used = new Uint8Array(COLS * ROWS), out: Lot[] = [];
-    const free = (c: number, r: number) => c >= 0 && r >= 0 && c < COLS && r < ROWS && map.char(c, r) === '#' && !used[r * COLS + c] && c !== 23;
-    for (const [c, r] of [[16, 23], [17, 23], [16, 24], [17, 24]]) used[r * COLS + c] = 1;
+    const free = (c: number, r: number) => c >= 0 && r >= 0 && c < COLS && r < ROWS && map.char(c, r) === '#' && !used[r * COLS + c] && c !== 23 && !isPaper(c, r);
+    for (const [c, r] of [[16, 23], [17, 23], [16, 24], [17, 24], [24, 20], [25, 20], [24, 21], [25, 21]]) used[r * COLS + c] = 1;
     const uniform = (c: number, r: number, w: number, h: number) => {
       const col = (cc: number) => { let n = 0; for (let i = 0; i < h; i++) n += map.solid(cc, r + i) ? 1 : 0; return n === 0 || n === h; };
       const row = (rr: number) => { let n = 0; for (let i = 0; i < w; i++) n += map.solid(c + i, rr) ? 1 : 0; return n === 0 || n === w; };
@@ -72,7 +77,7 @@ export class Buildings {
       const zm = b.z0 + d * rng.range(0.4, 0.6), h2 = Math.min(9.5, Math.max(h, 3.6) + rng.range(2.6, 3.4));
       this.block(s, b.x0, b.z0, b.x1, zm, h, wall, plinth); this.flatRoof(b.x0, b.z0, b.x1, zm, h, hex, false);
       this.block(s, b.x0, zm, b.x1, b.z1, h2, wall, plinth); this.flatRoof(b.x0, zm, b.x1, b.z1, h2, hex, true);
-      this.facades(l, h, h2, zm, floor, hex); set(h2); return;
+      this.facades(l, h, h2, zm, floor, hex); set(h2 + 0.4); for (let i = 0; i < l.w; i++) this.top[l.r * COLS + l.c + i] = h + 0.4; return;
     }
     this.block(s, b.x0, b.z0, b.x1, b.z1, h, wall, plinth);
     if (pitched) { const rise = Math.min(2.3, Math.min(w, d) * 0.24); for (let i = 0; i < l.w; i++) for (let j = 0; j < l.h; j++) this.ridge[(l.r + j) * COLS + l.c + i] = rise * 0.85; rng.chance(0.4) ? this.hip(s, b, h, rise) : this.gable(s, b, h, rise, w >= d, wall); } else {
@@ -127,8 +132,8 @@ export class Buildings {
     // rain stains and waterproofing patches
     for (let i = 0; i < 2; i++) { const a = rng.range(1, w * 0.45), e = rng.range(0.7, d * 0.4), X = rng.range(x0 + 0.4 + a / 2, x1 - 0.4 - a / 2), Z = rng.range(z0 + 0.4 + e / 2, z1 - 0.4 - e / 2); fl.blob(X, Z, a / 2, e / 2, h + 0.015 + i * 0.012, i ? ink(0xe7d5cb) : ink(0xb9a3b4), rng, 8, 0.2); }
     const cw = 3.6, cd = 3.2, nx = Math.max(1, Math.floor(w / cw)), nz = Math.max(1, Math.floor(d / cd)), spots: [number, number][] = [];
-    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) spots.push([x0 + 0.5 + (w / nx) * (i + 0.5), z0 + 0.5 + (d / nz) * (j + 0.5)]);
-    const list = rng.shuffle(spots), kit = rng.shuffle(['tank', 'stair', 'line', 'dish', 'solar', 'garden', 'tarp', 'cot', 'chilli', 'rebar', 'tank', 'line', 'ac', 'shed']);
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const X = x0 + 0.5 + (w / nx) * (i + 0.5), Z = z0 + 0.5 + (d / nz) * (j + 0.5); if (!this.plates.some((q) => Math.abs(q.x - X) < 4.6 && Z > q.z - 2.4 && Z < q.z + 3.6)) spots.push([X, Z]); }
+    const list = rng.shuffle(spots), kit = rng.shuffle(['tank', 'stair', 'line', 'dish', 'solar', 'garden', 'tarp', 'cot', rng.chance(0.35) ? 'chilli' : 'rangoli', 'rebar', 'tank', 'line', 'ac', 'shed', 'coop', 'aerial', 'sky']);
     const count = Math.min(list.length, rich ? Math.min(7, Math.max(2, Math.round(w * d / rng.range(17, 30)))) : rng.int(1, 2));
     for (let i = 0; i < count; i++) this.roofItem(kit[i], list[i][0], h, list[i][1], hex);
   }
@@ -136,15 +141,19 @@ export class Buildings {
   private roofItem(kind: string, x: number, h: number, z: number, hex: number): void {
     const { rng, L } = this, s = L.s(x, z), l = L.l(x, z), yaw = rng.range(-0.12, 0.12); s.at(x, h, z, yaw); l.at(x, h, z, yaw);
     switch (kind) {
-      case 'tank': { const c = rng.pick([ink(0x3d3268), ink(0x3d3268), ink(0xf6e7d0), ink(0x5f8fb5)]), lid = ink(0x6a5c96); for (const k of rng.chance(0.4) ? [-0.95, 0.95] : [0]) { s.cbox(k, 0, 0, 1.75, 0.5, 1.75, ink(0xc9b3ae)); s.cyl(k, 0.5, 0, 0.8, 0.8, 1.25, 12, c); s.cyl(k, 1.75, 0, 0.8, 0.34, 0.28, 12, c, lid); s.cyl(k, 1.0, 0, 0.84, 0.84, 0.1, 12, lid, null); } break; }
+      case 'tank': { const c = rng.pick([ink(0x3d3268), ink(0x3d3268), ink(0xf6e7d0), ink(0x5f8fb5)]), lid = ink(0x6a5c96); for (const k of rng.chance(0.4) ? [-0.95, 0.95] : [0]) { s.cbox(k, 0, 0, 1.75, 0.5, 1.75, ink(0xc9b3ae)); s.cyl(k, 0.5, 0, 0.8, 0.8, 1.25, 10, c, null); s.cyl(k, 1.75, 0, 0.8, 0.34, 0.28, 10, c, lid); } break; }
       case 'stair': { s.cbox(0, 0, 0, 2.3, 2.25, 2.5, ink(hex, 0.93)); s.cbox(0, 2.25, 0.1, 2.8, 0.2, 3, TRIM); s.wall(-0.5, 0, 0.45, 1.85, 1.27, ink(C.terracotta, 0.7)); if (rng.chance(0.5)) { s.cyl(0.4, 2.45, -0.4, 0.62, 0.62, 0.95, 10, ink(0x3d3268), ink(0x6a5c96)); } break; }
       case 'line': { for (const k of [-1.7, 1.7]) s.cbox(k, 0, 0, 0.1, 1.9, 0.1, LINE); s.wire([-1.7, 1.85, 0], [1.7, 1.85, 0], 0.12, 0.05, LINE, 4); l.sway(1.8, 0.7, 0.16); let u = -1.5; while (u < 1.2) { const w = rng.range(0.4, 0.9), y = rng.range(0.55, 1.05), c = ink(rng.pick(CLOTH)); l.quad([u, y, 0.34], [u + w, y, 0.34], [u + w, 1.8, 0], [u, 1.8, 0], c); u += w + 0.1; } break; }
       case 'dish': { s.cyl(0, 0, 0, 0.07, 0.07, 0.8, 5, LINE); const n = 10; for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832, P = (t: number): V => [Math.sin(t) * 0.72, 1.05 + Math.cos(t) * 0.45, 0.25 - Math.cos(t) * 0.55]; s.tri([0, 0.88, -0.08], P(b), P(a), ink(C.offwhite)); s.tri([0, 0.88, -0.08], P(a), P(b), ink(C.offwhite)); } s.cbox(0, 1.1, 0.62, 0.14, 0.14, 0.14, DARK); break; }
       case 'solar': { s.quad([-1.1, 0.25, 0.9], [1.1, 0.25, 0.9], [1.1, 1.15, -0.6], [-1.1, 1.15, -0.6], ink(0x3a5a8c)); for (let i = 0; i < 5; i++) { const u = -0.95 + i * 0.45; s.quad([u, 0.29, 0.86], [u + 0.09, 0.29, 0.86], [u + 0.09, 1.19, -0.56], [u, 1.19, -0.56], ink(C.sky)); } s.box(-1.2, 1.1, -1.05, 1.2, 1.6, -0.55, ink(C.offwhite)); break; }
-      case 'garden': { const s = L.d(x, z).at(x, h, z, yaw); for (let i = 0; i < 7; i++) { const a = -1.5 + (i % 4) * 0.98, b = i < 4 ? -0.6 : 0.6; s.cyl(a, 0, b, 0.2, 0.3, 0.42, 6, ink(C.terracotta, 0.95), null); s.lump(a, 0.68, b, 0.42, 0.4, 0.42, ink(C.foliage), ink(C.foliageDark), rng, 0); if (i % 3 === 0) s.cbox(a, 1, b, 0.2, 0.14, 0.2, ink(C.marigold)); } s.at(0, 0, 0); break; }
+      case 'garden': { const s = L.d(x, z).at(x, h, z, yaw); for (let i = 0; i < 6; i++) { const a = -1.2 + (i % 3) * 1.2 + (i > 2 ? 0.4 : 0), b = i < 3 ? -0.6 : 0.6; s.cyl(a, 0, b, 0.2, 0.3, 0.42, 4, ink(C.terracotta, 0.95), null); s.lump(a, 0.68, b, 0.42, 0.4, 0.42, ink(C.foliage), ink(C.foliageDark), rng, 0); if (i % 3 === 0) s.disc(a, b, 0.17, 1.09, ink(C.marigold), 5); } s.at(0, 0, 0); break; }
       case 'tarp': { const c = ink(rng.pick([C.sky, C.marigold, C.mint, 0x5b8fc0])); for (const a of [-1.5, 1.5]) for (const b of [-1.2, 1.2]) s.cbox(a, 0, b, 0.09, b < 0 ? 2 : 1.65, 0.09, LINE); l.sway(0, 1, 0.035); l.quad([-1.7, 1.6, 1.35], [0, 1.45, 1.35], [0, 1.85, -1.35], [-1.7, 2.05, -1.35], c); l.quad([0, 1.45, 1.35], [1.7, 1.62, 1.35], [1.7, 2, -1.35], [0, 1.85, -1.35], c); break; }
       case 'cot': { s.cbox(0, 0.32, 0, 1, 0.1, 2, ink(0xa8683e), ink(0xf6e2bb)); for (let i = 0; i < 4; i++) s.flat(-0.42, -0.8 + i * 0.45, 0.42, -0.65 + i * 0.45, 0.43, ink(0xd9a765)); s.cbox(0, 0.42, -0.72, 0.7, 0.14, 0.34, ink(C.sky)); s.cbox(1.2, 0, 0.3, 0.5, 0.4, 0.5, ink(C.mint)); break; }
       case 'chilli': { for (const k of [-0.95, 0.95]) { s.flat(k - 0.85, -1.1, k + 0.85, 1.1, 0.05, ink(C.offwhite)); s.blob(k, 0, 0.68, 0.9, 0.08, k < 0 ? ink(0xd64a2e) : ink(C.mustard), rng, 10, 0.18); } break; }
+      case 'rangoli': { const s = L.d(x, z).at(x, h, z, yaw), a = ink(rng.pick([C.mint, C.sky, C.marigold, C.lilac])); s.disc(0, 0, 1.35, 0.04, ink(C.offwhite), 16); s.disc(0, 0, 1.1, 0.05, a, 8); s.ring(0, 0, 0.55, 0.72, 0.06, ink(C.offwhite), 12); s.disc(0, 0, 0.3, 0.06, ink(C.terracotta), 8); s.at(0, 0, 0); break; }
+      case 'coop': { s.cbox(0, 0.5, 0, 1.9, 1.1, 1, ink(C.sky, 0.9), ink(0xc9684a)); for (const a of [-0.8, 0.8]) s.cbox(a, 0, 0, 0.12, 0.5, 0.8, LINE); for (let i = 0; i < 3; i++) s.wall(-0.75 + i * 0.55, 0.75, -0.4 + i * 0.55, 1.2, 0.51, DARK); for (const [a, b] of [[-1.5, 0.9], [-1.1, 1.3], [1.4, 0.8], [0.9, 1.4], [0.2, 1.2]]) s.tri([a, 0.12, b + 0.3], [a + 0.18, 0.12, b - 0.2], [a - 0.18, 0.12, b - 0.2], ink(C.offwhite)); break; }
+      case 'aerial': { s.cyl(0, 0, 0, 0.06, 0.05, 3.2, 4, LINE, null); s.box(-1.1, 3.1, -0.05, 1.1, 3.2, 0.05, LINE); for (let i = 0; i < 5; i++) s.box(-1 + i * 0.5 - 0.04, 3.12, -0.6 + i * 0.07, -1 + i * 0.5 + 0.04, 3.2, 0.6 - i * 0.07, LINE); break; }
+      case 'sky': { s.quad([-1.2, 0.2, 0.9], [1.2, 0.2, 0.9], [1.2, 0.9, 0], [-1.2, 0.9, 0], ink(C.seaLight)); s.quad([1.2, 0.2, -0.9], [-1.2, 0.2, -0.9], [-1.2, 0.9, 0], [1.2, 0.9, 0], ink(C.seaLight)); for (const u of [-0.4, 0.4]) s.quad([u - 0.05, 0.24, 0.9], [u + 0.05, 0.24, 0.9], [u + 0.05, 0.94, 0], [u - 0.05, 0.94, 0], ink(C.offwhite)); break; }
       case 'rebar': { for (const a of [-1.3, 1.3]) for (const b of [-1, 1]) { s.cbox(a, 0, b, 0.36, 1, 0.36, ink(0xb9a9b4)); for (const e of [-0.1, 0.1]) s.cbox(a + e, 1, b, 0.05, 0.75, 0.05, ink(0x9a4a38)); } s.cbox(0, 0, 0, 1.1, 0.4, 0.7, ink(0xc9684a), ink(0xdb8565)); break; }
       case 'ac': { for (const k of [-0.7, 0.7]) { s.cbox(k, 0.1, 0, 0.95, 0.72, 0.5, ink(C.offwhite)); s.at(x, h, z, yaw); s.disc(k, 0, 0.18, 0.83, LINE, 8); } break; }
       case 'shed': { const c = SHEET; for (const a of [-1.4, 1.4]) s.cbox(a, 0, 1, 0.12, 1.7, 0.12, LINE); s.cbox(0, 0, -0.9, 2.9, 1.9, 0.3, ink(hex, 0.85)); for (let i = 0; i < 8; i++) { const u = -1.6 + i * 0.4; s.quad([u, 1.75, 1.4], [u + 0.4, 1.75, 1.4], [u + 0.4, 2.35, -1.2], [u, 2.35, -1.2], c[i % 2]); } break; }
@@ -159,10 +168,10 @@ export class Buildings {
   }
   private window(s: Geo, g: Geo, x: number, y: number, z: number, hood: boolean): void {
     const { rng } = this, w = 0.62, h = 1.35;
-    s.box(x - w - 0.13, y - 0.13, z, x + w + 0.13, y + h + 0.13, z + 0.06, TRIM);
-    if (rng.chance(0.42)) g.wall(x - w, y, x + w, y + h, z + 0.08, rng.chance(0.5) ? LIT : LIT2); else s.wall(x - w, y, x + w, y + h, z + 0.08, DARK);
+    s.box(x - w - 0.13, y - 0.13, z, x + w + 0.13, y + h + 0.13, z + 0.06, TRIM, TRIM, 'newt');
+    if (rng.chance(0.5)) g.wall(x - w, y, x + w, y + h, z + 0.08, rng.chance(0.5) ? LIT : LIT2); else s.wall(x - w, y, x + w, y + h, z + 0.08, DARK);
     s.wall(x - 0.05, y, x + 0.05, y + h, z + 0.1, TRIM);
-    if (hood) s.box(x - w - 0.3, y + h + 0.18, z, x + w + 0.3, y + h + 0.32, z + 0.6, ink(0xf2dcc6));
+    if (hood) s.box(x - w - 0.3, y + h + 0.18, z, x + w + 0.3, y + h + 0.32, z + 0.6, ink(0xf2dcc6), ink(0xf2dcc6), 'new');
   }
 
   /** Front of house: rows of windows, balconies, shutters and awnings on every wall that faces the open. */
@@ -187,13 +196,14 @@ export class Buildings {
         if (north) { /* only the awning shows */ } else if (rng.chance(0.62)) { g.wall(c - hw, 0.3, c + hw, 2.3, 0.05, LIT); s.box(c - hw, 0, 0, c + hw, 0.85, 0.55, ink(rng.pick([C.mint, C.sky, C.mustard, C.terracotta]), 0.9), TRIM); for (let k = 0; k < 4; k++) s.cbox(c - hw + 0.35 + k * (hw / 2.1), 0.85, 0.28, 0.3, 0.25, 0.3, ink(rng.pick(CLOTH))); } else for (let k = 0; k < 6; k++) s.wall(c - hw, 0.1 + k * 0.38, c + hw, 0.1 + (k + 1) * 0.38, 0.05, k % 2 ? ink(0x9d92bd) : ink(0x8679ab));
         if (!door || south) this.awning(s, c, 2.75, hw + 0.2, rng.range(1.15, 1.6), ink(rng.pick([C.marigold, C.mint, C.terracotta, C.sky, C.foliage, C.mustard])), rng.chance(0.72) ? ink(C.offwhite) : null, cast);
       }
-      if (south && w > 5) { const bw = Math.min(6.4, w - 1), k = BOARD[this.shop % BOARD.length], uv = this.atlas.sign(SHOPS[this.shop % SHOPS.length], k[0], k[1], k[2], this.shop % 3), bh = bw / 4.3, bx = rng.range(-1, 1) * (w - bw) * 0.4; this.shop++;
-        const low = h <= 5.5, y = low ? h + 0.1 : 2.9, lean = 0.55, F = low ? 0.24 : 0.82; if (!low) { bl = bx - bw / 2 - 0.9; br = bx + bw / 2 + 0.9; } // painted boards tip back so the street can read them
+      const px = x, clash = this.plates.some((q) => Math.abs(q.x - px) < w / 2 + 1 && Math.abs(q.z - z) < 4) && w < 12, crossing = Math.abs(x) < 26 && Math.abs(z + 20) < 4; // address boards and signals come first
+      if (south && w > 5 && !clash && !crossing) { const bw = Math.min(6.4, w - 1), k = BOARD[this.shop % BOARD.length], uv = this.atlas.sign(SHOPS[this.shop % SHOPS.length], k[0], k[1], k[2], this.shop % 3), bh = bw / 4.3, bx = rng.range(-1, 1) * (w - bw) * 0.4; this.shop++; this.boards.push({ x: x + bx, z, hw: bw / 2 });
+        const low = h <= 5.5, y = low ? h + 0.1 : 2.9, lean = 0.55, F = low && !this.ridge[l.r * COLS + l.c] ? 0.24 : 0.82; if (!low) { bl = bx - bw / 2 - 0.9; br = bx + bw / 2 + 0.9; } // painted boards tip back so the street can read them
         s.box(bx - bw / 2 - 0.1, y - 0.1, 0, bx + bw / 2 + 0.1, y + 0.05, F + 0.04, LINE); s.quad([bx + bw / 2, y, F - 0.09], [bx - bw / 2, y, F - 0.09], [bx - bw / 2, y + bh, F - 0.09 - lean], [bx + bw / 2, y + bh, F - 0.09 - lean], LINE);
         g.quad([bx - bw / 2, y, F], [bx + bw / 2, y, F], [bx + bw / 2, y + bh, F - lean], [bx - bw / 2, y + bh, F - lean], ink(0xffffff), uv); }
     } else for (let i = 0; i < n && !north; i++) { const c = -w / 2 + st * (i + 0.5); if (i === Math.floor(n / 2) && !door) { s.wall(c - 0.55, 0.1, c + 0.55, 2.3, 0.06, ink(rng.pick([C.terracotta, C.foliageDark, 0x6b5a9a]), 0.85)); s.box(c - 0.95, 2.45, 0, c + 0.95, 2.6, 0.9, TRIM); s.box(c - 0.8, 0, 0, c + 0.8, 0.22, 0.6, ink(0xe8cdb8)); } else this.window(s, g, c, 0.95, 0, south); }
     for (let f = 1; f < floors && !north; f++) {
-      const y = f * floor; s.box(-w / 2, y - 0.12, 0, w / 2, y + 0.06, 0.1, ink(hex, 1, 0xfdf0dc, 0.5));
+      const y = f * floor; s.box(-w / 2, y - 0.12, 0, w / 2, y + 0.06, 0.1, ink(hex, 1, 0xfdf0dc, 0.5), TRIM, 'newt');
       const balcony = south && rng.chance(0.62), bx = balcony && !(f === 1 && bl < 9) ? rng.int(0, Math.max(0, n - 2)) : -9;
       for (let i = 0; i < n; i++) { const c = -w / 2 + st * (i + 0.5); if (f === 1 && c > bl && c < br) continue; this.window(s, g, c, y + (balcony && i >= bx && i <= bx + 1 ? 0.35 : 0.85), 0, south && !(balcony && i >= bx && i <= bx + 1)); }
       if (bx >= 0) { const a = -w / 2 + st * bx + 0.25, e = Math.min(w / 2, -w / 2 + st * (bx + 2)) - 0.25, rail = ink(rng.pick([C.offwhite, C.sky, C.mint, C.mustard]));
@@ -234,15 +244,33 @@ export class Buildings {
     tree(s, L.l(cx, cz), b.x0 + 1.9, b.z1 - 2, 0.75, rng, 'neem');
   }
 
+  /** Sijjy City Junction: striped platform roof, clock tower and the yellow board every traveller looks for. */
+  private station(): void {
+    const { map, L } = this, a = map.boxes[20 * COLS + 24]!, e = map.boxes[21 * COLS + 25]!, x0 = a.x0, z0 = a.z0, x1 = e.x1 - 0.14, z1 = e.z1, h = 5.4, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const s = L.s(cx, cz), t = L.d(cx, cz), g = L.g(cx, cz), CR = ink(0xfbead2), BR = ink(C.terracotta, 0.9), TEAL = ink(C.sea, 0.95);
+    s.box(x0, 0, z0, x1, h, z1, ink(0xf0c9a0), CR, 't'); s.box(x0 - 0.05, 0, z0, x1 + 0.06, 0.6, z1 + 0.08, BR);
+    const n = 10, d = (z1 - z0) / n; for (let i = 0; i < n; i++) { const a0 = z0 + i * d, up = i % 2 ? 0.55 : 0; s.quad([x0, h + 0.55 - up, a0 + d], [x1, h + 0.55 - up, a0 + d], [x1, h + up, a0], [x0, h + up, a0], i % 4 < 2 ? CR : TEAL); }
+    const m = 6, w = (x1 - x0) / m; t.at(cx, 0, z1); g.at(cx, 0, z1);
+    for (let i = 0; i < m; i++) { const c = (i - (m - 1) / 2) * w, lit = i % 3 !== 1, q = lit ? g : t, k = lit ? LIT : DARK; q.wall(c - 1.05, 0.2, c + 1.05, 2.5, 0.1, k); for (let j = 0; j < 6; j++) { const u = (j / 6) * Math.PI, v = ((j + 1) / 6) * Math.PI; q.tri([c, 2.5, 0.1], [c + Math.cos(u) * 1.05, 2.5 + Math.sin(u) * 1.05, 0.1], [c + Math.cos(v) * 1.05, 2.5 + Math.sin(v) * 1.05, 0.1], k); } t.box(c - w / 2 - 0.16, 0, 0, c - w / 2 + 0.16, 4.2, 0.22, BR, BR, 'nt'); }
+    t.wall(-cx + x0, 4.2, x1 - cx, 4.6, 0.16, BR); t.at(0, 0, 0); g.at(0, 0, 0);
+    s.quad([cx - 5.2 + 3, h + 0.4, z1 + 0.1], [cx + 9.6, h + 0.4, z1 + 0.1], [cx + 9.6, h + 2.5, z1 - 1.1], [cx - 2.2, h + 2.5, z1 - 1.1], ink(C.ink));
+    g.quad([cx - 1.9, h + 0.55, z1 + 0.12], [cx + 9.3, h + 0.55, z1 + 0.12], [cx + 9.3, h + 2.38, z1 - 0.92], [cx - 1.9, h + 2.38, z1 - 0.92], ink(0xffffff), this.atlas.sign('SIJJY CITY JN.', 0xffd21f, 0x2a2050, 0xf2a01f));
+    const X = x0 + 4, Z = z1 - 2.4, r = 1.9, H = 10.6; s.box(X - r, 0, Z - r, X + r, H, Z + r + 0.5, ink(0xf0c9a0)); s.box(X - r - 0.3, H - 0.5, Z - r - 0.3, X + r + 0.3, H, Z + r + 0.8, CR);
+    s.at(X, H, Z + 0.25, Math.PI / 4); s.cyl(0, 0, 0, 3.05, 0.05, 2.6, 4, ink(C.terracotta), null); s.at(0, 0, 0); s.cyl(X, H + 2.5, Z + 0.25, 0.07, 0.03, 1.3, 4, DARK, null);
+    const clock = (q: Geo, R: number, zz: number, k: Ink) => { for (let j = 0; j < 14; j++) { const u = (j / 14) * 6.2832, v = ((j + 1) / 14) * 6.2832; q.tri([X, 8.5, zz], [X + Math.cos(u) * R, 8.5 + Math.sin(u) * R, zz], [X + Math.cos(v) * R, 8.5 + Math.sin(v) * R, zz], k); } };
+    clock(t, 1.45, Z + r + 0.53, DARK); clock(g, 1.22, Z + r + 0.56, LIT2); t.wall(X - 0.08, 8.4, X + 0.08, 9.45, Z + r + 0.6, DARK); t.wall(X - 0.1, 8.42, X + 0.75, 8.58, Z + r + 0.6, DARK);
+    for (const [c, q] of [[24, 20], [25, 20], [24, 21], [25, 21]]) this.top[q * COLS + c] = h + 0.6;
+  }
+
   /** The hero: a pink slab of a roof with one huge cream S, slightly out of register. */
   private store(): void {
     const { map, L } = this, a = map.boxes[23 * COLS + 16]!, e = map.boxes[24 * COLS + 17]!, b = { x0: a.x0, z0: a.z0, x1: e.x1, z1: e.z1 - 0.14 }, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, h = 5.2;
     const s = L.s(cx, cz), g = L.g(cx, cz), P = ink(C.pink), PD = ink(C.pink, 0.72), CR = ink(C.cream);
     s.box(b.x0, 0, b.z0, b.x1, h, b.z1, CR, P); s.box(b.x0 - 0.05, h - 1.1, b.z0 - 0.05, b.x1 + 0.05, h - 0.35, b.z1 + 0.05, P);
     const p = 0.42; for (const q of [[b.x0, b.z0, b.x1, b.z0 + p], [b.x0, b.z1 - p, b.x1, b.z1], [b.x0, b.z0, b.x0 + p, b.z1], [b.x1 - p, b.z0, b.x1, b.z1]]) s.box(q[0], h, q[1], q[2], h + 0.6, q[3], CR);
-    const S = (ox: number, oz: number, w: number, y: number, c: Ink) => { const R = 3.15, pts: [number, number][] = []; for (let i = 0; i <= 18; i++) { const t = (28 + i * (242 / 18)) * Math.PI / 180; pts.push([ox + Math.cos(t) * R * 1.22, oz - R - Math.sin(t) * R]); } for (let i = 1; i <= 18; i++) { const t = (90 - i * (242 / 18)) * Math.PI / 180; pts.push([ox + Math.cos(t) * R * 1.22, oz + R - Math.sin(t) * R]); } s.stroke(pts, w, y, c); };
-    S(cx + 0.4, cz + 0.45, 2.5, h + 0.03, PD); S(cx, cz, 2.5, h + 0.05, CR);
-    s.ring(cx, cz, 8.0, 8.35, h + 0.03, CR, 40);
+    const S = (ox: number, oz: number, w: number, y: number, c: Ink, on: Geo = s) => { const R = 3.15, pts: [number, number][] = []; for (let i = 0; i <= 18; i++) { const t = (28 + i * (242 / 18)) * Math.PI / 180; pts.push([ox + Math.cos(t) * R * 1.22, oz - R - Math.sin(t) * R]); } for (let i = 1; i <= 18; i++) { const t = (90 - i * (242 / 18)) * Math.PI / 180; pts.push([ox + Math.cos(t) * R * 1.22, oz + R - Math.sin(t) * R]); } on.stroke(pts, w, y, c); };
+    // the same roof again in the ink that ignores the dark: after sunset it is the brightest thing in town
+    g.flat(b.x0 + p, b.z0 + p, b.x1 - p, b.z1 - p, h + 0.06, P); g.ring(cx, cz, 8.0, 8.35, h + 0.1, CR, 40); S(cx + 0.4, cz + 0.45, 2.5, h + 0.09, PD, g); S(cx, cz, 2.5, h + 0.13, CR, g);
     for (const [x, z] of [[b.x1 - 1.6, b.z0 + 1.6], [b.x1 - 1.6, b.z1 - 1.8]]) { s.cbox(x, h, z, 1.5, 0.9, 1.1, CR); s.disc(x, z, 0.4, h + 0.93, PD, 10); }
     // shopfront on the avenue: glass, a long striped awning, riders' bags stacked by the door
     s.at(b.x0, 0, cz, -Math.PI / 2); g.at(b.x0, 0, cz, -Math.PI / 2); const hw = (b.z1 - b.z0) / 2 - 0.5;

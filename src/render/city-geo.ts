@@ -32,7 +32,7 @@ export class Geo {
   /** Sway grows from 0 at local height y0 to amt at y1. */
   sway(y0: number, y1: number, amt: number): this { this.sw0 = y0; this.sw1 = y1; this.swA = amt; return this; }
 
-  tri(a: V, b: V, c: V, col: Ink, ua = 0, va = 0, ub = 0, vb = 0, uc = 0, vc = 0): void {
+  tri(a: V, b: V, c: V, col: Ink, ua = 0.007, va = 0.997, ub = 0.007, vb = 0.997, uc = 0.007, vc = 0.997): void {
     const { p, cs, sn, ox, oy, oz } = this, i = p.length;
     p.push(a[0] * cs + a[2] * sn + ox, a[1] + oy, a[2] * cs - a[0] * sn + oz, b[0] * cs + b[2] * sn + ox, b[1] + oy, b[2] * cs - b[0] * sn + oz, c[0] * cs + c[2] * sn + ox, c[1] + oy, c[2] * cs - c[0] * sn + oz);
     const ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2], bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2];
@@ -149,7 +149,10 @@ export class Geo {
 }
 const lumps: THREE.BufferGeometry[] = [];
 
-const CH = 80, CN = 5; // 5 x 5 chunks of 80 m, so the camera and the sun cull most of the town
+/** Blocks the printer left blank: solid to ride into, but bare paper to look at. */
+export const isPaper = (c: number, r: number): boolean => ((r === 0 || r >= 28) && c >= 12 && c <= 17) || (c >= 28 && r >= 12 && r <= 15);
+
+const CH = 60, CN = 5; // 5 x 5 chunks of 60 m, the outer ones open-ended, so the camera and the sun cull most of the town
 export class Layers {
   /** solid casts shadows; detail is everything too small or too flat to bother the sun with */
   readonly solid: Geo[] = []; readonly detail: Geo[] = []; readonly leaf: Geo[] = []; readonly glow: Geo[] = [];
@@ -159,7 +162,7 @@ export class Layers {
   s(x: number, z: number): Geo { return this.solid[this.i(x, z)].at(0, 0, 0); }
   d(x: number, z: number): Geo { return this.detail[this.i(x, z)].at(0, 0, 0); }
   l(x: number, z: number): Geo { return this.leaf[this.i(x, z)].at(0, 0, 0).sway(0, 1, 0); }
-  g(x: number, z: number): Geo { return this.glow[this.i(x, z)].at(0, 0, 0); }
+  g(x: number, z: number): Geo { void x; void z; return this.glow[0].at(0, 0, 0); } // a couple of thousand triangles in all: one draw call
 }
 
 // ------------------------------------------------------------------ lettering
@@ -193,12 +196,13 @@ export class SignAtlas {
   }
 }
 
+const WH = 1280;
 /** Transparent sheet: faded road words and the title set in the margin. */
 export class WordAtlas {
   readonly canvas = document.createElement('canvas'); readonly texture: THREE.CanvasTexture;
   private x: CanvasRenderingContext2D; private y = 0;
   constructor() {
-    this.canvas.width = 2048; this.canvas.height = 1024; this.x = this.canvas.getContext('2d')!;
+    this.canvas.width = 2048; this.canvas.height = WH; this.x = this.canvas.getContext('2d')!;
     this.texture = new THREE.CanvasTexture(this.canvas); this.texture.colorSpace = THREE.SRGBColorSpace; this.texture.anisotropy = 8;
   }
   /** Full-width line. Returns its uv and its width over height. */
@@ -212,7 +216,7 @@ export class WordAtlas {
       for (let i = 0; i < w * px * wear * 0.004; i++) { g.globalAlpha = 0.5 + r.next() * 0.5; g.beginPath(); g.ellipse(r.next() * w, y + r.next() * px * 1.1, 1 + r.next() * 3, 2 + r.next() * 11, r.range(-0.2, 0.2), 0, 7); g.fill(); }
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     }
-    return { uv: [0, 1 - (y + px * 1.1) / 1024, w / 2048, 1 - y / 1024], ratio: w / (px * 1.1) };
+    return { uv: [0, 1 - (y + px * 1.1) / WH, w / 2048, 1 - y / WH], ratio: w / (px * 1.1) };
   }
 }
 

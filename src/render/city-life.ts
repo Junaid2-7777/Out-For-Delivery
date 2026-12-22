@@ -50,6 +50,18 @@ export function makeSea(): THREE.Mesh {
         col = mix(col, paper, step(abs(off - back), 0.13 + 0.1 * sin(sp.y * 1.7)) * step(0.3, cn(vec2(sp.y * 0.35, floor(t * 0.2)))));
         diffuseColor.rgb = col;`);
   };
+  const lit = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => { lit.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+        if (uNight > 0.3) { // moonlight: a broken silver path that keeps pace with whoever is looking
+          float mt = uTime, mz = vPw.z - uCamPos.z + 34.0, out1 = clamp((-134.0 - vPw.x) / 40.0, 0.0, 1.0);
+          vec2 mp = vec2(vPw.x / 2.4, vPw.z / 0.62 + 0.5 * sin(vPw.x * 0.5 + mt * 0.7)), mi = floor(mp), mf;
+          mp.x += ch1(vec2(mi.y, 4.0)) * 7.0 + 0.3 * mt * (ch1(vec2(mi.y, 9.0)) - 0.5); mi = floor(mp); mf = fract(mp);
+          float path = exp(-mz * mz / (26.0 + 60.0 * out1)), tw = 0.5 + 0.5 * sin(mt * (1.5 + 2.5 * ch1(mi)) + ch1(mi + 3.0) * 6.28);
+          float on = step(1.0 - (0.06 + 0.8 * path) * (0.45 + 0.55 * tw), ch1(mi + 7.0));
+          float dash = step(abs(mf.y - 0.5), 0.34 * sin(mf.x * 3.1416)) * on;
+          outgoingLight = mix(outgoingLight, mix(vec3(0.40, 0.62, 0.86), vec3(1.0, 0.93, 0.78), path), dash * smoothstep(0.35, 1.0, uNight) * step(vPw.x, -137.5));
+        }
+        #include <opaque_fragment>`); };
   m.customProgramCacheKey = () => 'city-sea';
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(56, HALF_H * 2 + 14).rotateX(-Math.PI / 2).translate(-153, 0.024, 0), m);
   mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
@@ -75,6 +87,28 @@ export function makeClouds(): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(420, 380).rotateX(-Math.PI / 2).translate(0, 11, 0), m);
   mesh.renderOrder = 4; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false;
   return mesh;
+}
+
+/** The lighthouse lamp: two dotted blades of light that sweep the water, the sand and the beach road after dark. */
+export class Beam {
+  readonly mesh: THREE.Mesh;
+  constructor(x: number, z: number) {
+    const g = new THREE.PlaneGeometry(104, 17).rotateX(-Math.PI / 2);
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: { uNight: PRINT.uNight }, transparent: true, depthWrite: false,
+      vertexShader: 'varying vec2 vP; varying vec2 vL; void main() { vL = position.xz; vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `varying vec2 vP; varying vec2 vL; uniform float uNight;
+        void main() {
+          float r = abs(vL.x), k = (1.0 - smoothstep(0.05, 0.155, abs(vL.y) / max(r, 0.1))) * smoothstep(51.0, 12.0, r) * smoothstep(3.0, 5.0, r);
+          if (k <= 0.01) discard;
+          vec2 g = fract(mat2(0.866, -0.5, 0.5, 0.866) * vP / 0.6) - 0.5; float d = length(g) * 1.4142, aa = fwidth(d) + 0.02;
+          gl_FragColor = vec4(1.0, 0.80, 0.42, smoothstep(d - aa, d + aa, k * 0.95) * 0.5 * smoothstep(0.5, 1.0, uNight));
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.mesh.position.set(x, 0.2, z); this.mesh.renderOrder = 3; this.mesh.visible = false;
+  }
+  update(px: number): void { this.mesh.visible = PRINT.uNight.value > 0.5 && px < -60; this.mesh.rotation.y = PRINT.uTime.value * 0.55; }
 }
 
 const N = 9;

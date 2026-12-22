@@ -1,6 +1,6 @@
 import { COLOURS as C } from '../game/config';
 import { COLS, HALF_H, HALF_W, KERB, ROWS, TILE, colX, rowZ, type WorldMap } from '../world/map';
-import { cityRng, ink, type Geo, type Ink, type Layers, type WordAtlas } from './city-geo';
+import { cityRng, ink, isPaper, type Geo, type Ink, type Layers, type WordAtlas } from './city-geo';
 
 const Y = { base: 0, mark: 0.012, patch: 0.02, paint: 0.032, word: 0.045 };
 export const shoreX = (z: number) => -134.2 + 0.8 * Math.sin(z * 0.13) + 0.45 * Math.sin(z * 0.41 + 1.3);
@@ -20,7 +20,7 @@ function tiles(map: WorldMap, g: Geo): void {
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     const ch = map.char(c, r), x0 = c * TILE - HALF_W, z0 = r * TILE - HALF_H, x1 = x0 + TILE, z1 = z0 + TILE;
     if (ch === '~') continue;
-    g.flat(x0, z0, x1, z1, Y.base, base(ch));
+    if (!isPaper(c, r)) g.flat(x0, z0, x1, z1, Y.base, base(ch));
     if (ch === '#' || ch === 'v') { kerbs(map, g, c, r, x0, z0, x1, z1); continue; }
     if (ch === 'm') { // worn stone slabs laid across the lane
       const a = ink(0xdba184, 0.93), b = ink(0xdba184, 1.07);
@@ -51,12 +51,13 @@ function kerbs(map: WorldMap, g: Geo, c: number, r: number, x0: number, z0: numb
   const h = 0.11, w = 0.26, dark = ink(C.ink, 1, C.asphaltDark, 0.45);
   const side = (dc: number, dr: number) => {
     const n = map.char(c + dc, r + dr); if (map.solid(c + dc, r + dr)) return;
+    const hide = dc > 0 ? 'nsw' : dc < 0 ? 'nse' : dr > 0 ? 'new' : 'nsew'; // only the road side of a kerb is ever seen
     const main = n === '=', plain = ink(n === 'm' ? 0xc98a6e : n === 'c' ? 0xd5dbc9 : 0xefe0cf);
-    if (dc) { const e = dc > 0 ? x1 : x0, i = e - dc * KERB * 1.1; g.box(Math.min(e, i), 0, z0, Math.max(e, i), h, z1, WALK); } else { const e = dr > 0 ? z1 : z0, i = e - dr * KERB * 1.1; g.box(x0, 0, Math.min(e, i), x1, h, Math.max(e, i), WALK); }
+    if (dc) { const e = dc > 0 ? x1 : x0, i = e - dc * KERB * 1.1; g.box(Math.min(e, i), 0, z0, Math.max(e, i), h, z1, WALK, WALK, hide); } else { const e = dr > 0 ? z1 : z0, i = e - dr * KERB * 1.1; g.box(x0, 0, Math.min(e, i), x1, h, Math.max(e, i), WALK, WALK, hide); }
     const n2 = main ? 8 : 1, s = TILE / n2;
     for (let k = 0; k < n2; k++) {
       const col = main ? (k % 2 ? dark : KERBTOP) : plain;
-      if (dc) { const e = dc > 0 ? x1 : x0, i = e - dc * w; g.box(Math.min(e, i) - (dc < 0 ? 0.02 : 0), 0, z0 + k * s, Math.max(e, i) + (dc > 0 ? 0.02 : 0), h + 0.02, z0 + (k + 1) * s, col); } else { const e = dr > 0 ? z1 : z0, i = e - dr * w; g.box(x0 + k * s, 0, Math.min(e, i) - (dr < 0 ? 0.02 : 0), x0 + (k + 1) * s, h + 0.02, Math.max(e, i) + (dr > 0 ? 0.02 : 0), col); }
+      if (dc) { const e = dc > 0 ? x1 : x0, i = e - dc * w; g.box(Math.min(e, i) - (dc < 0 ? 0.02 : 0), 0, z0 + k * s, Math.max(e, i) + (dc > 0 ? 0.02 : 0), h + 0.02, z0 + (k + 1) * s, col, col, hide); } else { const e = dr > 0 ? z1 : z0, i = e - dr * w; g.box(x0 + k * s, 0, Math.min(e, i) - (dr < 0 ? 0.02 : 0), x0 + (k + 1) * s, h + 0.02, Math.max(e, i) + (dr > 0 ? 0.02 : 0), col, col, hide); }
     }
   };
   side(1, 0); side(-1, 0); side(0, 1); side(0, -1);
@@ -199,23 +200,22 @@ function sheet(L: Layers, words: WordAtlas): void {
   g.flat(-320, -320, 320, 320, -0.06, ink(C.cream));
   const wob = (t: number) => 3.6 + 0.9 * Math.sin(t * 0.21) + 0.5 * Math.sin(t * 0.83 + 2) + rng.range(-0.28, 0.28);
   const run = (put: (t: number, o: number) => [number, number], a: number, b: number, flip: boolean) => {
-    let po = wob(a); for (let t = a; t < b; t += 1.3) { const o = wob(t + 1.3), A = put(t, -1), B = put(t + 1.3, -1), Cc = put(t + 1.3, o), D = put(t, po); po = o;
+    let po = wob(a); for (let t = a; t < b; t += 1.3) { const [mx, mz] = put(t + 0.65, -1); if (isPaper(Math.floor((mx + W) / TILE), Math.floor((mz + H) / TILE))) continue;
+      const o = wob(t + 1.3), A = put(t, -1), B = put(t + 1.3, -1), Cc = put(t + 1.3, o), D = put(t, po); po = o;
       const q = [A, B, Cc, D].map(([x, z]) => [x, y, z] as const); flip ? g.quad(q[3], q[2], q[1], q[0], edge) : g.quad(q[0], q[1], q[2], q[3], edge);
       if (rng.chance(0.12)) { const [x, z] = put(t, o + rng.range(0.4, 1.8)); g.blob(x, z, rng.range(0.12, 0.5), rng.range(0.1, 0.4), y, edge, rng, 7); } }
   };
   run((t, o) => [t, -H - o], -W + 28, W + 3, false); run((t, o) => [t, H + o], -W + 28, W + 3, true); run((t, o) => [W + o, t], -H - 3, H + 3, true);
   const reg = (x: number, z: number) => { g.ring(x, z, 1.5, 1.68, y, I, 28); g.ring(x, z, 0.62, 0.8, y, I, 18); g.flat(x - 2.8, z - 0.07, x + 2.8, z + 0.07, y + 0.004, I); g.flat(x - 0.07, z - 2.8, x + 0.07, z + 2.8, y + 0.004, I); };
-  for (const x of [-100, -56, 128]) { reg(x, -H - 9.5); reg(x + 14, H + 9.5); }
-  for (const z of [-120, -45, 40, 112]) reg(W + 10, z);
   const inksUsed = [C.pink, C.cream, C.ink, C.asphalt, C.peach, C.mint, C.sky, C.mustard, C.lilac, C.terracotta, C.foliage, C.sea, C.marigold, C.beacon];
   const bar = (x: number, z: number, dx: number, dz: number) => inksUsed.forEach((k, i) => { const X = x + dx * i * 2.5, Z = z + dz * i * 2.5; g.flat(X - 0.12, Z - 0.12, X + 2.52, Z + 2.52, y, I); g.flat(X, Z, X + 2.4, Z + 2.4, y + 0.005, ink(k)); });
-  bar(72, -H - 10.6, 1, 0); bar(-96, H + 6.6, 1, 0); bar(W + 8.6, -34, 0, 1); bar(W + 8.6, 62, 0, 1);
-  for (const [x, z] of [[W + 6, -H - 6], [W + 6, H + 6], [-W - 26, -H - 6], [-W - 26, H + 6]]) { const sx = Math.sign(x), sz = Math.sign(z); g.flat(Math.min(x, x + sx * 9), z - 0.08, Math.max(x, x + sx * 9), z + 0.08, y, I); g.flat(x - 0.08, Math.min(z, z + sz * 9), x + 0.08, Math.max(z, z + sz * 9), y, I); }
-  const d = L.decal, title = words.line('OUT FOR DELIVERY', 210, 0.18, 10), sub = words.line('SIJJY CITY   \u2022   SHEET 1 OF 1   \u2022   PRINTED AT DUSK', 84, 0.12, 6);
+  // Three gaps in the wall of houses, at the head and foot of the avenue and the end of MG Road, where you can see the margin.
+  run((t, o) => [t, -H + 8.6 - o * 0.42], -31, 30, false); run((t, o) => [t, H - 18.6 + o * 0.42], -31, 30, true); run((t, o) => [W - 8.6 + o * 0.42, t], -31, 10, true);
+  const d = L.decal, title = words.line('OUT FOR DELIVERY', 210, 0.12, 10), sub = words.line('SIJJY CITY   \u2022   SHEET 1 OF 1   \u2022   PRINTED AT DUSK', 84, 0.08, 6), end = words.line('END OF SHEET. THE ORDERS CONTINUE.', 110, 0.1, 5);
   const put = (w: typeof title, x: number, z: number, h: number, col: Ink, yaw = 0, y2 = 0) => { const wd = h * w.ratio; d.at(x, y2, z, yaw); d.flat(-wd / 2, -h / 2, wd / 2, h / 2, 0, col, w.uv); };
-  for (const [x, z, yaw] of [[0, -H - 14.5, 0], [0, H + 15, 0], [W + 21, 4, Math.PI / 2]] as const) {
-    put(title, x + 0.35, z + 0.3, 10, ink(C.pink), yaw, 0.01); put(title, x, z, 10, I, yaw, 0.02);
-    const o = 7.4; put(sub, x + Math.sin(yaw) * o, z + Math.cos(yaw) * o - (yaw ? 0 : 15.2), 2.3, I, yaw, 0.01);
-  }
+  put(title, 0.4, -H + 0.95, 5.2, ink(C.pink), 0, 0.01); put(title, 0, -H + 0.6, 5.2, I, 0, 0.02); put(sub, 0, -H + 4.4, 1.55, I, 0, 0.01);
+  reg(-26.5, -H + 1.5); reg(26.5, -H + 1.5); bar(-17.5, -H - 6.2, 1, 0);
+  put(end, 0, H - 14.6, 1.7, I, 0, 0.01); reg(-23, H - 14.6); reg(23, H - 14.6); bar(-17.5, H - 11.6, 1, 0);
+  put(title, W - 3.8, -9.7, 3.4, ink(C.pink), Math.PI / 2, 0.01); put(title, W - 4.05, -10, 3.4, I, Math.PI / 2, 0.02); reg(W - 4.2, -27); reg(W - 4.2, 7); bar(W - 0.6, -27.5, 0, 1);
   d.at(0, 0, 0);
 }

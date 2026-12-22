@@ -7,6 +7,16 @@
 import * as THREE from 'three';
 import { Effect, EffectAttribute, BlendFunction } from 'postprocessing';
 
+// three rotates its shadow filter by per-pixel noise, which prints as fur that crawls with the screen.
+// A fixed rosette gives a smooth edge, so the halftone dots stay round and stay put. Same softness, no trigonometry.
+const ROSETTE = [[0.18, 0.1], [-0.19, 0.12], [0.02, -0.24], [0.62, -0.1], [0.36, 0.56], [-0.4, 0.6], [-0.66, -0.12], [-0.22, -0.68], [0.42, -0.58]];
+{
+  const src = THREE.ShaderChunk.shadowmap_pars_fragment, a = src.indexOf('float phi = interleavedGradientNoise'), b = src.indexOf(') * 0.2;', a);
+  if (a > 0 && b > a) THREE.ShaderChunk.shadowmap_pars_fragment = `${src.slice(0, a)}shadow = (
+    ${ROSETTE.map(([x, y]) => `texture( shadowMap, vec3( shadowCoord.xy + vec2( ${x.toFixed(2)}, ${y.toFixed(2)} ) * radius, shadowCoord.z ) )`).join(' +\n    ')}
+  ) * ${(1 / ROSETTE.length).toFixed(6)};${src.slice(b + 8)}`;
+}
+
 /** Uniforms shared by every print material. main.ts updates them once a frame. */
 export const PRINT = {
   uTime: { value: 0 },
@@ -86,7 +96,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
           vec3 tint = vec3(1.42, 1.06, 0.62);
           for (int i = 0; i < 8; i++) {
             vec4 l = uLights[i];
-            if (l.w < 0.5) continue;
+            if (l.w < 0.5) break; // packed: the first empty slot ends the list
             vec2 d = p.xz - l.xy; float r = length(d);
             if (r > 24.0) continue;
             if (l.w < 1.5) {
@@ -126,13 +136,20 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
         ` : `ink = smoothstep(0.35, 0.65, ink);`}
         vec3 day = mix(uLit, uShade, ink);
         if (uNight > 0.001) {
+          // First a short magenta dusk over everything, then the violet comes down dot by dot.
+          float nite = smoothstep(0.34, 1.0, uNight), dusk = smoothstep(0.0, 0.3, uNight) * (1.0 - smoothstep(0.42, 0.95, uNight));
+          day *= mix(vec3(1.0), mix(vec3(1.14, 0.76, 0.74), vec3(1.05, 0.62, 0.92), ink), dusk);
           vec4 nl = nightLight(vPw);
           ${dots ? `
           // Darkness is one more ink pulled over the sheet; the lamps are where the screen was masked off.
           float glow = smoothstep(d - aa, d + aa, nl.a * 1.24 - 0.05);
-          float fall = smoothstep(d - aa, d + aa, uNight * 1.3 - 0.02);` : `
-          float glow = smoothstep(0.32, 0.55, nl.a); float fall = uNight;`}
+          float fall = smoothstep(d - aa, d + aa, nite * 1.42 - 0.16);` : `
+          float glow = smoothstep(0.32, 0.55, nl.a); float fall = nite;`}
           vec3 dark = vec3(0.22, 0.2, 0.54) * mix(1.0, 0.72, ink);
+          ${dots ? `// Overprint: the violet swallows part of the colour below it, and lamplight tints the ground gold.
+          vec3 dc = max(diffuseColor.rgb, vec3(0.03)); float lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+          dark = mix(dark, vec3(0.20, 0.15, 0.56) * lum / dc * mix(1.0, 0.72, ink), 0.5);
+          nl.rgb = mix(nl.rgb, nl.rgb * vec3(1.22, 1.04, 0.9) * (0.22 + 0.5 * lum) / dc, 0.75);` : ''}
           day = mix(day, mix(dark, nl.rgb * mix(1.0, 0.86, ink), glow), fall);
         }
         outgoingLight = diffuseColor.rgb * day + totalEmissiveRadiance;

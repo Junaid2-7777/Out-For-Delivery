@@ -4,26 +4,27 @@ import type { WorldMap } from '../world/map';
 import { Buildings } from './city-buildings';
 import { Layers, SignAtlas, WordAtlas, glowMaterial, leafMaterial, type Geo } from './city-geo';
 import { buildGround } from './city-ground';
-import { Birds, makeClouds, makeSea } from './city-life';
-import { Signals, buildProps } from './city-props';
+import { Beam, Birds, makeClouds, makeSea } from './city-life';
+import { LIGHT, Signals, buildProps } from './city-props';
 import { printMaterial } from './print';
 
 /** Builds the whole static city once, and animates the few parts that move. */
 export class City {
   readonly group = new THREE.Group();
   private birds = new Birds();
+  private beam = new Beam(LIGHT.x, LIGHT.z);
   private signals: Signals;
   constructor(map: WorldMap) {
     const L = new Layers(), signs = new SignAtlas(), words = new WordAtlas();
     const b = new Buildings(map, L, signs);
-    buildGround(map, L, words); buildProps(map, L, b); this.signals = new Signals(map, L);
+    buildGround(map, L, words); buildProps(map, L, b, signs); this.signals = new Signals(map, L);
     this.bake(L.ground.split(110), printMaterial(), false);
     this.bake(L.detail, printMaterial({ cutout: true }), false);
     this.bake(L.solid, printMaterial({ cutout: true }), true);
     this.bake(L.leaf, leafMaterial(), true);
     this.bake(L.glow, glowMaterial(signs.texture), false);
     this.bake([L.decal], printMaterial({ map: words.texture, transparent: true }), false);
-    this.group.add(makeSea(), makeClouds(), this.birds.mesh, this.signals.mesh);
+    this.group.add(makeSea(), makeClouds(), this.birds.mesh, this.signals.mesh, this.beam.mesh);
   }
   private bake(list: Geo[], m: THREE.Material, cast: boolean): void {
     for (const g of list) {
@@ -34,5 +35,5 @@ export class City {
   /** Shows the state of the MG Road signal: pass Traffic.lights whenever convenient. */
   setSignal(lights: { x: string; z: string }): void { this.signals.set(lights); }
   /** Called once per rendered frame. Sea, cloth, leaves and clouds run on the shared shader clock. */
-  update(ctx: GameCtx, dt: number): void { this.birds.update(dt, ctx.player.x, ctx.player.z); this.signals.idle(dt); }
+  update(ctx: GameCtx, dt: number): void { this.birds.update(dt, ctx.player.x, ctx.player.z); this.signals.idle(dt); this.beam.update(ctx.player.x); }
 }
