@@ -92,6 +92,8 @@ const DOG_COATS = [COLOURS.dog, 0xf0d3a4, 0x7a5570, 0xc9a07a, 0xe8b06a];
 const SHIRTS = [COLOURS.mint, COLOURS.lilac, COLOURS.mustard, COLOURS.peach, COLOURS.sky, COLOURS.terracotta];
 const DEFAULTS: Partial<Record<RigKind, number>> = { car: COLOURS.lilac, auto: COLOURS.marigold, bus: COLOURS.terracotta, tempo: COLOURS.mustard, bike: COLOURS.mint, cyclist: COLOURS.sea };
 const RADIUS: Partial<Record<RigKind, number>> = { player: 0.31, rival: 0.31, cop: 0.36, bike: 0.33, cyclist: 0.36, car: 0.33, uncle: 0.34, auto: 0.27, bus: 0.5, tempo: 0.36 };
+/** Exaggeration on top of real size: the cast has to read at 24 px per metre. */
+const SCALE: Partial<Record<RigKind, number>> = { player: 1.12, rival: 1.12, cop: 1.12, dog: 1.12, pedestrian: 1.08, bike: 1.05, cyclist: 1.05 };
 let made = 0;
 
 abstract class BaseRig implements Rig {
@@ -122,6 +124,7 @@ abstract class BaseRig implements Rig {
     const mesh = new THREE.SkinnedMesh(geo, printMaterial({ dots: 'none', color: 0xfffffe }));
     mesh.add(first!); mesh.bind(new THREE.Skeleton(bones, inv), new THREE.Matrix4());
     mesh.boundingSphere = sphere; mesh.castShadow = true;
+    mesh.scale.setScalar(SCALE[kind] ?? 1);
     this.root.add(mesh);
   }
 
@@ -206,7 +209,7 @@ class CarRig extends BaseRig {
     super(kind, key, colour);
     if (kind === 'uncle') {
       const disc = new THREE.CylinderGeometry(0.21, 0.21, 0.06, 12).rotateX(Math.PI / 2), beam = new THREE.CircleGeometry(4.6, 10, -Math.PI / 2 - 0.2, 0.4).rotateX(-Math.PI / 2);
-      for (const k of [1, -1]) this.lamps.push(this.spot('body', disc, 0xfff1a8, [k * 0.587, 0.73, 1.83]), this.spot('chassis', beam, 0xfff1a8, [k * 0.58, 0.09, 1.7], 0.38));
+      for (const k of [1, -1]) this.lamps.push(this.spot('body', disc, 0xfff1a8, [k * 0.587, 0.72, 1.8]), this.spot('chassis', beam, 0xfff1a8, [k * 0.58, 0.09, 1.7], 0.38));
       const puff = new THREE.IcosahedronGeometry(0.15, 1);
       for (let i = 0; i < 3; i++) this.steam.push(this.spot('chassis', puff, COLOURS.cream, [0, 1.2, 1.2]));
     }
