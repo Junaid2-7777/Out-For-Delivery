@@ -1,283 +1,218 @@
-/** Everything on screen while riding. Reads the run, writes only what changed. */
+/** The edge of the sheet: everything on screen while riding. Reads the run, writes only what changed. */
 import * as THREE from 'three';
 import type { ActiveOrder, Chaser, ChaserKind, GameCtx, OrderResult, Review, UpgradeId } from '../types';
 import type { Store } from '../save/store';
 import type { FlowField } from '../world/flow';
 import { UPGRADE_INFO } from '../play/upgrades';
-import { KIND_COLOUR, KIND_ICON, UPGRADE_ART, bagIcon, flame, scooterIcon, stars } from './art';
-import { sMarkSmall } from './brand';
-import { Callouts, worth } from './callout';
+import { KIND_COLOUR, KIND_ICON, UPGRADE_ART, bagIcon, scooterIcon, stars } from './art';
+import { Callouts, SLAM, worth } from './callout';
 import './callout.css';
-import { OUT, SPRING, type Refs, bump, cssVar, digits, el, flag, isCalm, isCoarse, num, play, refs, text } from './dom';
-import { goalDone, goalsCard } from './cards';
+import './hud.css';
+import { type Refs, bump, cssVar, digits, el, flag, isCalm, num, play, refs, text } from './dom';
+import { goalsCard } from './cards';
 import type { Progress } from '../play/progress-run';
-import { BUMP_WORDS, HEAT_WORDS, STAMP_WORDS, TRAIT_WORDS, esc, money } from './words';
+import { BUMP_WORDS, HIT_WORDS, KIND_SHORT, STAMP_WORDS, TRAIT_WORDS, esc, money } from './words';
 
 const v3 = new THREE.Vector3();
-const RING = 2 * Math.PI * 27;
-const MAX_ARROWS = 7;
+const MAX_TABS = 5, PULL = 'cubic-bezier(.1,.9,.2,1)', LEAVE = 'cubic-bezier(.6,0,.9,.4)';
+const HEAT_INK = ['#ffae1f', '#ffae1f', '#f08a2c', '#e2603f', '#e8342f'];
+/** desk: a monitor. port: taller than wide. land: a phone on its side. */
+type Kind = 'desk' | 'port' | 'land';
+type Edge = 'l' | 'r' | 't' | 'b';
 
-interface Slip { root: HTMLElement; k: Refs; order: ActiveOrder; pay: number; tell: number }
-interface Arrow { root: HTMLElement; tip: HTMLElement; icon: HTMLElement; kind: ChaserKind | null; on: boolean; x: number; y: number }
+interface Tab { root: HTMLElement; icon: HTMLElement; kind: ChaserKind | null; edge: Edge | ''; at: number }
 
 export class Hud {
   readonly root: HTMLElement;
-  private k: Refs;
-  private slip: Slip | null = null;
-  private pips: Element[] = [];
-  private arrows: Arrow[] = [];
-  private shown = 0; private eventT = 0; private whoT = 0; private hurtT = 0; private w = 1; private h = 1; private rem = 16;
-  private calls: Callouts; private side = 1; private bx = 0; private by = 0; private mute = 0; private payT = 0; private endT = 0; private word = -1;
-  private near: (Chaser | null)[] = new Array(MAX_ARROWS).fill(null); private nearD = new Float32Array(MAX_ARROWS);
-  private hpEls: HTMLElement[] = []; private passiveCount = -1; private heldId: UpgradeId | null = null;
-  private cause = ''; private goalsWait = false; private kickT = 0; private sx = 0; private sy = 0;
+  private k: Refs; private kind: Kind = 'desk'; private p = 1;
+  private w = 1; private h = 1;
+  private calls: Callouts; private tabs: Tab[] = []; private edges: HTMLCanvasElement;
+  private shown = 0; private hurtT = 0; private payT = 0; private endT = 0; private doneT = 0; private pay = 0;
+  /** seconds left awake, frozen with the game because they only run down in update */
+  private noteT = 0; private rideT = 0; private kitT = 0; private lostT = 0; private lost = ''; private hit = '';
+  private fresh = false; private noteAfter: ActiveOrder | null = null; private noteOf: ActiveOrder | null = null; private bested = false;
+  private near: (Chaser | null)[] = new Array(MAX_TABS).fill(null); private nearD = new Float32Array(MAX_TABS);
+  private steps: HTMLElement[] = []; private hpEls: HTMLElement[] = []; private passiveCount = -1; private heldId: UpgradeId | null = null; private lit = 0;
+  private cause = ''; private goalsWait = false; private sx = 0; private sy = 0;
   private boxes: DOMRect[] = []; private boxT = 0;
 
   constructor(private ctx: GameCtx, private store: Store, private progress: Progress) {
-    this.root = el(`<div class="hud" hidden>
-      <div class="slips" data-k="slips"></div>
-      <div class="heat" data-k="heat"><div class="flames" data-k="flames">${[0, 1, 2, 3, 4].map((i) => `<i>${flame(i)}</i>`).join('')}</div><div class="heat-word" data-k="heatWord"></div><div class="who off" data-k="who"></div></div>
-      <div class="cash" data-k="till"><div class="cash-tag" data-k="cash"><small>Rs</small><b data-k="earn">0</b></div><div class="gain" data-k="gain"></div><div class="banked" data-k="banked"></div><div class="tobest" data-k="tobest"></div></div>
-      <div class="ride" data-k="ride"><div class="row">${scooterIcon}<div class="hp" data-k="hp"></div></div><div class="row" data-k="bagrow">${bagIcon}<div class="bag"><i data-k="bag"></i></div></div><b class="last-hit">One more hit!</b></div>
-      <div class="kit"><div class="passives" data-k="passives"></div><div class="held" data-k="held" hidden>
-        <svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="27"/><circle data-k="charge" cx="32" cy="32" r="27" stroke-dasharray="${RING}"/></svg><div class="held-art" data-k="heldArt"></div><kbd>E</kbd><span data-k="heldName"></span></div></div>
+    this.root = el(`<div class="hud" hidden><canvas class="hd-edge"></canvas>
       <div class="arrows" data-k="arrows"></div>
-      <div class="mult" data-k="mult"><div class="mult-disc" data-k="disc"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27"/><circle data-k="hold" cx="32" cy="32" r="27" stroke-dasharray="${RING}"/></svg><small>Pay</small><b data-k="multN">x1.0</b></div><div class="event" data-k="event"></div><div class="kick" data-k="kick"></div></div>
+      <div class="hd-note" data-k="note"></div>
+      <div class="slip gone" data-k="slip"><div class="hd-sec" data-k="cell"><b data-k="sec"></b><i class="hd-bag">${bagIcon}</i><i class="hd-foe" data-k="foe"></i><svg class="hd-tick" viewBox="0 0 40 40" aria-hidden="true"><path class="ok" d="M7 21L17 31L34 10"/><path class="no" d="M9 9L31 31M31 9L9 31"/></svg></div>
+        <div class="hd-dst"><small data-k="todo"></small><b data-k="dest"></b><span data-k="m"></span></div><div class="hd-rule"><i data-k="rule"></i></div></div>
+      <div class="heat" data-k="heat" role="img" aria-label="Heat">${HEAT_INK.map((c, i) => `<i style="--c:${c};--d:${14 + i * 8}%"><u></u></i>`).join('')}</div>
+      <div class="cash" data-k="cash"><small>Rs</small><b data-k="earn">0</b></div>
+      <div class="mult" data-k="mult"><svg viewBox="0 0 84 84" aria-hidden="true"><circle class="hd-slip" data-k="off" cx="42" cy="42" r="33"/><circle class="hd-disc" cx="42" cy="42" r="32"/><path class="hd-cross" d="M42 0V12M42 72V84M0 42H12M72 42H84"/><path class="hd-cross two" d="M42 0V12M42 72V84M0 42H12M72 42H84"/><circle class="hd-hold" data-k="hold" cx="42" cy="42" r="28" pathLength="100" stroke-dasharray="100" transform="rotate(-90 42 42)"/></svg><small>Pay</small><b data-k="multN">x1.0</b></div>
+      <div class="hd-lost" data-k="lost"></div>
+      <div class="ride" data-k="ride">${scooterIcon}<div class="hp" data-k="hp"></div><div class="hd-food" data-k="bagrow">${bagIcon}<div class="bag"><i data-k="bag"></i></div></div></div>
+      <div class="passives" data-k="passives"></div>
+      <div class="held" data-k="held" hidden><i class="hd-plate"></i><i class="hd-art" data-k="heldArt"></i><i class="hd-cover"><u data-k="charge"></u></i><kbd>E</kbd><span data-k="heldName"></span></div>
+      <div class="pull" data-k="pull"><b>Pull away!</b><i><u data-k="bust"></u></i></div>
       <div class="fly" data-k="fly"></div>
-      <div class="pull" data-k="pull"><b>PULL AWAY!</b><i><u data-k="bust"></u></i></div>
-      <div class="reviews-pop" data-k="reviews"></div>
       <div class="slam" data-k="slam"></div>
     </div>`);
-    const k = (this.k = refs(this.root));
-    this.pips = [...k.flames.children];
-    for (let i = 0; i <= MAX_ARROWS; i++) {
-      const a = el(`<div class="arrow${i ? '' : ' target'}"><div class="tip"></div><div class="disc">${i ? '' : bagIcon}</div>${i ? '' : '<b></b>'}</div>`);
-      k.arrows.append(a);
-      this.arrows.push({ root: a, tip: a.children[0] as HTMLElement, icon: a.children[1] as HTMLElement, kind: null, on: false, x: 0, y: 0 });
+    const k = (this.k = refs(this.root)); this.edges = this.root.querySelector('.hd-edge')!;
+    this.steps = [...k.heat.querySelectorAll<HTMLElement>('u')];
+    for (let i = 0; i <= MAX_TABS; i++) {
+      const a = el(i ? '<div class="arrow"><i class="tip"></i><i class="hd-ic"></i></div>' : '<div class="arrow target"><i class="tip"></i><i class="hd-ic"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4L34 33L20 26L6 33Z"/></svg></i><b></b></div>');
+      k.arrows.append(a); this.tabs.push({ root: a, icon: a.children[1] as HTMLElement, kind: null, edge: '', at: 0 });
     }
-    this.calls = new Callouts(ctx, store, () => this.riding, (s) => this.who(s));
-    k.heat.append(this.calls.late); k.slam.before(this.calls.stage); k.reviews.before(this.calls.strips);
+    this.calls = new Callouts(ctx, store, () => this.riding);
+    k.cash.before(this.calls.late, this.calls.notices); k.pull.before(this.calls.strips);
     this.wire();
   }
   private get riding(): boolean { return this.ctx.run.phase !== 'title' && !this.root.hidden; }
 
-  resize(w: number, h: number, rem: number): void { this.w = w; this.h = h; this.rem = rem; this.boxT = 0; }
+  resize(w: number, h: number, _rem: number): void {
+    const kind: Kind = h > w && w <= 1100 ? 'port' : h < 500 ? 'land' : 'desk';
+    this.w = w; this.h = h; this.boxT = 0; this.kind = kind;
+    this.p = kind === 'port' ? (w > 700 ? 1.25 : 1) : kind === 'land' ? 0.84 : Math.max(0.8, Math.min(1.3, h / 900));
+    this.calls.left = kind === 'land'; this.calls.small = kind !== 'desk';
+    this.root.classList.remove('desk', 'port', 'land'); this.root.classList.add(kind);
+    this.root.style.setProperty('--p', `${this.p}px`);
+    if (this.root.parentElement) { this.root.parentElement.dataset.lay = kind; this.root.parentElement.style.setProperty('--p', `${this.p}px`); }
+    // Red dots that swell into the four corners. Printed once, then only its opacity moves.
+    const c = this.edges, pitch = kind === 'desk' ? 15 : 11, reach = kind === 'desk' ? 270 : 150; c.width = w; c.height = h;
+    const g = c.getContext('2d')!; g.fillStyle = '#e8342f'; g.beginPath();
+    for (let j = 0; j * pitch * 0.5 < h + pitch; j++) for (let i = 0; i * pitch < w + pitch; i++) {
+      const x = (i + (j % 2) * 0.5) * pitch, y = j * pitch * 0.5, v = Math.min(1, (1 - (Math.min(x, w - x) + Math.min(y, h - y)) / reach) * 1.25);
+      if (v > 0.08) { g.moveTo(x + pitch * 0.55 * v, y); g.arc(x, y, pitch * 0.55 * v, 0, 7); }
+    }
+    g.fill();
+  }
 
   private wire(): void {
-    const { bus } = this.ctx, k = this.k;
-    const riding = () => this.riding;
-    bus.on('orderNew', (e) => { if (riding()) this.newSlip(e.order); });
-    bus.on('orderPickup', (e) => { if (this.slip?.order === e.order) { flag(this.slip.root, 'dropping', true); this.tell(this.slip); play(k.bagrow, [{ transform: 'translateY(-3.5rem) scale(1.7) rotate(-14deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 380, SPRING, 80); play(this.slip.k.dest, [{ transform: 'translateX(-1rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240, OUT); } });
-    bus.on('orderDamage', () => { if (riding()) play(k.bagrow, [{ transform: 'translateX(-.5rem)' }, { transform: 'translateX(.35rem)' }, { transform: 'none' }], 220); });
-    bus.on('orderDone', (e) => { if (riding()) this.done(e.result); });
+    const { bus } = this.ctx, k = this.k, on = () => this.riding;
+    bus.on('orderNew', () => { if (on()) this.fresh = true; });
+    bus.on('orderPickup', (e) => {
+      if (!on()) return;
+      const s = e.order.spec; this.wakeRide();
+      this.note(`<p>${esc(s.dish)} for ${esc(s.customer)}</p>${s.note ? `<q>${esc(s.note)}</q>` : ''}${s.source === 'live' ? '<i class="src live">live</i>' : ''}${this.traits(e.order)}`, 3, e.order);
+      play(k.cell, [{ transform: 'scale(1.5) rotate(-8deg)' }, { transform: 'none' }], 260, SLAM);
+      play(k.dest, [{ transform: 'translateX(-1rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
+    });
+    // Two kinds of order go wrong right at the door, so their rule comes back there.
+    bus.on('orderNear', (e) => {
+      const t = e.order.spec.traits; if (!on() || e.order.phase !== 'toDrop') return;
+      const s = t.includes('cash') ? 'Stop inside the ring' : t.includes('quiet') ? "Don't honk here" : ''; if (s) this.note(`<p><b class="hd-tag">${TRAIT_WORDS[t.includes('cash') ? 'cash' : 'quiet'][0]}</b> ${s}</p>`, 3, e.order);
+    });
+    bus.on('orderDamage', () => { if (on()) { this.wakeRide(); play(k.bagrow, [{ transform: 'translateX(-.5rem)' }, { transform: 'translateX(.35rem)' }, { transform: 'none' }], 220); } });
+    bus.on('orderDone', (e) => { if (on()) this.done(e.result); });
     bus.on('heat', (e) => {
-      if (!riding()) return;
-      const p = this.pips[Math.max(0, e.level - 1)];
-      if (p) play(p, [{ transform: 'scale(1.9) rotate(-12deg)' }, { transform: 'scale(1)' }], 350);
+      if (!on() || !e.up) return;
+      const s = this.steps[Math.max(0, e.level - 1)]?.parentElement; if (s) play(s, [{ transform: 'scale(1.7)' }, { transform: 'none' }], 260, SLAM);
+      if (this.kind === 'port') play(k.heat, [{ transform: 'translateX(-10px)' }, { transform: 'none' }], 240, SLAM);
     });
     bus.on('multiplier', (e) => {
-      if (!riding()) return;
-      this.event(e.delta < 0 ? BUMP_WORDS[e.reason] ?? e.reason : e.reason, e.delta, e.delta >= 0 ? 'good' : 'bad');
-      bump(k.disc, e.delta >= 0 ? 1.3 : 0.7);
+      if (!on()) return;
+      const up = e.delta >= 0, why = up ? e.reason : BUMP_WORDS[e.reason] ?? e.reason;
+      if (Math.abs(e.delta) >= 0.05) this.calls.say(`${why} ${up ? '+' : '\u2212'}${Math.abs(e.delta).toFixed(1)}`, 1, up ? 'good' : 'bad');
+      play(k.mult, [{ transform: `scale(${up ? 1.22 : 0.8})` }, { transform: 'none' }], 260, SLAM);
     });
-    bus.on('bank', (e) => { if (riding()) this.bank(e.tier, e.bonus); });
-    // The label moves off the wreck it is about.
-    bus.on('chaserWreck', (e) => { const p = this.ctx.player; if (Math.hypot(e.x - p.x, e.z - p.z) < 14) this.side = e.x > p.x ? -1 : 1; });
-    bus.on('driftBoost', (e) => {
-      if (!riding()) return;
-      this.kickT = 0.65;
-      text(k.kick, e.tier > 1 ? 'Big kick!' : 'Kick!'); flag(k.kick, 'max', e.tier > 1);
-      k.kick.animate([{ transform: 'translateX(-1rem) skewX(-14deg) scale(.5)', opacity: 0 }, { transform: `skewX(-14deg) scale(${e.tier > 1 ? 1.25 : 1.05})`, opacity: 1, offset: 0.16 }, { transform: 'skewX(-14deg)', opacity: 1, offset: 0.7 }, { transform: 'translateX(1.6rem) skewX(-24deg)', opacity: 0 }], { duration: 620, easing: 'ease-out' });
+    bus.on('bank', (e) => {
+      if (!on()) return;
+      this.calls.say(`${['', 'Pay streak', 'Kit refilled', 'Scooter fixed'][e.tier]} +Rs ${e.bonus}`, 2, 'good');
+      if (e.tier >= 2 && !k.held.hidden) play(k.held, [{ transform: 'scale(1.35) rotate(10deg)' }, { transform: 'none' }], 300, SLAM, 460);
+      if (e.tier >= 3) this.wakeRide();
     });
-    this.progress.onGoal = (g) => { if (riding()) { this.calls.paper(() => goalDone(g), 2.6); bus.emit('uiBlip', { kind: 'ok' }); } };
+    bus.on('driftBoost', (e) => { if (on()) this.calls.say(e.tier > 1 ? 'Big kick!' : 'Kick!', 1, 'good'); });
+    this.progress.onGoal = (g) => { if (on()) { this.calls.say(`Goal done +Rs ${g.pay}`, 2, 'good'); bus.emit('uiBlip', { kind: 'ok' }); } };
+    bus.on('impact', (e) => { if (e.strength > 6) this.hit = e.with; });
     bus.on('playerHurt', (e) => {
-      if (!riding()) return;
-      this.hurtT = 1; const lost = this.hpEls[e.hp];
-      if (lost) play(lost, [{ transform: 'scale(1.8) rotate(20deg)' }, { transform: 'none' }], 320);
-      play(k.ride, [{ transform: 'translateY(-.7rem) rotate(-3deg)' }, { transform: 'none' }], 300);
+      if (!on()) return;
+      this.hurtT = 1; this.wakeRide(); if (e.hp <= 0) return;
+      const why = e.by && (!this.hit || this.hit === 'chaser') ? KIND_SHORT[e.by] : HIT_WORDS[this.hit] ?? (e.by ? KIND_SHORT[e.by] : 'Crash');
+      this.lost = e.hp === 1 ? 'One more hit!' : `${why}: ${e.hp} left`; this.lostT = e.hp === 1 ? 1.7 : 1.3;
+      const gone = this.hpEls[e.hp]; if (gone) play(gone, [{ transform: 'scale(1.9) rotate(20deg)' }, { transform: 'none' }], 320);
     });
-    bus.on('bite', () => { this.hurtT = Math.max(this.hurtT, 0.55); });
+    bus.on('bite', () => { this.hurtT = Math.max(this.hurtT, 0.55); if (on()) this.wakeRide(); });
     bus.on('upgradeUsed', (e) => {
-      if (!riding()) return;
-      if (e.id === this.heldId) play(k.held, [{ transform: 'scale(.72) rotate(-14deg)' }, { transform: 'scale(1.18)' }, { transform: 'none' }], 340);
-      this.event(UPGRADE_INFO[e.id].name + '!', 0, 'good');
+      if (!on()) return;
+      if (e.id === this.heldId) play(k.held, [{ transform: 'scale(.72) rotate(-14deg)' }, { transform: 'scale(1.18)' }, { transform: 'none' }], 320);
+      this.calls.say(`${UPGRADE_INFO[e.id].name}!`, 1, 'good');
     });
-    bus.on('upgradePicked', (e) => { if (riding() && this.goalsWait) this.showGoals(); if (riding()) requestAnimationFrame(() => { const t = UPGRADE_INFO[e.id].type === 'active' ? k.held : k.passives.lastElementChild; if (t) play(t, [{ transform: 'scale(2.2) rotate(-16deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 340); }); });
+    bus.on('upgradePicked', () => { if (!on()) return; this.kitT = 3; if (this.goalsWait) this.showGoals(true); });
     bus.on('runEnd', (s) => { this.cause = s.cause; });
   }
 
   /** The run has already begun when this is called, so the first order is read from it. */
   show(): void {
     const { run } = this.ctx, k = this.k;
-    k.slips.textContent = ''; k.reviews.textContent = ''; text(k.event, ''); text(k.who, ''); k.gain.textContent = ''; k.slam.textContent = ''; k.banked.textContent = ''; k.fly.textContent = '';
-    this.slip = null; this.shown = run.earnings; this.eventT = this.whoT = this.hurtT = this.mute = this.payT = this.endT = 0; this.cause = ''; this.word = -1; this.calls.reset();
-    this.passiveCount = -1; this.heldId = null; k.held.hidden = true;
-    // A first-time rider has enough to read, so the goals wait for the first drop.
+    k.slam.textContent = k.fly.textContent = ''; k.note.replaceChildren(); this.calls.reset();
+    this.shown = run.earnings; this.hurtT = this.payT = this.endT = this.doneT = this.noteT = this.kitT = this.lostT = 0; this.cause = this.lost = this.hit = '';
+    this.rideT = 3; this.noteAfter = this.noteOf = null; this.passiveCount = -1; this.heldId = null; k.held.hidden = true; this.lit = 0;
+    this.bested = false; this.fresh = !!run.order; this.pay = run.order ? worth(run.order, run) : 0;
+    // A first-time rider has enough to read, so the goals wait for the first upgrade.
     this.goalsWait = !this.store.data.seenIntro; if (!this.goalsWait) this.showGoals();
-    digits(k.earn, run.earnings, money); flag(this.root, 'over', false);
+    digits(k.earn, run.earnings, money); flag(this.root, 'over', false); flag(this.root, 'free', run.mode === 'free');
     this.root.hidden = false;
-    if (run.order) this.newSlip(run.order);
-    play(k.heat, [{ transform: 'translateY(-4rem)' }, { transform: 'none' }], 340, SPRING, 60);
-    play(k.ride, [{ transform: 'translateY(6rem)' }, { transform: 'none' }], 340, SPRING, 120);
-    play(k.cash, [{ transform: 'translateX(9rem)' }, { transform: 'none' }], 340, SPRING, 90);
+    play(k.heat, [{ transform: this.kind === 'port' ? 'translateX(140%)' : 'translateY(-140%)' }, { transform: 'none' }], 240, PULL, 60);
+    play(k.cash, [{ transform: 'translateY(-140%)' }, { transform: 'none' }], 240, PULL, 120);
+    const mini = this.root.querySelector('.mini'); if (mini) play(mini, [{ transform: 'translate(70%,70%)' }, { transform: 'translate(4%,4%)' }], 280, PULL, 200);
   }
-  private showGoals(): void { this.goalsWait = false; if (this.progress.goals.length) this.calls.paper(() => goalsCard(this.progress.goals), 3); }
-
-  /** What a banked multiplier buys on top of the cash. */
-  private bank(tier: 1 | 2 | 3, bonus: number): void {
-    const { k } = this, b = el(`<span class="t${tier}">${['', 'Pay streak bonus', 'Kit refilled', 'Scooter fixed'][tier]} <b>+Rs ${bonus}</b></span>`);
-    k.banked.replaceChildren(b);
-    b.animate([{ transform: 'translateY(-.8rem) scale(.7)', opacity: 0 }, { transform: 'none', opacity: 1, offset: 0.08 }, { transform: 'none', opacity: 1, offset: 0.9 }, { opacity: 0 }], { duration: 2400, delay: 700, fill: 'both', easing: 'ease-out' }).onfinish = () => b.remove();
-    if (tier >= 2 && !k.held.hidden) play(k.held, [{ transform: 'scale(1.35) rotate(10deg)' }, { transform: 'none' }], 360, SPRING, 460);
-    if (tier >= 3) play(k.ride, [{ transform: 'scale(1.14) rotate(-3deg)' }, { transform: 'none' }], 360, SPRING, 460);
+  /** Mid-ride on a phone there is no room for the paper, so it only says where to look. */
+  private showGoals(riding = false): void {
+    this.goalsWait = false; if (!this.progress.goals.length) return;
+    if (riding && this.kind !== 'desk') this.calls.say('Shift goals are in Pause', 2); else this.calls.paper(() => goalsCard(this.progress.goals), 3);
   }
+  hide(): void { this.root.hidden = true; }
+  private wakeRide(): void { this.rideT = 3; }
 
-  /** The sum prints behind the scooter, then flies into the price tag and pays. */
+  private traits(o: ActiveOrder): string { return o.spec.traits.map((t) => `<p><b class="hd-tag">${TRAIT_WORDS[t][0]}</b> ${TRAIT_WORDS[t][1]}</p>`).join(''); }
+  /** The one fold-out under the order strip. A newer note takes its place. */
+  private note(html: string, hold: number, of: ActiveOrder | null): void { this.k.note.innerHTML = html; this.noteT = hold; this.noteOf = of; this.boxT = 0; }
+  private newNote(o: ActiveOrder): void { this.note(`<p>Pays <b>Rs <span data-k="pay">${money(this.pay)}</span></b></p>${this.traits(o)}`, 2.6, o); }
+
+  /** The sum prints beside the scooter, then flies into the money box and pays. */
   private sum(r: OrderResult): void {
-    const f = this.k.fly, up = Math.cos(this.ctx.player.h) < 0, m = r.multiplier > 1.04;
+    const f = this.k.fly, up = Math.cos(this.ctx.player.h) < 0, m = r.multiplier > 1.04, u = this.p * 16;
     f.innerHTML = m ? `Rs ${money(r.pay / r.multiplier)} <em>x${r.multiplier.toFixed(1)}</em> = <b>Rs ${money(r.pay)}</b>` : `<b>Rs ${money(r.pay)}</b>`;
-    const x = Math.max(this.rem * 11, Math.min(this.w - this.rem * 11, this.sx)), y = this.sy + this.rem * (up || this.sy < this.rem * 14 ? 5.5 : -7.5);
-    const from = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translateX(-50%)`, to = `translate(${(this.w - this.rem * (isCoarse() ? 9 : 6)).toFixed(0)}px,${(this.rem * 1.8).toFixed(0)}px) translateX(-50%)`;
+    const x = Math.max(u * 10, Math.min(this.w - u * 10, this.sx)), y = this.sy + u * (up || this.sy < u * 14 ? 5.5 : -7.5), b = this.k.cash.getBoundingClientRect();
+    const from = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translateX(-50%)`, to = `translate(${(b.left + b.width / 2).toFixed(0)}px,${(b.top + b.height * 0.2).toFixed(0)}px) translateX(-50%)`;
     this.payT = isCalm() ? 0 : 0.72;
     if (!isCalm()) f.animate([{ transform: `${from} scale(.4) rotate(-6deg)`, opacity: 0 }, { transform: `${from} scale(1.1)`, opacity: 1, offset: 0.16 }, { transform: `${from} scale(1)`, opacity: 1, offset: 0.58, easing: 'cubic-bezier(.6,0,.8,.6)' }, { transform: `${to} scale(.45)`, opacity: 1 }], { duration: 760 });
   }
 
-  hide(): void { this.root.hidden = true; }
-
-  private newSlip(o: ActiveOrder): void {
-    if (this.slip) this.slip.root.remove();
-    const s = o.spec;
-    const root = el(`<div class="slip paper"><div class="paper-in">
-      <div class="slip-top">${sMarkSmall()}<span class="todo"><em class="t-pick">Pick up from</em><em class="t-drop">Deliver to</em><em class="t-thief">Stolen! Ram the thief</em></span><span class="metres"><b data-k="m">0</b> m</span></div>
-      <div class="slip-main"><div class="dest" data-k="dest"></div><div class="time" data-k="time"><b data-k="sec">0</b><small data-k="tl">sec</small><em>Clock starts at pickup</em></div></div>
-      <div class="told"><div class="note">\u201c${esc(s.note)}\u201d</div><div class="cust">${esc(s.customer)}<span class="what">, ${esc(s.dish)}</span>${s.source === 'live' ? ' <i class="src live">live</i>' : ''}</div></div>
-      <div class="foot"><span class="pays" data-k="pays">Pays Rs <b data-k="pay">0</b></span>${s.traits.map((t) => `<span class="trait"><b>${TRAIT_WORDS[t][0]}</b><i>${TRAIT_WORDS[t][1]}</i></span>`).join('')}</div>
-    </div></div>`);
-    this.k.slips.append(root);
-    const s2 = (this.slip = { root, k: refs(root), order: o, pay: worth(o, this.ctx.run), tell: 0 });
-    flag(root, 'dropping', o.phase === 'toDrop'); if (o.phase === 'toDrop') this.tell(s2); else this.underSlip(root);
-    play(root, [{ transform: 'translateX(-115%) rotate(-7deg)' }, { transform: 'none' }], 350);
-  }
-
-  /** The customer's joke gets the whole slip once, with the food in hand. Then it folds down to what a rider needs. */
-  private tell(s: Slip): void { s.tell = 3.2; flag(s.root, 'telling', true); this.underSlip(s.root); }
-
   private done(r: OrderResult): void {
-    const s = this.slip;
-    this.mute = 0.6; this.eventT = 0; this.calls.hush();
-    if (s) {
-      this.slip = null; flag(s.root, 'telling', false);
-      const good = r.outcome === 'perfect' || r.outcome === 'good';
-      const st = el(`<div class="stamp thump ${good ? 'pink' : 'red'}"><span>${STAMP_WORDS[r.outcome]}</span></div>`);
-      s.root.append(st); s.root.classList.add('stamped');
-      play(st, [{ transform: 'translate(-50%,-50%) rotate(-22deg) scale(2.6)', opacity: 0 }, { transform: 'translate(-50%,-50%) rotate(-9deg) scale(1)', opacity: 1 }], 200, 'cubic-bezier(.5,0,.9,.6)');
-      play(s.root, [{ transform: 'none' }, { transform: 'translateY(.4rem) rotate(1deg)' }, { transform: 'none' }], 160, OUT, 190);
-      const out = s.root.animate([{ transform: 'none', opacity: 1 }, { transform: isCalm() ? 'none' : 'translateX(-120%) rotate(-9deg)', opacity: isCalm() ? 0 : 1 }], { duration: 280, delay: 1000, easing: 'cubic-bezier(.6,-.3,.8,.5)', fill: 'forwards' });
-      out.onfinish = () => s.root.remove();
-    }
-    if (r.pay > 0) {
-      this.sum(r); const g = el(`<span>+Rs ${money(r.pay)}</span>`);
-      this.k.gain.replaceChildren(g);
-      g.animate([{ transform: 'translateY(1.4rem) scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1, offset: 0.12 }, { transform: 'none', opacity: 1, offset: 0.85 }, { transform: 'translateY(-1.2rem)', opacity: 0 }], { duration: 2200, delay: 720, fill: 'both', easing: 'ease-out' });
-    }
+    const { k } = this, good = r.outcome === 'perfect' || r.outcome === 'good';
+    this.calls.hush(); this.doneT = 0.95; this.noteT = 0;
+    flag(k.slip, 'won', good); flag(k.slip, 'lostit', !good); text(k.dest, STAMP_WORDS[r.outcome]); num(k.m, -1, () => ''); text(k.todo, '');
+    play(k.cell, [{ transform: 'scale(1.7) rotate(-12deg)' }, { transform: 'none' }], 260, SLAM);
+    if (r.pay > 0) this.sum(r);
     if (!this.store.data.seenIntro) { this.store.data.seenIntro = true; this.store.save(); }
     if (r.review) this.review(r.review);
   }
-
-  /** The review sits just under the slip, however long the note was. */
-  private underSlip(slip: HTMLElement | null): void { this.boxT = 0; this.root.style.setProperty('--rt', `${(slip?.offsetHeight ?? 220) + this.rem * 2.6}px`); }
-
-  private review(r: Review): void {
-    const c = el(`<div class="review paper"><div class="paper-in">${stars(r.stars)}<p>${esc(r.text)}</p><footer>${esc(r.customer)}${r.source === 'live' ? ' <i class="src live">live</i>' : ''}</footer></div></div>`);
-    this.underSlip(this.k.slips.lastElementChild as HTMLElement | null);
-    this.k.reviews.replaceChildren(c);
-    play(c, [{ transform: 'translate(-110%, 1rem) rotate(-12deg)' }, { transform: 'rotate(-1.500deg)' }], 340, SPRING, 380);
-    const out = c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, delay: 4500, fill: 'forwards' });
-    out.onfinish = () => c.remove();
-  }
-
-  private who(s: string): void { text(this.k.who, s); this.whoT = 2.6; this.boxT = 0; play(this.k.who, [{ transform: 'translateY(-.6rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220, OUT); }
-
-  private event(s: string, delta: number, tone: 'good' | 'bad' | 'info'): void {
-    const e = this.k.event;
-    text(e, Math.abs(delta) >= 0.05 ? `${s} ${delta > 0 ? '+' : '\u2212'}${Math.abs(delta).toFixed(1)}` : s);
-    flag(e, 'bad', tone === 'bad'); this.eventT = 1.5;
-    play(e, [{ transform: 'translateX(-.8rem) scale(.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200);
-  }
+  private review(r: Review): void { this.note(`<p class="hd-from">${stars(r.stars)}<span>${esc(r.customer)}</span>${r.source === 'live' ? '<i class="src live">live</i>' : ''}</p><q>${esc(r.text)}</q>`, 3.4, null); }
 
   update(camera: THREE.PerspectiveCamera, route: FlowField, dt: number): void {
-    const { ctx, k } = this, r = ctx.run, p = ctx.player, playing = r.phase === 'playing';
+    const { ctx, k } = this, r = ctx.run, p = ctx.player, playing = r.phase === 'playing', live = playing || r.phase === 'ending', step = playing ? dt : 0;
     // Heat
-    for (let i = 0; i < 5; i++) cssVar(this.pips[i] as HTMLElement, '--f', Math.max(0, Math.min(1, r.heat - i)));
-    const lv = Math.min(5, Math.floor(r.heat));
-    if (lv !== this.word) { this.word = lv; text(k.heatWord, HEAT_WORDS[lv]); k.heatWord.dataset.lv = String(lv); }
-    this.whoT -= dt; flag(k.who, 'off', this.whoT <= 0);
-    // Earnings roll up like a meter
-    this.payT -= dt; this.mute -= dt; flag(k.arrows, 'dim', this.mute > 0);
+    for (let i = 0; i < 5; i++) cssVar(this.steps[i], '--f', Math.max(0, Math.min(1, r.heat - i)));
+    // Money rolls up like a meter
+    this.payT -= dt;
     if (this.shown !== r.earnings && this.payT <= 0) {
       const d = r.earnings - this.shown;
       this.shown = Math.abs(d) < 1 ? r.earnings : this.shown + d * Math.min(1, dt * 7);
       if (digits(k.earn, Math.round(this.shown), money) && this.shown === r.earnings) bump(k.cash, 1.12);
     }
+    flag(k.cash, 'long', r.earnings >= 10000);
     const best = this.store.data.best[this.store.bestKey(r.mode)] ?? 0;
-    if (r.mode !== 'free' && best > 0 && r.earnings >= best * 0.85) num(k.tobest, r.earnings > best ? -1 : best - r.earnings, (n) => (n < 0 ? 'New best!' : `Rs ${money(n)} to your best`));
-    else num(k.tobest, 0, () => '');
-    flag(k.tobest, 'got', r.earnings > best && best > 0);
-    // Scooter and bag
-    if (this.hpEls.length !== r.maxHp) { k.hp.innerHTML = '<i></i>'.repeat(r.maxHp); this.hpEls = [...k.hp.children] as HTMLElement[]; }
-    for (let i = 0; i < this.hpEls.length; i++) flag(this.hpEls[i], 'gone', i >= r.scooterHp);
-    flag(k.ride, 'low', r.scooterHp === 1 && playing);
-    const carrying = r.order?.phase === 'toDrop';
-    flag(k.bagrow, 'none', !carrying); cssVar(k.bag, '--v', carrying ? r.order!.condition / 100 : 0); flag(k.bag, 'low', carrying && r.order!.condition < 45);
-    // Kit
-    const held = r.active?.id ?? null;
-    if (held !== this.heldId) { this.heldId = held; k.held.hidden = !held; if (held) { k.heldArt.innerHTML = UPGRADE_ART[held].art; k.heldArt.style.background = UPGRADE_ART[held].plate; text(k.heldName, UPGRADE_INFO[held].name); } }
-    if (r.active) { cssVar(k.charge, '--c', r.active.charge); flag(k.held, 'ready', r.active.charge >= 1); }
-    if (r.upgrades.length !== this.passiveCount) { this.passiveCount = r.upgrades.length; k.passives.innerHTML = r.upgrades.map((u) => `<i title="${UPGRADE_INFO[u].name}" style="background:${UPGRADE_ART[u].plate}">${UPGRADE_ART[u].art}</i>`).join(''); }
-    // Slip
-    const s = this.slip;
-    if (s) {
-      if (s.tell > 0 && playing && (s.tell -= dt) <= 0) { flag(s.root, 'telling', false); this.underSlip(s.root); }
-      const o = s.order, thief = o.stolenBy !== null, t = o.phase === 'toPickup' ? o.pickup : o.drop;
-      let who: Chaser | null = null;
-      if (thief) for (const c of ctx.chasers) if (c.id === o.stolenBy) who = c;
-      text(s.k.dest, who ? who.name : t.name);
-      const m = route.metres(p.x, p.z);
-      num(s.k.m, who ? Math.round(Math.hypot(who.x - p.x, who.z - p.z)) : m > 1e6 ? Math.round(Math.hypot(t.x - p.x, t.z - p.z)) : Math.round(m / 10) * 10, String);
-      const pay = worth(o, r); s.pay = Math.abs(pay - s.pay) < 1 ? pay : s.pay + (pay - s.pay) * Math.min(1, dt * 6);
-      digits(s.k.pay, Math.round(s.pay), money); flag(s.k.pays, 'up', r.multiplier > 1.04);
-      const left = Math.ceil(o.timeLeft);
-      if (digits(s.k.sec, left, (n) => String(Math.abs(n))) && left <= 10 && left > 0 && carrying && !isCalm()) bump(s.k.sec, 1.18);
-      text(s.k.tl, left <= 0 ? 'sec late' : 'sec');
-      flag(s.k.time, 'soon', carrying && left <= 12); flag(s.k.time, 'shake', carrying && left <= 6); flag(s.k.time, 'late', left <= 0); flag(s.root, 'theft', thief);
-    }
-    // Damage frame
-    this.hurtT = Math.max(0, this.hurtT - dt * 2.2);
-    // Beside the scooter
+    if (!this.bested && r.mode !== 'free' && best > 0 && r.earnings > best) { this.bested = true; this.calls.say('New best!', 2, 'good'); }
+    // Pay target
+    flag(k.mult, 'up', live && r.multiplier > 1.04);
+    if (r.multiplier > 1.04) { digits(k.multN, Math.round(r.multiplier * 10), (n) => `x${(n / 10).toFixed(1)}`); cssVar(this.root, '--hold', r.upgrades.includes('thermal') ? 1 : r.multiplierHold); }
+    this.scooter(step, playing); this.kit(step); this.slip(route, step, playing);
+    // Damage
+    this.hurtT = Math.max(0, this.hurtT - dt * 2.2); cssVar(this.edges, 'opacity', Math.min(1, this.hurt * 1.4)); this.hit = '';
     v3.set(p.x, p.y + 1, p.z).project(camera);
-    const sx = (v3.x * 0.5 + 0.5) * this.w, sy = (-v3.y * 0.5 + 0.5) * this.h;
-    this.sx = sx; this.sy = sy; this.eventT -= dt;
-    const showMult = playing && r.multiplier > 1.04 && this.mute <= 0;
-    flag(k.disc, 'off', !showMult); flag(k.event, 'off', this.eventT <= 0 || !playing || this.mute > 0);
-    this.kickT -= dt;
-    if (showMult || this.eventT > 0 || this.kickT > 0) {
-      // Behind the scooter, never on the road ahead. It changes sides only when the ride clearly does.
-      const ux = Math.sin(p.h), R = this.rem;
-      if (Math.abs(ux) > 0.45) this.side = ux > 0 ? -1 : 1;
-      if (sx > this.w - R * 13) this.side = -1; else if (sx < R * 13) this.side = 1;
-      const tx = this.side * R * (this.w < 700 ? 2.6 : 3.4), ty = R * (Math.cos(p.h) < -0.4 ? (this.h < 500 ? -0.8 : 1.2) : -3.6), e = Math.sign(this.bx) === this.side ? Math.min(1, dt * 9) : 1;
-      this.bx += (tx - this.bx) * e; this.by += (ty - this.by) * e;
-      flag(k.mult, 'left', this.side < 0);
-      k.mult.style.transform = `translate3d(${(sx + this.bx).toFixed(1)}px,${(sy + this.by).toFixed(1)}px,0)${this.side < 0 ? ' translateX(-100%)' : ''}`;
-      flag(k.disc, 'x2', r.multiplier >= 2 && r.multiplier < 3); flag(k.disc, 'x3', r.multiplier >= 3);
-      digits(k.multN, Math.round(r.multiplier * 10), (n) => `x${(n / 10).toFixed(1)}`);
-      cssVar(k.hold, '--c', r.upgrades.includes('thermal') ? 1 : r.multiplierHold);
-    }
+    const sx = (v3.x * 0.5 + 0.5) * this.w, sy = (-v3.y * 0.5 + 0.5) * this.h; this.sx = sx; this.sy = sy;
     const bust = playing && r.bust > 0.02;
     flag(k.pull, 'on', bust);
-    if (bust) { cssVar(k.bust, '--v', r.bust); k.pull.style.transform = `translate3d(${sx.toFixed(1)}px,${(sy + this.rem * 3.6).toFixed(1)}px,0) translateX(-50%)`; }
-    if (playing) this.calls.step(dt); this.measure(dt);
-    this.pointers(camera, playing, sx, sy, route);
+    if (bust) { cssVar(k.bust, '--v', r.bust); k.pull.style.transform = `translate3d(${sx.toFixed(1)}px,${(sy + this.p * 56).toFixed(1)}px,0) translateX(-50%)`; }
+    if (playing) this.calls.step(dt, bust);
+    this.measure(dt); this.pointers(camera, playing, sx, sy, route, dt);
     flag(this.root, 'over', r.phase === 'ending' || r.phase === 'summary');
     // The crash plays clean for a moment before the stamp lands under it.
     if (r.phase === 'ending' && this.cause && !k.slam.firstChild && (this.endT += dt) > 0.45) {
@@ -285,33 +220,86 @@ export class Hud {
       k.slam.append(w); play(w, [{ transform: 'rotate(-14deg) scale(3)', opacity: 0 }, { transform: 'rotate(-5deg) scale(1)', opacity: 1 }], 220, 'cubic-bezier(.5,0,.9,.6)');
     }
   }
-  /** On the last segment the red edge never quite leaves. */
-  get hurt(): number { const r = this.ctx.run; return this.root.hidden ? 0 : Math.max(this.hurtT, r.scooterHp === 1 && r.phase === 'playing' ? 0.3 : 0); }
+  /** On the last segment the red corners never quite leave. */
+  get hurt(): number { const r = this.ctx.run; return this.root.hidden ? 0 : Math.max(this.hurtT, r.scooterHp === 1 && r.phase === 'playing' ? 0.32 : 0); }
 
-  /** Everything printed or pressed on the sheet, measured twice a second and whenever the slip folds. */
+  /** Asleep while there is nothing to say: full scooter, whole food. */
+  private scooter(dt: number, playing: boolean): void {
+    const { k } = this, r = this.ctx.run, o = r.order;
+    if (this.hpEls.length !== r.maxHp) { k.hp.innerHTML = '<i></i>'.repeat(r.maxHp); this.hpEls = [...k.hp.children] as HTMLElement[]; }
+    for (let i = 0; i < this.hpEls.length; i++) flag(this.hpEls[i], 'gone', i >= r.scooterHp);
+    const carrying = o?.phase === 'toDrop', food = carrying ? o.condition / 100 : 0;
+    flag(k.bagrow, 'none', !carrying); cssVar(k.bag, '--v', food); flag(k.bag, 'low', carrying && food < 0.45);
+    this.rideT -= dt; this.lostT -= dt; if (this.lostT > 0) text(k.lost, this.lost);
+    flag(k.lost, 'up', this.lostT > 0); flag(k.lost, 'last', r.scooterHp === 1); flag(k.ride, 'low', r.scooterHp === 1 && playing);
+    flag(k.ride, 'up', this.rideT > 0 || r.scooterHp < r.maxHp || (carrying && food < 0.6)); flag(k.ride, 'wake', this.rideT > 0 && (r.scooterHp < r.maxHp || (carrying && food < 1)));
+  }
+
+  private kit(dt: number): void {
+    const { k } = this, r = this.ctx.run, held = r.active?.id ?? null;
+    if (held !== this.heldId) {
+      this.heldId = held; k.held.hidden = !held; this.lit = 0;
+      if (held) { k.heldArt.innerHTML = UPGRADE_ART[held].art; k.held.style.setProperty('--kc', UPGRADE_ART[held].plate); text(k.heldName, UPGRADE_INFO[held].name); play(k.held, [{ transform: 'translateY(110%)' }, { transform: 'none' }], 260, SLAM); }
+    }
+    if (r.active) {
+      cssVar(k.charge, '--c', 1 - r.active.charge); const ready = r.active.charge >= 1; flag(k.held, 'ready', ready);
+      if (ready && !this.lit) play(k.held, [{ transform: 'scale(1.25)' }, { transform: 'none' }], 260, SLAM); this.lit = +ready;
+    }
+    if (r.upgrades.length !== this.passiveCount) { this.passiveCount = r.upgrades.length; k.passives.innerHTML = r.upgrades.map((u) => `<i role="img" aria-label="${UPGRADE_INFO[u].name}" style="background:${UPGRADE_ART[u].plate}">${UPGRADE_ART[u].art}</i>`).join(''); }
+    this.kitT -= dt; flag(k.passives, 'up', this.kitT > 0); flag(k.heldName, 'up', this.kitT > 0);
+  }
+
+  private slip(route: FlowField, dt: number, playing: boolean): void {
+    const { ctx, k } = this, r = ctx.run, p = ctx.player, o = r.order;
+    if (this.doneT > 0) { this.doneT -= dt; if (this.doneT <= 0) { flag(k.slip, 'won', false); flag(k.slip, 'lostit', false); if (o) this.fresh = true; } }
+    const busy = this.doneT > 0;
+    if (o && this.fresh && !busy) {
+      this.fresh = false; this.pay = worth(o, r); if (o.phase === 'toPickup') this.noteAfter = o;
+      play(k.slip, [{ transform: 'translateY(-140%)' }, { transform: 'none' }], 240, PULL);
+    }
+    flag(k.slip, 'gone', !o && !busy);
+    this.noteT -= dt;
+    if (this.noteAfter && this.noteT <= 0) { if (this.noteAfter === o && o.phase === 'toPickup') this.newNote(o); this.noteAfter = null; }
+    if (this.noteOf && this.noteOf !== o) { this.noteOf = null; this.noteT = 0; }
+    flag(k.note, 'up', this.noteT > 0 && this.lostT <= 0);
+    if (!o || busy) return;
+    const w = worth(o, r); this.pay = Math.abs(w - this.pay) < 1 ? w : this.pay + (w - this.pay) * Math.min(1, dt * 6);
+    const sum = this.noteT > 0 && k.note.querySelector('[data-k=pay]'); if (sum) num(sum, Math.round(this.pay), money);
+    const drop = o.phase === 'toDrop', t = drop ? o.drop : o.pickup; let thief: Chaser | null = null;
+    if (o.stolenBy !== null) for (const c of ctx.chasers) if (c.id === o.stolenBy) thief = c;
+    const name = thief ? `Ram ${thief.name || KIND_SHORT[thief.kind]}` : t.name, m = route.metres(p.x, p.z);
+    text(k.dest, name); flag(k.slip, 'mid', name.length > 11 && name.length <= 14); flag(k.slip, 'long', name.length > 14);
+    text(k.todo, thief ? 'Stolen!' : drop ? '' : 'Pick up');
+    num(k.m, thief ? Math.round(Math.hypot(thief.x - p.x, thief.z - p.z)) : Math.round((m > 1e6 ? Math.hypot(t.x - p.x, t.z - p.z) : m) / 10) * 10, (n) => `${n} m`);
+    if (thief && this.k.foe.dataset.kind !== thief.kind) { k.foe.dataset.kind = thief.kind; k.foe.innerHTML = KIND_ICON[thief.kind]; }
+    const left = Math.ceil(o.timeLeft), soon = drop && !thief && left <= 8 && left > 0;
+    flag(k.slip, 'drop', drop && !thief); flag(k.slip, 'theft', !!thief); flag(k.slip, 'soon', soon); flag(k.slip, 'late', drop && !thief && left <= 0);
+    if (digits(k.sec, left, (n) => (n > 0 ? String(n) : `+${Math.abs(n)}`)) && soon && playing && !isCalm()) play(k.sec, [{ transform: 'scale(1.25) rotate(-6deg)' }, { transform: 'rotate(4deg)' }, { transform: 'none' }], 240, SLAM);
+    cssVar(k.rule, '--v', Math.max(0, Math.min(1, o.timeLeft / o.timeLimit)));
+  }
+
+  /** Everything printed on the sheet, measured twice a second and whenever the note unfolds. */
   private measure(dt: number): void {
     if ((this.boxT -= dt) > 0) return;
-    this.boxT = 0.5; this.boxes = [];
-    for (const e of this.root.parentElement!.querySelectorAll('.slip, .heat-word, .who:not(.off), .late-chip, .flames, .cash-tag, .ride, .passives, .mini, .nem, .goals, .lesson, .t-drift, .t-brake, .t-horn, .t-pause, .held')) { const b = e.getBoundingClientRect(); if (b.width) this.boxes.push(new DOMRect(b.left, b.top, b.width, b.height)); }
-    // The slip is measured where it lies, not where its slide has got to.
-    if (this.slip) { const at = this.k.slips.getBoundingClientRect(), r = this.slip.root; this.boxes.push(new DOMRect(at.left, at.top, r.offsetWidth, r.offsetHeight)); }
-    // On a tall phone the printed rows and the notch above them are one block.
-    if (this.w < 700) this.boxes.push(new DOMRect(0, 0, this.w, this.boxes.reduce((n, b) => (b.top < this.h * 0.2 ? Math.max(n, b.bottom) : n), 0)));
+    this.boxT = 0.3; this.boxes = this.kind === 'port' ? [] : [new DOMRect(this.w / 2 - this.p * 180, 0, this.p * 360, this.p * 62)]; // the line of news under the heat bars keeps its place
+    for (const e of this.root.parentElement!.querySelectorAll('.slip:not(.gone), .hd-note.up, .heat, .hd-say, .late-chip, .cash, .mult.up, .ride.up, .hd-lost.up, .passives.up, .mini, .held, .hd-arr, .goals, .lesson, .t-drift, .t-brake, .t-horn, .t-pause, .t-rest')) { const b = e.getBoundingClientRect(); if (b.width) this.boxes.push(b); }
   }
-  /** Moves an edge mark out from under the interface by the shortest way that stays on screen. */
-  private clear(x: number, y: number): [number, number] {
-    const g = this.rem * 2, lo = this.rem * 2.2, B = this.boxes;
-    const hit = (u: number, v: number) => B.some((b) => u > b.left - g && u < b.right + g && v > b.top - g && v < b.bottom + g);
-    y = Math.min(y, this.h - this.rem * 3.8);
-    if (!hit(x, y)) return [x, y];
-    let bx = x, by = y, cost = 1e9;
-    const tryAt = (u: number, v: number) => { const d = Math.abs(u - x) + Math.abs(v - y); if (d < cost && u >= lo && u <= this.w - lo && v >= lo && v <= this.h - this.rem * 3.8 && !hit(u, v)) { cost = d; bx = u; by = v; } };
-    for (const b of B) { tryAt(b.left - g, y); tryAt(b.right + g, y); tryAt(x, b.top - g); tryAt(x, b.bottom + g); }
-    return [bx, by];
+  /** Slides a tab along its edge to the nearest free place. -1 when the edge is full. */
+  private free(e: Edge, at: number, lo: number, hi: number, taken: readonly Tab[], self: Tab): number {
+    const flat = e === 't' || e === 'b', half = this.p * (self === this.tabs[0] ? 34 : 25), deep = this.p * (self === this.tabs[0] && !flat ? 62 : 50), end = flat ? this.h : this.w, first = e === 'l' || e === 't';
+    const a0 = first ? 0 : end - deep, a1 = first ? deep : end;
+    const ok = (v: number) => {
+      for (const b of this.boxes) if (flat ? b.bottom > a0 && b.top < a1 && b.right > v - half && b.left < v + half : b.right > a0 && b.left < a1 && b.bottom > v - half && b.top < v + half) return false;
+      for (const t of taken) { if (t === self) break; if (t.edge === e && Math.abs(t.at - v) < half * 2) return false; }
+      return true;
+    };
+    at = Math.max(lo, Math.min(hi, at));
+    for (let d = 0; d < (hi - lo); d += 8) { if (at + d <= hi && ok(at + d)) return at + d; if (at - d >= lo && ok(at - d)) return at - d; }
+    return -1;
   }
 
-  private pointers(camera: THREE.PerspectiveCamera, playing: boolean, sx: number, sy: number, route: FlowField): void {
-    const { ctx } = this, p = ctx.player, o = ctx.run.order, near = this.near, nd = this.nearD;
+  private pointers(camera: THREE.PerspectiveCamera, playing: boolean, sx: number, sy: number, route: FlowField, dt: number): void {
+    const { ctx } = this, p = ctx.player, o = ctx.run.order, near = this.near, nd = this.nearD, max = this.kind === 'desk' ? MAX_TABS : 3;
     near.fill(null); nd.fill(1e9);
     let thief: Chaser | null = null;
     if (playing) for (const c of ctx.chasers) {
@@ -321,47 +309,44 @@ export class Hud {
       if (d > 130) continue;
       // One mark per dog pack, and the closest chasers win the slots.
       let slot = -1;
-      if (c.kind === 'dogs') for (let i = 0; i < MAX_ARROWS; i++) if (near[i]?.kind === 'dogs' && near[i]!.packId === c.packId) { slot = i; break; }
-      if (slot < 0) { slot = 0; for (let i = 1; i < MAX_ARROWS; i++) if (nd[i] > nd[slot]) slot = i; }
+      if (c.kind === 'dogs') for (let i = 0; i < max; i++) if (near[i]?.kind === 'dogs' && near[i]!.packId === c.packId) { slot = i; break; }
+      if (slot < 0) { slot = 0; for (let i = 1; i < max; i++) if (nd[i] > nd[slot]) slot = i; }
       if (d < nd[slot]) { near[slot] = c; nd[slot] = d; }
     }
-    const t = this.arrows[0], tx = thief ? thief.x : o ? (o.phase === 'toPickup' ? o.pickup.x : o.drop.x) : 0, tz = thief ? thief.z : o ? (o.phase === 'toPickup' ? o.pickup.z : o.drop.z) : 0;
-    if (playing && o && this.place(t, camera, tx, tz, sx, sy, 1, thief ? 0 : 7.5)) {
+    const t = this.tabs[0], at = thief ?? (o ? (o.phase === 'toPickup' ? o.pickup : o.drop) : null);
+    if (playing && at && this.place(t, camera, at.x, at.z, sx, sy, dt, thief ? 0 : 7.5)) {
+      t.icon.style.transform = `rotate(${Math.atan2(at.x - p.x, -(at.z - p.z) * 0.84).toFixed(2)}rad)`;
       const m = thief ? 1e9 : route.metres(p.x, p.z);
-      digits(t.root.children[2], Math.round((m > 1e6 ? Math.hypot(tx - p.x, tz - p.z) : m) / 10) * 10, (n) => `${n} m`);
+      digits(t.root.children[2], Math.round((m > 1e6 ? Math.hypot(at.x - p.x, at.z - p.z) : m) / 10) * 10, (n) => `${n} m`);
     } else this.off(t);
-    for (let i = 0; i < MAX_ARROWS; i++) {
-      const a = this.arrows[i + 1], c = near[i];
-      if (!c || !this.place(a, camera, c.x, c.z, sx, sy, 1.25 - Math.min(1, nd[i] / 90) * 0.55)) { this.off(a); continue; }
+    for (let i = 0; i < MAX_TABS; i++) {
+      const a = this.tabs[i + 1], c = near[i];
+      if (!c || !this.place(a, camera, c.x, c.z, sx, sy, dt)) { this.off(a); continue; }
       if (a.kind !== c.kind) { a.kind = c.kind; a.icon.innerHTML = KIND_ICON[c.kind]; a.root.style.setProperty('--kc', KIND_COLOUR[c.kind]); }
     }
   }
-  private off(a: Arrow): void { if (a.on) { a.on = false; a.root.classList.remove('on'); } }
+  private off(a: Tab): void { if (a.edge) { a.edge = ''; a.root.classList.remove('on'); } }
 
-  /** Puts an arrow on the screen edge toward a world point. False when the point is already in view. */
-  private place(a: Arrow, camera: THREE.PerspectiveCamera, x: number, z: number, sx: number, sy: number, k: number, tall = 0): boolean {
+  /** Lays a tab on the edge of the sheet toward a world point. False when the point is in view or the edge is full. */
+  private place(a: Tab, camera: THREE.PerspectiveCamera, x: number, z: number, sx: number, sy: number, dt: number, tall = 0): boolean {
     v3.set(x, 0.5, z).project(camera);
     let inView = v3.z < 1 && Math.abs(v3.x) < 0.95 && Math.abs(v3.y) < 0.95;
     // The target's pin stands tall, so its head can be in view while its foot is not.
     if (!inView && tall) { v3.set(x, tall, z).project(camera); inView = v3.z < 1 && Math.abs(v3.x) < 0.95 && Math.abs(v3.y) < 0.95; }
-    const p = this.ctx.player;
     if (inView) return false;
-    const dx = x - p.x, dz = (z - p.z) * 0.84, L = Math.hypot(dx, dz) || 1, ux = dx / L, uy = dz / L, R = this.rem, pad = R * 3;
-    const lx = ux > 0 ? (this.w - pad - sx) / ux : ux < 0 ? (pad - sx) / ux : 1e9, ly = uy > 0 ? (this.h - pad - sy) / uy : uy < 0 ? (pad - sy) / uy : 1e9;
-    const s = Math.max(0, Math.min(lx, ly));
-    let ax = sx + ux * s, ay = sy + uy * s;
-    [ax, ay] = this.clear(ax, ay);
-    // Marks that would pile up fan out along their edge.
-    const flat = ay < R * 9 || ay > this.h - R * 9;
-    for (const b of this.arrows) {
-      if (b === a) break;
-      if (!b.on || Math.abs(b.x - ax) + Math.abs(b.y - ay) > R * 3) continue;
-      if (flat) ax = b.x + (ax >= b.x ? R * 3.1 : -R * 3.1); else ay = b.y + (ay >= b.y ? R * 3.1 : -R * 3.1);
-    }
-    a.x = ax; a.y = ay;
-    a.root.style.transform = `translate3d(${ax.toFixed(1)}px,${ay.toFixed(1)}px,0) scale(${k.toFixed(2)})`;
-    a.tip.style.transform = `rotate(${Math.atan2(uy, ux).toFixed(2)}rad)`;
-    if (!a.on) { a.on = true; a.root.classList.add('on'); }
+    const p = this.ctx.player, dx = x - p.x, dz = (z - p.z) * 0.84, L = Math.hypot(dx, dz) || 1, ux = dx / L, uy = dz / L, { w, h } = this, port = this.kind === 'port', pad = this.p * 23;
+    const lx = ux > 0 ? (w - sx) / ux : ux < 0 ? -sx / ux : 1e9, ly = uy > 0 ? (h - sy) / uy : uy < 0 ? -sy / uy : 1e9, s = Math.max(0, Math.min(lx, ly));
+    const ex = sx + ux * s, ey = sy + uy * s;
+    let e: Edge = lx <= ly ? (ux > 0 ? 'r' : 'l') : uy > 0 ? 'b' : 't';
+    // A tall phone has the strip above and the thumbs below, so everything goes to the sides.
+    if (port && (e === 't' || e === 'b')) e = a.edge === 'l' || a.edge === 'r' ? a.edge : ux >= 0 ? 'r' : 'l';
+    const flat = e === 't' || e === 'b', lo = flat ? pad * 2 : port ? 160 * this.p : pad * 3, hi = flat ? w - pad * 2 : port ? h - 232 * this.p : h - pad * 2;
+    let v = this.free(e, flat ? ex : ey, lo, hi, this.tabs, a);
+    if (v < 0) return false;
+    if (a.edge === e) v = a.at + (v - a.at) * Math.min(1, dt * 14);
+    a.at = v;
+    a.root.style.transform = `translate3d(${(e === 'l' ? pad : e === 'r' ? w - pad : v).toFixed(1)}px,${(e === 't' ? pad : e === 'b' ? h - pad : v).toFixed(1)}px,0)`;
+    if (a.edge !== e) { a.root.classList.remove('l', 'r', 't', 'b'); a.root.classList.add('on', e); a.edge = e; }
     return true;
   }
 }

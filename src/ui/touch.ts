@@ -31,9 +31,9 @@ const PAUSE = icon('<path d="M22 16V48M42 16V48" stroke-width="10"/>');
 export interface TouchPad { root: HTMLElement; show(on: boolean): void; update(ctx: GameCtx): void }
 
 export function touchControls(input: Input, pause: () => void): TouchPad {
-  const root = el(`<div class="touch" hidden><div class="t-steer"><i class="t-base"></i><i class="t-nub"></i></div>
-    <button class="t-btn t-drift" tabindex="-1" aria-label="Drift">${DRIFT}<span>Drift</span></button><button class="t-btn pale t-brake" tabindex="-1" aria-label="Brake">${BRAKE}<span>Brake</span></button>
-    <button class="t-btn pale t-horn" tabindex="-1" aria-label="Horn">${HORN}</button><button class="t-use" tabindex="-1" aria-label="Use upgrade" hidden></button><button class="t-btn pale t-pause" tabindex="-1" aria-label="Pause">${PAUSE}</button></div>`);
+  const root = el(`<div class="touch" hidden><div class="t-steer"><i class="t-base"></i><i class="t-nub"></i><svg class="t-rest" viewBox="0 0 128 64" aria-hidden="true"><path d="M22 14L6 32L22 50M106 14L122 32L106 50" fill="none" stroke="#2a2050" stroke-width="13" stroke-linecap="square"/><path d="M22 14L6 32L22 50M106 14L122 32L106 50" fill="none" stroke="#fff1d8" stroke-width="6" stroke-linecap="square"/><circle cx="64" cy="32" r="25" fill="#fdf6ea" stroke="#2a2050" stroke-width="4"/><path d="M64 18V46M50 32H78" stroke="#2a2050" stroke-width="3"/></svg></div>
+    <button class="t-btn t-drift" tabindex="-1" aria-label="Drift">${DRIFT}<span>Drift</span></button><button class="t-btn t-brake" tabindex="-1" aria-label="Brake">${BRAKE}<span>Brake</span></button>
+    <button class="t-btn t-horn" tabindex="-1" aria-label="Horn">${HORN}</button><button class="t-use" tabindex="-1" aria-label="Use upgrade" hidden></button><button class="t-btn t-pause" tabindex="-1" aria-label="Pause">${PAUSE}</button></div>`);
   const q = (s: string) => root.querySelector<HTMLElement>(s)!, zone = q('.t-steer'), base = q('.t-base'), nub = q('.t-nub'), v = input.virtual, stick = new Stick();
   let id = -1, bx = 0, by = 0;
   const draw = (x: number) => { bx = x - stick.at; base.style.transform = `translate3d(${bx}px,${by}px,0)`; nub.style.transform = `translate3d(${x}px,${by}px,0) rotate(${(stick.steer * 24).toFixed(1)}deg)`; };
@@ -49,13 +49,14 @@ export function touchControls(input: Input, pause: () => void): TouchPad {
     offs.push(() => set(false));
   }
   q('.t-pause').addEventListener('click', pause);
-  const use = q('.t-use'), brake = q('.t-brake');
+  const use = q('.t-use'), brake = q('.t-brake'), rest = q('.t-rest');
   return {
     root,
     show(on) { if (root.hidden === on) { root.hidden = !on; if (!on) for (const f of offs) f(); } },
     update(ctx) {
       if (root.hidden) return;
       const r = ctx.run, o = r.order, p = ctx.player;
+      flag(root, 'first', r.first); flag(rest, 'idle', r.time > 5);
       flag(use, 'got', !!r.active); if (use.hidden === !!r.active) use.hidden = !r.active;
       // A cash order wants a full stop, so the brake asks to be pressed.
       flag(brake, 'call', !!o && o.phase === 'toDrop' && o.spec.traits.includes('cash') && Math.hypot(o.drop.x - p.x, o.drop.z - p.z) < 26);
