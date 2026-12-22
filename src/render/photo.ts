@@ -92,7 +92,12 @@ export function riderShot(l: Livery, turn: number, worn: Livery): HTMLCanvasElem
     d[q] = dark ? INK[0] : SRGB[a[p]]; d[q + 1] = dark ? INK[1] : SRGB[a[p + 1]]; d[q + 2] = dark ? INK[2] : SRGB[a[p + 2]]; d[q + 3] = 255;
   }
   g.putImageData(im, 0, 0);
-  return (sheet[t] = c);
+  // Die-cut: the same shape in paper, spread eight ways underneath.
+  const cut = document.createElement('canvas'), k = cut.getContext('2d')!; cut.width = cut.height = S;
+  for (let i = 0; i < 8; i++) k.drawImage(c, Math.cos(i * 0.785) * 7, Math.sin(i * 0.785) * 7);
+  k.globalCompositeOperation = 'source-in'; k.fillStyle = '#fff1d8'; k.fillRect(0, 0, S, S);
+  k.globalCompositeOperation = 'source-over'; k.drawImage(c, 0, 0);
+  return (sheet[t] = cut);
 }
 
 /** A canvas that turns the rider like a toy in a shop window, twelve stills a second. Stops by itself when it leaves the page. */

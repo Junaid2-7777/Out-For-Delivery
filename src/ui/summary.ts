@@ -40,7 +40,7 @@ const GLOAT: Record<ChaserKind, Mood> = { cop: 'happy', dogs: 'happy', uncle: 'a
 /** Whoever ended the run. If nobody did, a witness steps forward. */
 function speaker(s: RunSummary, d: Debrief): Speaker | null {
   const g = s.by && d.grudges.find((x) => x.kind === s.by);
-  if (s.by) return { who: s.by, name: g ? g.name : s.byName ?? KIND_WORDS[s.by], line: g ? g.line : 'I know your scooter now.', mood: GLOAT[s.by], foot: g ? TACTIC_WORDS[g.tactic] : 'Will be back', stamp: 'Will remember this', source: g ? g.source : 'offline', intro: `${CAUSE_STAMP[s.cause]} by` };
+  if (s.by) return { who: s.by, name: s.byName ?? g?.name ?? KIND_WORDS[s.by], line: g ? g.line : 'I know your scooter now.', mood: GLOAT[s.by], foot: g ? TACTIC_WORDS[g.tactic] : 'Will be back', stamp: 'Will remember this', source: g ? g.source : 'offline', intro: `${CAUSE_STAMP[s.cause]} by` };
   if (s.cause === 'deactivated') return { who: 'sijjy', name: 'Sijjy Support', line: d.dispatch, mood: 'calm', foot: 'Has closed your ticket', stamp: 'Case closed', source: d.source, intro: 'Deactivated by' };
   if (s.cause === 'wrecked') return { who: 'cow', name: 'The cow', line: COW[Math.floor(s.time * 7) % COW.length], mood: 'calm', foot: 'Only witness', stamp: 'Saw everything', source: 'offline', intro: 'Nobody to blame. Ask' };
   return null;
@@ -55,7 +55,7 @@ function waiting(s: RunSummary, d: Debrief): Speaker {
 
 const plate = (w: Who): string => `--g:${FACE_PLATE[w].ground};--d:${FACE_PLATE[w].dots}`;
 function overlay(p: Speaker): HTMLElement {
-  const W = innerWidth, H = innerHeight, tall = H > W, area = tall ? W * 0.86 * H * 0.24 : W * 0.46 * H * 0.42;
+  const W = innerWidth, H = innerHeight, tall = H > W, area = tall ? W * 0.86 * H * 0.24 : W * 0.42 * H * 0.42;
   const fs = Math.min(tall ? W * 0.125 : W * 0.075, H * 0.15, Math.sqrt(area / (p.line.length * 0.56)));
   return el(`<div class="gotcha" style="${plate(p.who)};--fs:${fs.toFixed(1)}px"><div class="ov-face">${face(p.who, p.mood)}</div>
     <div class="ov-say"><div class="ov-who"><small>${p.intro}</small><b>${esc(p.name)}</b></div><p class="ov-line"><span data-k="ovline">${esc(p.line)}</span></p><div class="stamp red ov-stamp"><span>${p.stamp}</span></div></div></div>`);
@@ -95,7 +95,7 @@ function fullReceipt(s: RunSummary, d: Debrief, p: ShiftProgress | null): string
     <div class="fold-side">${p?.goals.length ? `<div class="paper"><div class="paper-in f-goals"><h3>Shift goals</h3>${p.goals.map(goalLine).join('')}</div></div>` : ''}<div class="paper"><div class="paper-in f-note"><h3>Sijjy Support ${live(d.source)}</h3><p>${esc(d.dispatch)}</p><p><b>Tip</b> ${esc(d.tip)}</p></div></div>${others.map(reviewCard).join('')}</div>`;
 }
 
-const CAPTION: Record<RunSummary['cause'], string> = { busted: 'Exhibit A. The rider says it was like this already.', wrecked: 'Exhibit A. The scooter is the pink one.', deactivated: 'Exhibit A. Last seen delivering, sort of.', quit: '' };
+const CAPTION: Record<RunSummary['cause'], string> = { busted: 'Exhibit A. The rider says it was like this already.', wrecked: 'Exhibit A. The scooter is somewhere in the middle.', deactivated: 'Exhibit A. Last seen delivering, sort of.', quit: '' };
 
 export interface ShowHost { again(): void; title(): void; rows(rows: HTMLElement[][]): void; bus: Bus; worn(): string; daily(): DailyRun | null }
 
