@@ -122,3 +122,5 @@
 .calm *, .calm *::before, .calm *::after { animation: none !important; transition: none !important; }
 
 @media (max-width: 1240px) and (min-width: 1001px) { .summary { grid-template-columns: 18rem 1fr 1fr; gap: 1.4rem; padding: 0 1.5rem; } }
+/* An impact frame is a picture: nothing lies on top of it. */
+html[data-blow] #ui { visibility: hidden; }

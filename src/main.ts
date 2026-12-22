@@ -77,7 +77,6 @@ async function boot(): Promise<void> {
     const k = clamp(e.strength / 18, 0, 1);
     rig.addTrauma(k * 0.75); rig.kick(-e.nx * k * 1.2, -e.nz * k * 1.2);
     stage.mis = Math.max(stage.mis, k * 11); stage.print.dir(e.nx || 0.7, -e.nz || 0.3);
-    if (e.heavy && ctx.run.phase === 'playing' && !ctx.settings.reducedMotion) stage.flash = 0.6;
   });
   bus.on('bite', () => { rig.addTrauma(0.28); stage.mis = Math.max(stage.mis, 5); });
   bus.on('chaserWreck', () => { rig.addTrauma(0.35); stage.mis = Math.max(stage.mis, 6); });
@@ -91,7 +90,10 @@ async function boot(): Promise<void> {
 
   title();
   const ppos = new THREE.Vector3();
+  // Compile for the target the city is really drawn to, or every program is built twice.
+  stage.renderer.setRenderTarget(stage.composer.inputBuffer);
   await stage.renderer.compileAsync(stage.scene, rig.cam).catch(() => {});
+  stage.renderer.setRenderTarget(null);
   stage.warm(Object.fromEntries(Object.entries(SPECS).map(([k, v]) => [k, v.colours])));
   stage.onLost = () => pause(true);
   ui.loading(1);
