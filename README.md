@@ -64,7 +64,7 @@ and text written by the live AI is marked as live. See [docs/05-ai-design.md](do
 
 TypeScript, Vite, three.js, pmndrs `postprocessing`, WebAudio, Blender, and
 Adaption Labs hosted inference. Design notes are in [docs/](docs/README.md).
-The submission text and the one-command trailer tool are in
+The submission text and the one-command GIF tool are in
 [docs/11-submission.md](docs/11-submission.md). Fonts and licences are in
 [docs/CREDITS.md](docs/CREDITS.md). To put it online, follow
 [docs/12-deploy.md](docs/12-deploy.md).
