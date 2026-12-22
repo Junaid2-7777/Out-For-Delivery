@@ -5,6 +5,8 @@
 
 ![Dogs and a traffic cop chase the scooter](docs/media/chase.gif)
 
+**Play it now: <https://out-for-delivery-six.vercel.app>**
+
 **You are a delivery rider. Everyone is chasing you. Get dinner there anyway.**
 
 - **Ride:** the scooter speeds up by itself. You steer, drift and squeeze
