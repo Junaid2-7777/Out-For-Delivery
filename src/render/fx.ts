@@ -14,7 +14,7 @@ const INK = C(COLOURS.ink), PAPER = C(COLOURS.cream), PINK = C(COLOURS.pink), MA
   STEEL = C(0x9d93b8), WOOD = C(0xc4824e), CLAY = C(COLOURS.terracotta), CONE = C(0xff7a2e);
 
 const SPEC = {
-  smoke: { shape: S.puff, mode: FACE, life: 0.62, size: 0.85, ink: PAPER, rim: LILAC, drag: 3.2, curve: 'pop' },
+  smoke: { shape: S.puff, mode: FACE, life: 0.55, size: 0.62, ink: PAPER, rim: LILAC, drag: 3.2, curve: 'pop' },
   smokeInk: { shape: S.puff, mode: FACE, life: 0.8, size: 1.5, ink: PAPER, rim: INK, drag: 3, curve: 'pop' },
   dust: { shape: S.puff, mode: FACE, life: 0.6, size: 0.6, ink: C(0xf6d3a4), rim: DUSTDK, drag: 3, curve: 'pop' },
   sand: { shape: S.puff, mode: FACE, life: 0.5, size: 0.55, ink: C(0xfbe3b8), rim: C(0xcf9f6c), drag: 3, curve: 'pop' },
@@ -51,10 +51,12 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 /** Skid marks, smoke, dust, sparks, debris, ground items and wreck smoke. Listens to the bus. */
 export class Fx {
   readonly group = new THREE.Group();
-  private ground = new Marks({ shapes: FX_SHAPES, capacity: 260, look: 'blend', lift: 0.14 });
+  private ground = new Marks({ shapes: FX_SHAPES, capacity: 560, look: 'blend', lift: 0.14 });
   private airMarks = new Marks({ shapes: FX_SHAPES, capacity: 520, look: 'hard', lift: 0.2 });
   private decals = new Particles(200, this.ground);
   private air = new Particles(520, this.airMarks);
+  /** thin strokes: no depth, so the key-line pass does not swallow them */
+  private lines = new Particles(280, this.ground);
   private skids = new Skids(2 + 2 * 8);
   private slots: (Chaser | null)[] = new Array(8).fill(null);
 
@@ -93,7 +95,7 @@ export class Fx {
       const n = Math.round(3 + k * 9);
       for (let i = 0; i < n; i++) {
         const a = Math.atan2(e.nx, e.nz) + rnd(-1.3, 1.3), v = rnd(6, 13) * (0.5 + k);
-        A.emit(i % 3 ? SPEC.sparkHot : SPEC.spark, e.x, rnd(0.4, 1), e.z, Math.sin(a) * v, 0, Math.cos(a) * v, 0.8 + k);
+        this.lines.emit(i % 3 ? SPEC.sparkHot : SPEC.spark, e.x, rnd(0.4, 1), e.z, Math.sin(a) * v, 0, Math.cos(a) * v, 0.8 + k);
       }
       if (e.with === 'wall') for (let i = 0; i < 3 + k * 4; i++) A.emit(SPEC.shard, e.x, 0.9, e.z, e.nx * rnd(1, 6) + rnd(-3, 3), rnd(3, 7), e.nz * rnd(1, 6) + rnd(-3, 3), rnd(0.6, 1.1));
       for (let i = 0; i < 2 + k * 3; i++) A.emit(SPEC.smoke, e.x, 0.5, e.z, e.nx * 3 + rnd(-3, 3), 0.6, e.nz * 3 + rnd(-3, 3), 0.6 + k * 0.6);
@@ -101,19 +103,19 @@ export class Fx {
     bus.on('scrape', (e) => {
       if (this.sparkT > 0) return;
       this.sparkT = 0.025; const p = ctx.player, sp = p.speed || 1;
-      for (let i = 0; i < 2; i++) A.emit(i ? SPEC.sparkHot : SPEC.spark, e.x, rnd(0.3, 0.8), e.z, -p.vx * rnd(0.1, 0.5) + rnd(-1, 1) * sp * 0.35, 0, -p.vz * rnd(0.1, 0.5) + rnd(-1, 1) * sp * 0.35, rnd(0.8, 1.4));
+      for (let i = 0; i < 2; i++) this.lines.emit(i ? SPEC.sparkHot : SPEC.spark, e.x, rnd(0.3, 0.8), e.z, -p.vx * rnd(0.1, 0.5) + rnd(-1, 1) * sp * 0.35, 0, -p.vz * rnd(0.1, 0.5) + rnd(-1, 1) * sp * 0.35, rnd(0.8, 1.4));
     });
-    bus.on('bite', (e) => { A.emit(SPEC.jaws, e.x, 1, e.z, 0, 0, 0, 1, rnd(-0.35, 0.35)); for (let i = 0; i < 4; i++) { const a = rnd(0, 6.28); A.emit(SPEC.whipPink, e.x, 0.6, e.z, Math.sin(a) * 6, 0, Math.cos(a) * 6, 0.55); } });
+    bus.on('bite', (e) => { A.emit(SPEC.jaws, e.x, 1, e.z, 0, 0, 0, 1, rnd(-0.35, 0.35)); for (let i = 0; i < 4; i++) { const a = rnd(0, 6.28); this.lines.emit(SPEC.whipPink, e.x, 0.6, e.z, Math.sin(a) * 6, 0, Math.cos(a) * 6, 0.55); } });
     bus.on('nearMiss', (e) => {
       const p = ctx.player, sp = p.speed || 1, fx = p.vx / sp, fz = p.vz / sp, mx = (p.x + e.x) / 2, mz = (p.z + e.z) / 2;
       for (let i = 0; i < 2; i++) {
         const o = (i - 0.5) * 0.75;
-        A.emit(i ? SPEC.whipPink : SPEC.whip, mx - fz * o - fx * i * 1.2, 1.1, mz + fx * o - fz * i * 1.2, p.vx * 0.55, 0, p.vz * 0.55, 1 + Math.min(e.count, 5) * 0.12);
+        this.lines.emit(i ? SPEC.whipPink : SPEC.whip, mx - fz * o - fx * i * 1.2, 1.1, mz + fx * o - fz * i * 1.2, p.vx * 0.55, 0, p.vz * 0.55, 1 + Math.min(e.count, 5) * 0.12);
       }
     });
     bus.on('driftBoost', (e) => {
       const p = ctx.player; G.emit(e.tier > 1 ? SPEC.ringPink : SPEC.ring, e.x, 0.05, e.z, 0, 0, 0, 1.8 + e.tier * 0.6);
-      for (let i = 0; i < 3 + e.tier * 3; i++) A.emit(e.tier > 1 ? SPEC.sparkPink : SPEC.spark, e.x, 0.5, e.z, -Math.sin(p.h) * rnd(4, 10) + rnd(-4, 4), 0, -Math.cos(p.h) * rnd(4, 10) + rnd(-4, 4), 1.4);
+      for (let i = 0; i < 3 + e.tier * 3; i++) this.lines.emit(e.tier > 1 ? SPEC.sparkPink : SPEC.spark, e.x, 0.5, e.z, -Math.sin(p.h) * rnd(4, 10) + rnd(-4, 4), 0, -Math.cos(p.h) * rnd(4, 10) + rnd(-4, 4), 1.4);
     });
     bus.on('land', (e) => {
       G.emit(SPEC.ring, e.x, 0.05, e.z, 0, 0, 0, 1.2 + e.strength * 0.16);
@@ -153,7 +155,7 @@ export class Fx {
     const A = this.air, G = this.decals;
     A.emit(SPEC.starRed, x, 1.5, z, 0, 0, 0, 3.4); G.emit(SPEC.rays, x, 0.05, z, 0, 0, 0, 6); G.emit(SPEC.ring, x, 0.05, z, 0, 0, 0, 5);
     for (let i = 0; i < 14; i++) { const a = i * 0.449; A.emit(SPEC.smokeInk, x + Math.sin(a), 0.6, z + Math.cos(a), Math.sin(a) * 9, 0.8, Math.cos(a) * 9, rnd(0.6, 1)); }
-    for (let i = 0; i < 12; i++) A.emit(SPEC.sparkHot, x, 0.7, z, rnd(-13, 13), 0, rnd(-13, 13), 1.6);
+    for (let i = 0; i < 12; i++) this.lines.emit(SPEC.sparkHot, x, 0.7, z, rnd(-13, 13), 0, rnd(-13, 13), 1.6);
     if (!tyre) return;
     G.emit(SPEC.splat, x, 0.05, z, 0, 0, 0, rnd(2.4, 3));
     this.chunk(x, z, vx, vz, STEEL, INK, 10, 0.34);
@@ -175,7 +177,7 @@ export class Fx {
   }
 
   reset(): void {
-    this.skids.clear(); this.decals.clear(); this.air.clear(); this.deb.fill(0); this.debLive = 1; this.tyre.visible = false;
+    this.skids.clear(); this.decals.clear(); this.lines.clear(); this.air.clear(); this.deb.fill(0); this.debLive = 1; this.tyre.visible = false;
     this.slots.fill(null); this.seen.clear(); this.wreckT = 0; this.lx = this.ctx.player.x; this.lz = this.ctx.player.z;
   }
 
@@ -184,7 +186,7 @@ export class Fx {
     this.ground.begin(); this.airMarks.begin();
     if (dt > 0) { this.player(ctx, px, pz, ph, dt); this.chasers(ctx, dt); this.moveDebris(dt); this.moveTyre(dt); }
     this.items(ctx, dt);
-    this.decals.update(dt); this.air.update(dt);
+    this.decals.update(dt); this.lines.update(dt); this.air.update(dt);
     this.skids.flush(); this.ground.end(); this.airMarks.end();
   }
 
@@ -211,11 +213,11 @@ export class Fx {
     this.wasHot = hot;
     if (p.charge > 0.08 && this.sparkT <= 0) {
       this.sparkT = hot ? 0.028 : 0.05;
-      A.emit(hot > 1 ? SPEC.sparkPink : hot ? SPEC.sparkHot : SPEC.spark, rx, 0.25, rz, -fx * rnd(5, 9) + rnd(-3, 3), 0, -fz * rnd(5, 9) + rnd(-3, 3), 0.8 + hot * 0.4);
+      this.lines.emit(hot > 1 ? SPEC.sparkPink : hot ? SPEC.sparkHot : SPEC.spark, rx, 0.25, rz, -fx * rnd(5, 9) + rnd(-3, 3), 0, -fz * rnd(5, 9) + rnd(-3, 3), 0.8 + hot * 0.4);
     }
     if (p.nitro > 0 || p.boost > 0) {
       this.flameT -= dt;
-      while (this.flameT <= 0) { this.flameT += 0.03; const o = rnd(-0.12, 0.12); A.emit(SPEC.flame, x - fx * 1.7 - fz * o, 0.55, z - fz * 1.7 + fx * o, p.vx * 0.72, 0, p.vz * 0.72, (p.nitro > 0 ? 1.25 : 0.8) * rnd(0.8, 1.15)); }
+      while (this.flameT <= 0) { this.flameT += 0.03; const o = rnd(-0.12, 0.12); this.lines.emit(SPEC.flame, x - fx * 1.7 - fz * o, 0.55, z - fz * 1.7 + fx * o, p.vx * 0.72, 0, p.vz * 0.72, (p.nitro > 0 ? 1.25 : 0.8) * rnd(0.8, 1.15)); }
     }
     if (!p.alive || (ctx.run.scooterHp === 1 && ctx.run.phase === 'playing')) {
       this.wreckT -= dt;

@@ -28,7 +28,7 @@ void draw(int id, vec2 p, out vec3 col, out float a) {
     float dry = step(ns(vec2(p.x * 5.0 + sd, y * 3.0)), y * 1.6 + 0.15);
     a = cov(abs(p.x) - w * (1.0 - vT * vT)) * dry;
   } else if (id == 3) { // shock ring that thins and breaks up
-    float th = 0.26 * (1.0 - vT) + 0.02, br = ns(vec2(an * 5.0 + sd, 2.0));
+    float th = min(0.24, 0.55 / vSize.x) * (1.0 - vT) + 0.012, br = ns(vec2(an * 5.0 + sd, 2.0));
     a = cov(abs(r - 0.95 + th) - th) * step(vT * 1.15 - 0.2, br);
   } else if (id == 4) { // ink splat with thrown drops
     float lobes = 0.44 + 0.20 * ns(vec2(cos(an), sin(an)) * 2.6 + sd) + 0.15 * pow(max(0.0, sin(an * 4.0 + sd)), 6.0) + 0.11 * pow(max(0.0, sin(an * 7.0 - sd)), 12.0);
