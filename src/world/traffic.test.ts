@@ -21,7 +21,7 @@ function world(seed: number): GameCtx {
 describe('traffic', () => {
   it.each([1, 7])('runs for three minutes without breaking (seed %i)', (seed) => {
     const ctx = world(seed), t = new Traffic();
-    let hits = 0, misses = 0, solid = 0, bad = 0, pops = 0;
+    let hits = 0, misses = 0, solid = 0, bad = 0, pops = 0, stacked = 0;
     ctx.bus.on('vehicleHit', () => hits++); ctx.bus.on('nearMiss', () => misses++);
     t.reset(ctx);
     const mark = new Map<number, { x: number; z: number; at: number }>();
@@ -36,8 +36,9 @@ describe('traffic', () => {
       t.step(ctx, DT);
       for (const v of ctx.vehicles as RailVehicle[]) {
         if (!Number.isFinite(v.x + v.z + v.h + v.vx + v.vz + v.y)) bad++;
-        if (ctx.map.solid(ctx.map.col(v.x), ctx.map.row(v.z))) solid++;
+        if (ctx.map.tileAt(v.x, v.z) < 0) solid++;
         if (Math.hypot(v.x - v.px, v.z - v.pz) > 1 && Math.hypot(v.x - ctx.player.x, v.z - ctx.player.z) < 25) pops++;
+        if (i % 60 === 0) for (const w of ctx.vehicles as RailVehicle[]) if (w.id > v.id && w.edge === v.edge && !w.loose && !v.loose && v.wait > 1 && Math.hypot(v.x - w.x, v.z - w.z) < 0.6 * (v.r + w.r)) stacked++;
         const m = mark.get(v.id);
         if (!m || Math.hypot(v.x - m.x, v.z - m.z) > 1) mark.set(v.id, { x: v.x, z: v.z, at: ctx.time });
         else if (ctx.time - m.at > worst) { worst = ctx.time - m.at; worstV = `${v.kind} ${v.id} on ${v.edge.road?.id ?? v.edge.turn} at ${v.x.toFixed(0)},${v.z.toFixed(0)} wait ${v.wait.toFixed(1)}`; }
@@ -47,6 +48,7 @@ describe('traffic', () => {
     expect(bad).toBe(0);
     expect(solid).toBe(0);
     expect(pops).toBe(0);
+    expect(stacked).toBeLessThan(40);
     expect(worst, worstV).toBeLessThan(25);
     expect(ctx.vehicles.length).toBe(39);
   }, 20000);

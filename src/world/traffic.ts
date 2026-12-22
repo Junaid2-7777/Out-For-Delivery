@@ -43,7 +43,8 @@ export interface RailVehicle extends Vehicle {
   /** what this module last wrote, so nudges from other systems can be seen */
   wx: number; wz: number;
   loose: boolean;
-  wait: number; ghost: number;
+  /** seconds blocked with the way open, and seconds stationary for any reason */
+  wait: number; idle: number; ghost: number;
   quirk: Quirk; quirkT: number;
   /** -1 right, 1 left, 2 both */
   blink: number; brake: boolean; convoy: boolean;
@@ -84,7 +85,7 @@ export class Traffic implements System {
       id: this.ids++, kind, colour: colour ?? this.rng.pick(s.colours), halfLen: s.halfLen, r: s.r, mass: s.mass, speed: 0, shunted: 0, honk: 0, nearMissAt: -99,
       x: 0, z: 0, h: 0, y: 0, vy: 0, vx: 0, vz: 0, px: 0, pz: 0, ph: 0, py: 0,
       edge: g.lanes[0], s: 0, next: -1, hold: -1, cruise: this.rng.range(s.speed[0], s.speed[1]), accel: s.accel, want: 0, lat: 0, latWant: 0,
-      ox: 0, oz: 0, oh: 0, spin: 0, wx: 0, wz: 0, loose: false, wait: 0, ghost: 0, quirk: 'none', quirkT: 0, blink: 0, brake: false, convoy: false,
+      ox: 0, oz: 0, oh: 0, spin: 0, wx: 0, wz: 0, loose: false, wait: 0, idle: 0, ghost: 0, quirk: 'none', quirkT: 0, blink: 0, brake: false, convoy: false,
       hitAt: -99, honkAt: -99, blockedByPlayer: false, gapMin: 99, gapRel: 0, gapHit: false, own: blankEdge(-1, 'uturn'),
     };
     this.settle(ctx, v, first);
@@ -138,7 +139,7 @@ export class Traffic implements System {
     }
     v.edge = bestE; v.s = bestS; v.hold = -1;
     v.lat = v.latWant = v.ox = v.oz = v.oh = v.spin = v.y = v.vy = v.py = 0;
-    v.loose = false; v.shunted = 0; v.wait = v.ghost = 0; v.quirk = 'none'; v.blink = 0; v.gapMin = 99; v.gapHit = false; v.honk = 0;
+    v.loose = false; v.shunted = 0; v.wait = v.idle = v.ghost = 0; v.quirk = 'none'; v.blink = 0; v.gapMin = 99; v.gapHit = false; v.honk = 0;
     v.speed = v.want = v.cruise * 0.8;
     this.choose(v);
     railAt(bestE, bestS, pose);
@@ -217,7 +218,7 @@ export class Traffic implements System {
     if (!v.convoy && (v.kind !== 'bus' || v.wait > 14) && (away || v.wait > 14) && this.hidden(v.x, v.z, 2) && this.settle(ctx, v, false)) return;
 
     const fx = Math.sin(v.h), fz = Math.cos(v.h), lane = v.edge.turn === 'lane';
-    let cap = v.cruise, red = false, byPlayer = false, blocked = false;
+    let cap = v.cruise, red = false, byPlayer = false, blocked = false, queued = false;
     const stopIn = (gap: number, moving: number) => { const m = Math.max(0, moving); return Math.sqrt(m * m + 2 * BRAKE * 0.62 * Math.max(0, gap)); };
 
     if (v.quirkT > 0) v.quirkT -= dt; else if (v.quirk !== 'none') { v.quirk = 'none'; v.blink = 0; }
@@ -231,13 +232,14 @@ export class Traffic implements System {
       const via = next.turn === 'straight' ? 9 : next.turn === 'uturn' ? 4 : 4.8;
       cap = Math.min(cap, Math.sqrt(via * via + 2 * 4.5 * left));
       if (v.quirk === 'none' && !v.convoy) v.blink = left < 26 ? (next.turn === 'left' ? 1 : next.turn === 'right' || next.turn === 'uturn' ? -1 : 0) : 0;
+      if (v.hold >= 0 && v.hold !== v.next && v.s > Math.min(hull + 0.5, v.edge.len - 1)) v.hold = -1; // tail is clear of the last junction
       if (v.hold !== v.next && left < 7 + v.speed * v.speed / 8 + hull) {
         const light = v.edge.signal ? this.lights[v.edge.signal] : 'green', toLine = left - hull + 1.2;
         const canStop = toLine > v.speed * v.speed / (2 * BRAKE);
-        red = !v.convoy && light !== 'green' && (light === 'red' || canStop) && toLine > -1;
+        red = !v.convoy && light !== 'green' && (light === 'red' || (canStop && v.idle < 9)) && toLine > -1;
         if (!red && this.mayEnter(list, v, next)) v.hold = v.next;
         else { cap = Math.min(cap, stopIn(left - hull + 1.2, 0)); blocked = !red; }
-      } else if (v.hold >= 0 && v.hold !== v.next && v.s > hull + 0.5) v.hold = -1;
+      }
     }
 
     if (v.ghost > 0) v.ghost -= dt;
@@ -247,9 +249,12 @@ export class Traffic implements System {
       if (along > 26 || along < -1 || dx * dx + dz * dz > 700) continue;
       const wx = Math.sin(w.h), wz = Math.cos(w.h), dot = fx * wx + fz * wz;
       let gap = 99, lead = 0;
-      if (w.edge === v.edge && !w.loose) {
+      const sameLane = w.edge === v.edge && !w.loose;
+      if (sameLane) {
         if (w.s <= v.s || Math.abs(w.lat - v.lat) > v.r + w.r) continue;
         gap = w.s - v.s - hull - w.halfLen - w.r; lead = w.speed;
+      } else if (!w.loose && !lane && w.edge.id === v.edge.next[0]) { // the lane this curve comes out on
+        gap = v.edge.len - v.s + w.s - hull - w.halfLen - w.r; lead = w.speed;
       } else {
         // A corner of the other body can stick out sideways when it is turned.
         const reach = v.r + w.r + 0.25 + w.halfLen * Math.sqrt(Math.max(0, 1 - dot * dot)) * 0.8;
@@ -261,7 +266,7 @@ export class Traffic implements System {
         if (v.quirk === 'wrong' && dot < 0) { v.quirk = 'none'; v.quirkT = 0; }
       }
       const c = stopIn(gap - 1.1, lead);
-      if (c < cap) { cap = c; blocked = true; }
+      if (c < cap) { cap = c; blocked = true; if (sameLane) queued = true; }
     }
 
     // The player, and chasers lying in the road.
@@ -308,11 +313,18 @@ export class Traffic implements System {
     v.want = cap; v.blockedByPlayer = byPlayer || (v.blockedByPlayer && v.wait > 1);
     v.brake = cap < v.speed - 0.8 || v.speed < 0.3;
     if (v.speed < 0.5) {
+      v.idle += dt;
+      if (v.idle > 14 && !red && !queued && lane && v.hold !== v.next && left(v) < hull + 5 && !this.crossed(list, v) && this.room(list, v, g.edges[v.next])) v.hold = v.next;
       if (!red) v.wait += dt;
       if (byPlayer && v.wait > 0.5) this.toot(ctx, v, 1.6);
       else if (blocked && v.wait > 3) this.toot(ctx, v, 5);
-      if (v.wait > 9 && !red) { v.ghost = 2; if (!v.blockedByPlayer) v.wait = 4; if (lane && left(v) < hull + 5 && !this.crossed(list, v)) v.hold = v.next; }
-    } else if (v.speed > 1.5) v.wait = 0;
+      if (v.wait > 9 && !red && !queued) { // enough: squeeze through, and take the junction at the first gap
+        v.ghost = 2;
+        const atLine = lane && v.hold !== v.next && left(v) < hull + 5, shut = atLine && this.crossed(list, v);
+        if (atLine && !shut) v.hold = v.next;
+        if (!shut && !v.blockedByPlayer) v.wait = 4;
+      }
+    } else if (v.speed > 1.5) v.wait = v.idle = 0;
   }
 
   private toot(ctx: GameCtx, v: RailVehicle, every: number): void {
@@ -322,15 +334,30 @@ export class Traffic implements System {
 
   /** A junction curve is free when nobody holds one that crosses it and there is room on the far side. */
   private mayEnter(list: RailVehicle[], v: RailVehicle, e: Edge): boolean {
-    const g = this.graph!, out = e.next[0], need = v.halfLen * 2 + v.r * 2 + 1.5;
+    const g = this.graph!;
+    if (!this.room(list, v, e)) return false;
     for (const w of list) {
       if (w === v) continue;
+      if (w.edge === v.edge && w.s > v.s && (w.hold !== w.next || w.speed < 1)) return false; // not our turn yet
       if (w.hold >= 0 && g.clashes(e.id, w.hold)) return false;
-      if (w.edge.id === out && w.s - w.halfLen - w.r < need && w.speed < 2.5) return false;
-      // Someone has waited much longer for ground we would cross: let them go first.
-      if (w.edge.turn === 'lane' && w.edge.node === e.node && w.wait > v.wait + 3 && w.next >= 0 && g.clashes(e.id, w.next) && !(w.edge.signal && this.lights[w.edge.signal] !== 'green')) return false;
+      // Someone at their own line has waited longer for ground we would cross, and could go: after them.
+      if (w.idle > v.idle + 2 && w.hold < 0 && w.edge.turn === 'lane' && w.edge.node === e.node && g.clashes(e.id, w.next) && left(w) < w.halfLen + w.r + 3
+        && !(w.edge.signal && this.lights[w.edge.signal] !== 'green') && this.room(list, w, g.edges[w.next])) return false;
     }
     return true;
+  }
+
+  private room(list: RailVehicle[], v: RailVehicle, e: Edge): boolean {
+    const g = this.graph!, out = e.next[0], need = v.halfLen * 2 + v.r * 2 + 1.5, short = g.edges[out].len < 30;
+    let used = 0;
+    for (const w of list) {
+      if (w === v) continue;
+      const on = w.edge.id === out;
+      if (on && w.s - w.halfLen - w.r < need && w.speed < 2.5) return false;
+      // Short links between junctions fill up with whoever is already on the way in.
+      if (short && (on || (w.hold >= 0 && w.hold !== v.hold && g.edges[w.hold].next[0] === out && w.edge !== g.edges[out] && (w.edge.id === w.hold || w.next === w.hold)))) used += w.halfLen * 2 + w.r * 2 + 1.2;
+    }
+    return used === 0 || !short || used + need <= g.edges[out].len + 3;
   }
 
   /** True while somebody is physically on a curve that cuts across the one we want. */
