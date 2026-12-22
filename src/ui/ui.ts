@@ -185,7 +185,7 @@ export class UI {
     const [learn, ride] = this.menu.ask(); this.asking = true; this.openAt = performance.now();
     this.nav.set([[learn], [ride]]);
     const answer = (then: () => void) => () => { if (!this.asking || performance.now() - this.openAt < 220) return; markSeen(); this.asking = false; this.nav.set([]); then(); };
-    learn.onclick = answer(() => this.menu.leave(() => this.playIntro(() => this.actions.start(mode))));
+    learn.onclick = answer(() => { this.menu.hide(); this.playIntro(() => this.actions.start(mode)); }); // the tour cuts to its own view, so the truck does not drive off over it
     ride.onclick = answer(() => { this.lesson.none(); go(); });
   }
   private unask(): void { if (!this.asking) return; this.asking = false; this.menu.unask(); this.nav.set([]); this.ctx.bus.emit('uiBlip', { kind: 'back' }); }
@@ -209,7 +209,7 @@ export class UI {
     this.formHost = { rows: this.nav.rows, r: this.nav.r, c: this.nav.c }; this.sheet = f.root; this.slide(f.root); this.nav.set(f.rows);
   }
   /** The tour and every hint, as on the first day. */
-  private replay(): void { const n = this.sheet; this.sheet = null; if (n) this.unslide(n); this.lesson.again(); this.menu.leave(() => this.playIntro(() => this.actions.title())); }
+  private replay(): void { const n = this.sheet; this.sheet = null; if (n) this.unslide(n); this.lesson.again(); this.menu.hide(); this.playIntro(() => this.actions.title()); }
 
   private openSettings(): void {
     const f = settingsForm({ ...this.ctx.settings }, (s) => this.actions.settings(s), () => this.closeSettings());
