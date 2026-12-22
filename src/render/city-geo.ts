@@ -144,7 +144,16 @@ export class Geo {
     }
     return [...out.values()];
   }
-  append(o: Geo): this { for (const k of ['p', 'n', 'c'] as const) { const to = this[k], from = o[k]; for (let i = 0; i < from.length; i++) to.push(from[i]); } return this; }
+  /** Grows a box to hold everything drawn so far. */
+  bounds(b: THREE.Box3): void {
+    const { p } = this, { min, max } = b;
+    for (let i = 0; i < p.length; i += 3) {
+      const x = p[i], y = p[i + 1], z = p[i + 2];
+      if (x < min.x) min.x = x; if (x > max.x) max.x = x; if (y < min.y) min.y = y; if (y > max.y) max.y = y; if (z < min.z) min.z = z; if (z > max.z) max.z = z;
+    }
+  }
+  /** Hands over the raw lists and forgets them. */
+  take(): { p: number[]; n: number[]; c: number[]; u: number[]; s: number[] } { const { p, n, c, u, s } = this; this.p = []; this.n = []; this.c = []; this.u = []; this.s = []; return { p, n, c, u, s }; }
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry(), f = (a: number[], n: number) => new THREE.BufferAttribute(new Float32Array(a), n);
     g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3)); g.setAttribute('color', f(this.c, 3));
@@ -155,6 +164,47 @@ export class Geo {
   }
 }
 const lumps: THREE.BufferGeometry[] = [];
+
+/** first: how many indices belong to the first part */
+export interface Packed { geometry: THREE.BufferGeometry; first: number; bytes: number }
+/**
+ * Prints finished parts into one compact mesh: the two triangles of a quad share their corners, normals take a byte
+ * an axis and inks half a float, which is under half of what build() needs.
+ */
+export function pack(parts: Geo[]): Packed {
+  const raw = parts.map((g) => g.take()), uv = parts[0].hasUv, sway = parts[0].hasSway;
+  let max = 0; for (const r of raw) max += r.p.length / 3;
+  const P = new Float32Array(max * 3), N = new Int8Array(max * 4), C = new Uint16Array(max * 3), U = new Float32Array(uv ? max * 2 : 0), S = new Float32Array(sway ? max : 0), I = new Uint32Array(max);
+  const half = THREE.DataUtils.toHalfFloat; let v = 0, i = 0, first = 0;
+  for (const [k, { p, n, c, u, s }] of raw.entries()) {
+    const put = (a: number): void => {
+      const j = a * 3, w = v * 3;
+      P[w] = p[j]; P[w + 1] = p[j + 1]; P[w + 2] = p[j + 2];
+      N[v * 4] = Math.round(n[j] * 127); N[v * 4 + 1] = Math.round(n[j + 1] * 127); N[v * 4 + 2] = Math.round(n[j + 2] * 127);
+      if (a % 3 && c[j] === c[j - 3] && c[j + 1] === c[j - 2] && c[j + 2] === c[j - 1]) { C[w] = C[w - 3]; C[w + 1] = C[w - 2]; C[w + 2] = C[w - 1]; } else { C[w] = half(c[j]); C[w + 1] = half(c[j + 1]); C[w + 2] = half(c[j + 2]); }
+      if (uv) { U[v * 2] = u[a * 2]; U[v * 2 + 1] = u[a * 2 + 1]; }
+      if (sway) S[v] = s[a];
+      v++;
+    };
+    const same = (a: number, b: number): boolean => {
+      for (let q = 0; q < 3; q++) if (p[a * 3 + q] !== p[b * 3 + q] || c[a * 3 + q] !== c[b * 3 + q] || Math.abs(n[a * 3 + q] - n[b * 3 + q]) > 0.004) return false;
+      return (!uv || (u[a * 2] === u[b * 2] && u[a * 2 + 1] === u[b * 2 + 1])) && (!sway || s[a] === s[b]);
+    };
+    for (let a = 0; a < p.length / 3; a += 3) {
+      const o = v; put(a); put(a + 1); put(a + 2); I[i++] = o; I[i++] = o + 1; I[i++] = o + 2;
+      if (a + 5 < p.length / 3 && same(a, a + 3) && same(a + 2, a + 4)) { put(a + 5); I[i++] = o; I[i++] = o + 2; I[i++] = o + 3; a += 3; }
+    }
+    if (!k) first = i;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(P.slice(0, v * 3), 3)); geometry.setAttribute('normal', new THREE.BufferAttribute(N.slice(0, v * 4), 4, true));
+  geometry.setAttribute('color', new THREE.Float16BufferAttribute(C.slice(0, v * 3), 3));
+  if (uv) geometry.setAttribute('uv', new THREE.BufferAttribute(U.slice(0, v * 2), 2));
+  if (sway) geometry.setAttribute('sway', new THREE.BufferAttribute(S.slice(0, v), 1));
+  geometry.setIndex(new THREE.BufferAttribute(v < 65536 ? new Uint16Array(I) : I, 1)); geometry.computeBoundingSphere();
+  let bytes = geometry.index!.array.byteLength; for (const a of Object.values(geometry.attributes)) bytes += a.array.byteLength;
+  return { geometry, first, bytes };
+}
 
 /** Blocks the printer left blank: solid to ride into, but bare paper to look at. */
 export const isPaper = (c: number, r: number): boolean => ((r === 0 || r >= ROWS - 2) && c >= 12 && c <= 17) || (c >= COLS - 2 && r >= 12 && r <= 15);

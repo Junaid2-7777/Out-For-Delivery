@@ -40,7 +40,7 @@ async function boot(): Promise<void> {
   ui.loading(0.1);
   await loadModels();
   ui.loading(0.6);
-  const night = new Night(ctx.map), city = new City(ctx.map), views = new ActorViews(), fx = new Fx(ctx), markers = new Markers(ctx), toys = new Toys();
+  const night = new Night(ctx.map), city = await City.build(ctx.map, (k) => ui.loading(0.6 + 0.25 * k)), views = new ActorViews(), fx = new Fx(ctx), markers = new Markers(ctx), toys = new Toys();
   game.street.build(ctx);
   stage.scene.add(city.group, views.group, fx.group, markers.group, toys.group, game.street.group);
   ui.loading(0.85);
@@ -88,7 +88,7 @@ async function boot(): Promise<void> {
   bus.on('orderDone', (e) => { if (e.result.outcome === 'perfect' && !calm()) stage.punch(ctx.player.x, ctx.player.z, COLOURS.pink); });
   bus.on('chaserWreck', (e) => { if (e.chaser.kind !== 'dogs' && !calm()) stage.punch(e.x, e.z, COLOURS.marigold); });
 
-  title();
+  title(); city.settle(rig.focus, rig.cam);
   const ppos = new THREE.Vector3();
   // Compile for the target the city is really drawn to, or every program is built twice.
   stage.renderer.setRenderTarget(stage.composer.inputBuffer);
@@ -118,6 +118,7 @@ async function boot(): Promise<void> {
     const from = ctx.run.phase === 'title' && !rig.shot ? game.parade.middle : ppos; // the title frames the whole procession, not just its cause
     rig.update(ctx, from.x, from.z, ctx.run.phase === 'paused' ? 0 : real);
     rig.shift(ctx.run.phase === 'title' && window.innerWidth > window.innerHeight ? 0.24 : 0, real);
+    city.stream(rig.focus, rig.cam, p.vx, p.vz);
     fx.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, vis);
     markers.update(ctx, game.route, ppos.x, ppos.z, vis);
     toys.toy = toyFor(game.store.data.pocket, game.store.data.lifetime); toys.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, vis);
@@ -133,7 +134,7 @@ async function boot(): Promise<void> {
     stage.render(rig.focus, ppos, real, clock);
   };
   requestAnimationFrame(tick);
-  if (import.meta.env.DEV) Object.assign(window, { __game: game, __stage: stage, __cam: rig, __input: input, THREE });
+  if (import.meta.env.DEV) Object.assign(window, { __game: game, __stage: stage, __cam: rig, __input: input, __city: city, THREE });
 }
 
 boot().catch((e) => { console.error(e); showNotice('The press jammed', 'Something went wrong while setting up the city. A reload usually sorts it out.', 'Reload'); });

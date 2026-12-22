@@ -10,8 +10,9 @@ import { lampPositions } from './night';
 
 const CREAM = ink(C.cream), INK = ink(0x4a3c74), WIRE = ink(0x4a3c74, 1, C.asphalt, 0.35), STONE = ink(0xd9bfae), STONE2 = ink(0xb898a0), WOOD = ink(0xa8683e);
 
-export function buildProps(map: WorldMap, L: Layers, b: Buildings, atlas: SignAtlas): void {
-  viaduct(map, L); coast(L); squares(map, L); streets(map, L, b); maidanProps(map, L); market(map, L, b, atlas);
+export function buildProps(map: WorldMap, L: Layers, b: Buildings, atlas: SignAtlas): void { for (const _ of propSteps(map, L, b, atlas)); }
+export function* propSteps(map: WorldMap, L: Layers, b: Buildings, atlas: SignAtlas): Generator<void> {
+  viaduct(map, L); yield; coast(L); yield; squares(map, L); yield; streets(map, L, b); yield; maidanProps(map, L); yield; market(map, L, b, atlas);
 }
 
 /** Stone arcade along column 23 with a railway on its back. Rails top out at y = 7. */

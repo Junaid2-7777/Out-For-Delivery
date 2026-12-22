@@ -12,9 +12,9 @@ const WORN = ink(C.asphaltDark, 1, C.asphalt, 0.6), CRACK = ink(C.asphaltDark, 0
 const MARKET = ink(0xdba184), COLONY = ink(0xb3bfae), PLAZA = ink(0xe0c9b4), WALK = ink(C.pavement), KERBTOP = ink(0xefe0cf);
 
 /** Everything that lies flat: roads, paint, paving, dust, sand, and the sheet the town is printed on. */
-export function buildGround(map: WorldMap, L: Layers, words: WordAtlas): void {
+export function* buildGround(map: WorldMap, L: Layers, words: WordAtlas): Generator<void> {
   const g = L.ground;
-  tiles(map, g); roads(map, g); breakers(map, L); maidan(g); beach(g); junctions(map, L, words); sheet(L, words);
+  tiles(map, g); yield; roads(map, g); yield; breakers(map, L); maidan(g); yield; beach(g); yield; junctions(map, L, words); yield; sheet(L, words);
 }
 
 function tiles(map: WorldMap, g: Geo): void {

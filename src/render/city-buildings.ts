@@ -29,11 +29,16 @@ export class Buildings {
   /** where the address boards will go; roofs keep clutter out from in front */
   readonly plates: { x: number; z: number }[] = [];
   private rng = cityRng(20); private shop = 0; private lastWall = -1; private yards = 0;
-  constructor(private map: WorldMap, private L: Layers, private atlas: SignAtlas) {
+  /** later: leave the raising to the caller, who runs raise() a lot at a time. */
+  constructor(private map: WorldMap, private L: Layers, private atlas: SignAtlas, later = false) {
     for (const p of [...map.pickups, ...map.drops]) { const dx = Math.sign(p.doorX - p.x), dz = Math.sign(p.doorZ - p.z); if (!(dx && dz)) this.plates.push({ x: p.x + dx * 8.9, z: p.z + dz * 6 + (dz < 0 ? -0.35 : 1.4 * dz) }); }
     this.plates.push({ x: 103, z: 69 }); // the station board
-    for (const lot of this.lots()) this.build(lot);
-    this.station(); this.store(); for (const s of [...map.pickups, ...map.drops]) this.doorstep(s);
+    if (!later) for (const _ of this.raise());
+  }
+  /** Builds one lot, or one landmark, at each step. */
+  *raise(): Generator<void> {
+    for (const lot of this.lots()) { this.build(lot); yield; }
+    this.station(); yield; this.store(); yield; for (const s of [...this.map.pickups, ...this.map.drops]) { this.doorstep(s); yield; }
   }
 
   heightAt(x: number, z: number): number { const c = this.map.col(x), r = this.map.row(z); return c < 0 || r < 0 || c >= COLS || r >= ROWS ? 0 : this.top[r * COLS + c]; }

@@ -347,9 +347,10 @@ function lanes(map: WorldMap, L: Layers): void {
 }
 
 /** Static parts of all four districts. */
-export function buildDistricts(map: WorldMap, L: Layers, atlas: SignAtlas): void {
+export function buildDistricts(map: WorldMap, L: Layers, atlas: SignAtlas): void { for (const _ of districtSteps(map, L, atlas)); }
+export function* districtSteps(map: WorldMap, L: Layers, atlas: SignAtlas): Generator<void> {
   L.ground.flat(-131, 186, -119.5, 202, 0.004, ink(C.sand)); // the last corner of beach, behind the mole
-  quays(map, L); ramps(map, L); harbour(map, L, atlas); oldTown(map, L, atlas); lanes(map, L); alleys(map, L); techPark(map, L, atlas); fair(map, L, atlas);
+  quays(map, L); yield; ramps(map, L); yield; harbour(map, L, atlas); yield; oldTown(map, L, atlas); yield; lanes(map, L); yield; alleys(map, L); yield; techPark(map, L, atlas); yield; fair(map, L, atlas); yield;
   const hue = [C.terracotta, C.peach, C.mustard, C.terracotta, C.lilac, C.peach, C.sky]; SHEDS.forEach(([c, r, w, d], i) => shed(map, L, c, r, w, d, hue[i], i === 1 || i === 3));
 }
 
