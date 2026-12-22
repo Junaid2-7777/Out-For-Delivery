@@ -120,6 +120,33 @@ is the real model in your paint, inked once in `src/ui/hero.ts`, so there is no 
 to download. Settings, How to play and pause are plates on the same diagonal, and the
 city or the poster stays in view beside them.
 
+### While riding
+
+The screen is the sheet, and only its edge carries ink (`hud.ts`, `hud.css`,
+`callout.ts`). Nothing permanent enters the middle 60 percent. If a value has
+not changed and is not dangerous, it is not shown.
+
+- **Always there:** seconds, place and distance over a tick bar at the top left;
+  heat as five printer's colour bars at the top centre; money at the top right;
+  the corner map, which folds down small while the road is quiet.
+- **Awake only when it matters:** the scooter and food strip (hits, bites, a new
+  bag, or any damage still on it), the pay target (a registration mark whose pink
+  plate slips as its time runs out), passives, and the note under the order strip
+  (pay and traits, the customer's line, the review).
+- **One voice at a time:** heat words, close calls, places and bonuses share one
+  line under the heat bars. Whoever starts chasing gets one plate at the side.
+- **Edge tabs** point at chasers and the target. They slide along the paper's
+  edge and never under a thumb, a plate or a strip.
+- **Danger:** under 8 seconds the clock turns marigold and grows; on the last hit
+  the bar ticks red, halftone fills the corners and a plate says "One more hit!".
+  Only "Pull away!" and the flying sum may sit near the rider.
+- **Tall phones** turn the bars on their side: heat down the right edge, scooter
+  down the left. **Wide phones** bring plates in from the left. Both leave the map
+  to the pause menu.
+- **Thumbs:** ink badges, drift solid with a slipped pink plate, the rest as open
+  rings. Pressed means smaller and pink. The steering mark fades after 5 seconds.
+- No text on pink in the ride: neither cream nor violet reaches 4.5:1 on it.
+
 ## Audio
 
 Synthesised with WebAudio, so there are no files to load. A soft two-stroke

@@ -110,3 +110,5 @@
 @media (max-width: 760px) { .ofd[data-lay=land][data-screen] .lesson { left: 45.5%; font-size: 18px; } }
 
 .calm .hud *, .calm .hud *::before, .calm .touch *, .calm .touch *::before { transition-duration: .01s !important; animation: none !important; }
+/* the run is over: the last stamp has the sheet to itself */
+.hud.over ~ .touch, .hud.over ~ .lesson { opacity: 0; transition: opacity .15s; }

@@ -12,7 +12,7 @@ Each idea has a rough cost and what it buys. Pick from the top of each tier.
 | **Share card** | A copyable text result after a run: earnings, deliveries, and a row of emoji for how each order went | Free marketing; the Wordle trick |
 | **Daily Shift** | One seed per date, the same city events for everyone, one scored attempt | The "open it again tomorrow" hook from the brief |
 | **Speed is noise** | A faint ring around the scooter that grows with speed and with the horn. Dogs wake when it touches them | Makes dog territory a stealth-or-sprint choice, and it is one circle to draw |
-| **Chaser name cards** | When a nemesis spawns, a small card slides in with its name and grudge line | Makes the AI's memory impossible to miss |
+| **Chaser name cards** (built) | The first time each kind comes for you, a plate slides in at the edge with its face, its name, how to beat it and, on a monitor, its grudge line | Makes the AI's memory impossible to miss |
 | **Photo finish** | On a run's end, freeze, orbit the camera once, and stamp the cause | A strong last image for the video |
 | **Free Ride** | No chasers; explore and practise | Almost free once the menu exists |
 | **Wrong-side bonus** | Riding against traffic on the main road builds the multiplier faster and raises heat | A pure risk-for-reward lever |
@@ -27,7 +27,7 @@ Each idea has a rough cost and what it buys. Pick from the top of each tier.
 | **Monsoon** | Rain streaks, lower grip, puddles that splash and hide potholes | Changes handling, not just looks |
 | **The dog train** | Dogs chasing you line up into a train. A biscuit packet turns the whole train friendly, and friendly dogs body-block the cop | The best single idea from the earlier dog game |
 | **Roadblocks and events** | A wedding procession fills the market lane; a cricket ball crosses the maidan; a cow sits in the junction | Variety the AI's daily conditions can pick from |
-| **Gamepad and touch** | Stick steering; two on-screen thumbs on a phone | Judges may open the link on a phone |
+| **Gamepad and touch** (built) | Stick steering; a trailing thumb stick and ink badges on a phone | Judges may open the link on a phone |
 | **Ghost of your best run** | A faint replay of your best Daily Shift | A classic "one more try" device |
 
 ## Tier 3: only with a lot of spare time
