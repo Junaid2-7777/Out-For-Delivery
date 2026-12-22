@@ -68,7 +68,10 @@ export class Lesson {
     a.innerHTML = art; a.hidden = !art; this.root.querySelector('.ls-txt')!.innerHTML = `${line}<small>${small}</small>`;
     this.root.classList.remove('won'); this.root.classList.toggle('keep', id === 'brake');
   }
-  private show(on: boolean): void { this.root.hidden = !on; this.root.parentElement?.classList.toggle('teaching', on); }
+  private show(on: boolean): void {
+    this.root.hidden = !on; const base = this.root.parentElement; if (!base) return;
+    base.classList.toggle('teaching', on); base.dataset.teach = on && this.now ? this.now : '';
+  }
 
   /** Is this the moment? */
   private due(id: Id, ctx: GameCtx, turn: number): boolean {

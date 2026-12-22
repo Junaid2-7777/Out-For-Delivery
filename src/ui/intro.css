@@ -49,6 +49,9 @@
 .ls-btn { background: var(--pink); color: var(--cream); padding: .3em .55em .2em; border-radius: 2rem; animation: ls-pulse .9s steps(1) infinite; } @keyframes ls-pulse { 50% { background: var(--marigold); color: var(--ink); } }
 .ls-tick { position: absolute; right: -1.6rem; top: -1.7rem; width: 4.2rem; opacity: 0; } .ls-tick path { fill: none; stroke: var(--ink); stroke-width: 26; stroke-linecap: round; stroke-linejoin: round; } .ls-tick path + path { stroke: #9fd8b8; stroke-width: 14; }
 .lesson.won .ls-tick { opacity: 1; } .lesson.won::after { background: #2f9b72; } .lesson.won kbd, .lesson.won .ls-btn { animation: none; }
+.ofd .lesson.won { padding-right: 3.2rem; }
+/* the badge the lesson is about swells under the thumb */
+.ofd:not(.calm)[data-teach=drift] .t-drift:not(.down), .ofd:not(.calm)[data-teach=horn] .t-horn:not(.down) { animation: ripe .7s ease-in-out infinite; }
 .calm .lesson *, .calm .lesson *::after { animation: none; }
 .teaching .hud .pop { bottom: 6.4rem; } 
 .coarse .lesson { bottom: calc(15.5rem + env(safe-area-inset-bottom, 0px)); }
@@ -84,4 +87,4 @@
   .title .tickets { flex-direction: row; gap: .5rem; } .title .ticket { flex: 1; width: 0; height: 4.4rem; } .title .stub { display: none; } .title .tk { border-radius: 5px; -webkit-mask: none; mask: none; padding: .55rem .5rem .3rem .6rem; } .title .tk > span { display: none; } .title .tk b { font-size: 1.25rem; white-space: nowrap; } .title .tk em { font-size: .92rem; line-height: 1; overflow: hidden; max-height: 2em; margin-top: .2rem; }
   .title .strip { margin-top: .4rem; justify-content: center; } .title .strip .plain { display: grid; place-items: center; }
 }
-@media (max-width: 700px), (max-height: 500px) { .teaching .hud .place { opacity: 0; } }
+@media (max-width: 700px), (max-height: 500px) { .teaching .hud .place { visibility: hidden; } }
