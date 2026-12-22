@@ -22,6 +22,9 @@ const REST = 6;
 /** Metres a shadow runs along the ground for each metre of height, and spare room for what the camera does in a frame. */
 const CAST = Math.hypot(SUN_DIR.x, SUN_DIR.z) / SUN_DIR.y, SPARE = 2;
 
+/** Where the rider is drawn this frame, between two steps of the simulation. Labels that hang on him follow this, or they shake against him. */
+export const RIDER = new THREE.Vector3();
+
 const CHASER_RIG: Record<Chaser['kind'], RigKind> = { dogs: 'dog', cop: 'cop', uncle: 'uncle', rival: 'rival' };
 
 /** Matches simulation bodies to rigs, pools them, and interpolates between fixed steps. */
@@ -42,7 +45,7 @@ export class ActorViews {
     if (!this.stocked) this.stock();
     const p = ctx.player, r = this.player.root;
     r.position.set(lerp(p.px, p.x, a), lerp(p.py, p.y, a), lerp(p.pz, p.z, a));
-    r.rotation.y = lerpAngle(p.ph, p.h, a);
+    r.rotation.y = lerpAngle(p.ph, p.h, a); RIDER.copy(r.position);
     this.wreckT = ctx.run.ended !== 'wrecked' ? 0 : Math.min(1, this.wreckT + dt * 4);
     Object.assign(this.pose, { speed: p.forward, steer: p.steer, lean: p.lean, slip: p.slip, wreck: this.wreckT, alert: p.nitro > 0 ? 1 : 0 });
     this.player.update(this.pose, dt);

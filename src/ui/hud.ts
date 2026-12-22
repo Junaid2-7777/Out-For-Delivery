@@ -4,6 +4,7 @@ import type { ActiveOrder, Chaser, ChaserKind, GameCtx, OrderResult, Review, Upg
 import type { Store } from '../save/store';
 import type { FlowField } from '../world/flow';
 import { across, downward } from '../game/view';
+import { RIDER } from '../render/views';
 import { UPGRADE_INFO } from '../play/upgrades';
 import { KIND_COLOUR, KIND_ICON, UPGRADE_ART, bagIcon, scooterIcon, stars } from './art';
 import { Callouts, SLAM, worth } from './callout';
@@ -212,7 +213,7 @@ export class Hud {
     this.scooter(step, playing); this.kit(step); this.slip(route, step, playing);
     // Damage
     this.hurtT = Math.max(0, this.hurtT - dt * 2.2); cssVar(this.edges, 'opacity', Math.min(1, this.hurt * 1.4)); this.hit = '';
-    v3.set(p.x, p.y + 1, p.z).project(camera);
+    v3.set(RIDER.x, RIDER.y + 1, RIDER.z).project(camera);
     const sx = (v3.x * 0.5 + 0.5) * this.w, sy = (-v3.y * 0.5 + 0.5) * this.h; this.sx = sx; this.sy = sy;
     const bust = playing && r.bust > 0.02;
     flag(k.pull, 'on', bust);
