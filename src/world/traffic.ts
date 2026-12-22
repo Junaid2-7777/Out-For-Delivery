@@ -311,7 +311,7 @@ export class Traffic implements System {
       if (!red) v.wait += dt;
       if (byPlayer && v.wait > 0.5) this.toot(ctx, v, 1.6);
       else if (blocked && v.wait > 3) this.toot(ctx, v, 5);
-      if (v.wait > 9 && !red) { v.ghost = 2; if (!v.blockedByPlayer) v.wait = 4; if (lane && left(v) < hull + 5) v.hold = v.next; }
+      if (v.wait > 9 && !red) { v.ghost = 2; if (!v.blockedByPlayer) v.wait = 4; if (lane && left(v) < hull + 5 && !this.crossed(list, v)) v.hold = v.next; }
     } else if (v.speed > 1.5) v.wait = 0;
   }
 
@@ -331,6 +331,12 @@ export class Traffic implements System {
       if (w.edge.turn === 'lane' && w.edge.node === e.node && w.wait > v.wait + 3 && w.next >= 0 && g.clashes(e.id, w.next) && !(w.edge.signal && this.lights[w.edge.signal] !== 'green')) return false;
     }
     return true;
+  }
+
+  /** True while somebody is physically on a curve that cuts across the one we want. */
+  private crossed(list: RailVehicle[], v: RailVehicle): boolean {
+    for (const w of list) if (w !== v && w.hold >= 0 && w.edge.id === w.hold && this.graph!.clashes(v.next, w.hold)) return true;
+    return false;
   }
 
   /** On the rails. */
