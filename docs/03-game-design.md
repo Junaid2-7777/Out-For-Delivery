@@ -487,7 +487,7 @@ once with X or a tap.
 panels over the live city, 8.8 seconds in all: You, The city, One bag and one
 clock, the four chasers with one verb each, Go. Any key or tap turns the page;
 holding for half a second or pressing Escape skips the lot. It never plays by
-itself again, and it can be replayed from Settings and from How to play. Pressing
+itself again, and it can be replayed from How to play. Pressing
 Enter or tapping while the city is still loading counts as Start.
 
 **Lessons.** There is no tutorial level. `src/ui/lesson.ts` waits for the moment

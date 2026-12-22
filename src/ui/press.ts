@@ -145,7 +145,7 @@ export class Press {
     if (i === this.at || this.busy) return;
     const was = this.at, wasMode = this.last; this.at = i; this.all.forEach((n, j) => n.classList.toggle('on', j === i));
     if (i < 4) this.last = i;
-    this.stack(); this.say();
+    this.stack(); this.refresh(); // the notice of the day may have landed since the title opened
     const ink = MODES[this.last][2], fresh = this.last !== wasMode || was < 0;
     this.root.style.setProperty('--spot', ink);
     if (!quiet) play(this.q('.ps-info'), [{ opacity: 0 }, { opacity: 1 }], 160, 'linear', 90);
