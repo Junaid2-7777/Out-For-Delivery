@@ -49,7 +49,9 @@ export function afterDraw(r: THREE.WebGLRenderer, cam: THREE.Camera, at: THREE.V
 export const TURNS = 24;
 const S = 540;
 let set: { scene: THREE.Scene; cam: THREE.PerspectiveCamera; rig: Rig; rt: THREE.WebGLRenderTarget; flat: THREE.Material; norm: THREE.Material } | null = null;
-const sheets = new Map<string, (HTMLCanvasElement | undefined)[]>();
+/** A full turn is about 28 MB of canvas, so only the paints looked at last are kept. */
+const KEEP = 4, sheets = new Map<string, (HTMLCanvasElement | undefined)[]>();
+let inks = new Uint8Array(0), norms = inks;
 const SRGB = Uint8ClampedArray.from({ length: 256 }, (_, i) => { const c = i / 255; return 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055); });
 
 function table(): NonNullable<typeof set> {
@@ -65,9 +67,11 @@ function table(): NonNullable<typeof set> {
 export function riderShot(l: Livery, turn: number, worn: Livery): HTMLCanvasElement | null {
   const r = press; if (!r) return null;
   const key = Object.values(l).join(), t = ((turn % TURNS) + TURNS) % TURNS;
-  let sheet = sheets.get(key); if (!sheet) sheets.set(key, (sheet = []));
+  const sheet = sheets.get(key) ?? []; sheets.delete(key); sheets.set(key, sheet); // last in the map is last looked at
+  if (sheets.size > KEEP) sheets.delete(sheets.keys().next().value!);
   if (sheet[t]) return sheet[t]!;
-  const { scene, cam, rig, rt, flat, norm } = table(), a = new Uint8Array(S * S * 4), n = new Uint8Array(S * S * 4);
+  if (!inks.length) { inks = new Uint8Array(S * S * 4); norms = new Uint8Array(S * S * 4); }
+  const { scene, cam, rig, rt, flat, norm } = table(), a = inks, n = norms;
   const col = new THREE.Color(), alpha = r.getClearAlpha(), was = r.getRenderTarget(), shadows = r.shadowMap.autoUpdate; r.getClearColor(col);
   rig.root.rotation.y = 0.6 + (t / TURNS) * Math.PI * 2;
   paintPlayer(l); r.shadowMap.autoUpdate = false;

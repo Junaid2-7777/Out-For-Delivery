@@ -5,7 +5,7 @@ import { COLOURS as C } from '../game/config';
 import { damp, lerp } from '../game/math';
 import { inkMaterial } from './print';
 
-const MAX = 150, LINKS = 5;
+const MAX = 150, LINKS = 5, RIBBONS = [C.sea, C.marigold, C.pink, C.cream, C.sky];
 const RANGOLI = [C.pink, C.marigold, C.cream, C.sea].map((c) => new THREE.Color(c));
 
 /** Prizes everybody can see: a kite in tow, rangoli tyre prints, a nodding dog, ribbons. Two draw calls for all of them. */
@@ -14,6 +14,7 @@ export class Toys {
   toy: ToyId | null = null;
   private plate: THREE.InstancedMesh; private block: THREE.InstancedMesh;
   private np = 0; private nb = 0; private t = 0; private nod = 0; private nodV = 0; private was = 0;
+  private hand = { x: 0, y: 0, z: 0 }; private from = { x: 0, y: 0, z: 0 }; private to = { x: 0, y: 0, z: 0 };
   private link = Array.from({ length: LINKS }, () => ({ x: 0, y: 1, z: 0 }));
   /** rangoli stamps: x, z, turn, birth */
   private prints: { x: number; z: number; a: number; n: number; at: number }[] = []; private lx = 0; private lz = 0; private laid = 0;
@@ -63,7 +64,7 @@ export class Toys {
   }
 
   private tow(x: number, y: number, z: number, fx: number, fz: number, toy: 'kite' | 'streamers', dt: number, wave: number): void {
-    const l = this.link, kite = toy === 'kite', gap = kite ? 1.1 : 0.62, hand = { x: x - fx * 0.95, y: y + 1.5, z: z - fz * 0.95 };
+    const l = this.link, kite = toy === 'kite', gap = kite ? 1.1 : 0.62, hand = this.hand; hand.x = x - fx * 0.95; hand.y = y + 1.5; hand.z = z - fz * 0.95;
     if (Math.hypot(l[0].x - x, l[0].z - z) > 9) l.forEach((q, i) => { q.x = x - fx * (i + 1) * gap; q.z = z - fz * (i + 1) * gap; q.y = 1.5; });
     let a = hand;
     for (let i = 0; i < LINKS; i++) {
@@ -79,8 +80,8 @@ export class Toys {
       this.put(true, k.x + ux * 0.42, k.y + 0.09, k.z + uz * 0.42, h, 0.25, r, 0.5, 0.07, 0.58, C.marigold);
       for (let i = 0; i < 4; i++) { const s = Math.sin(this.t * 6 - i) * 0.22 * wave * (i + 1) * 0.5, d = 1.55 + i * 0.5; this.put(true, k.x - ux * d - uz * s, k.y - 0.1 * i, k.z - uz * d + ux * s, h + s, 0, 0, 0.3, 0.06, 0.2, i % 2 ? C.cream : C.sea); }
     } else for (let s = -2; s <= 2; s++) {
-      a = { x: hand.x - fz * s * 0.16, y: hand.y, z: hand.z + fx * s * 0.16 };
-      for (let i = 0; i < LINKS; i++) { const q = l[i], o = s * (0.16 + i * 0.13) + Math.sin(this.t * 9 + s * 1.7 - i) * 0.09 * i * wave, b = { x: q.x - fz * o, y: q.y, z: q.z + fx * o }; this.line(a, b, 0.13, [C.sea, C.marigold, C.pink, C.cream, C.sky][s + 2]); a = b; }
+      a = this.from; let b = this.to; a.x = hand.x - fz * s * 0.16; a.y = hand.y; a.z = hand.z + fx * s * 0.16;
+      for (let i = 0; i < LINKS; i++) { const q = l[i], o = s * (0.16 + i * 0.13) + Math.sin(this.t * 9 + s * 1.7 - i) * 0.09 * i * wave, was = a; b.x = q.x - fz * o; b.y = q.y; b.z = q.z + fx * o; this.line(a, b, 0.13, RIBBONS[s + 2]); a = b; b = was; }
     }
   }
 
