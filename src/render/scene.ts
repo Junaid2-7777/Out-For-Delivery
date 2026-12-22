@@ -3,6 +3,7 @@ import { EffectComposer, EffectPass, RenderPass, SMAAEffect } from 'postprocessi
 import { COLOURS } from '../game/config';
 import { makeRig, type RigKind } from './models';
 import { hideNotice, showNotice } from './notice';
+import { afterDraw } from './photo';
 import { PRINT, PrintEffect, SUN_DIR } from './print';
 import { Governor, PHONE, STEPS, isPhone, type Step, type Tier } from './tiers';
 import { fit } from './camera';
@@ -11,6 +12,11 @@ import { CFG } from '../game/config';
 const SUN_X = new THREE.Vector3(0, 1, 0).cross(SUN_DIR).normalize(), SUN_Y = SUN_DIR.clone().cross(SUN_X);
 /** Metres: tallest roof a shadow can land on, farthest ground worth shading, softness of a shadow edge. */
 const ROOF = 14, REACH = 110, BLUR = 0.6;
+
+/** The shadow ink at each heat. The city starts violet and ends feverish; lit inks never move, so the route stays readable. */
+const HEAT_INK = [[0.47, 0.36, 0.72], [0.47, 0.36, 0.72], [0.52, 0.33, 0.66], [0.6, 0.29, 0.6], [0.66, 0.26, 0.48], [0.74, 0.21, 0.38]].map((c) => new THREE.Color(...(c as [number, number, number])));
+/** Seconds: the wave crossing the view, the wipe opening, and a punch snapping in, holding and letting go. */
+const WAVE = 0.6, WIPE = 0.26, PUNCH = [0.04, 0.16, 0.28] as const;
 
 export type { Tier };
 
@@ -29,6 +35,12 @@ export class Stage {
   onLost: () => void = () => {};
   /** eased effect levels */
   mis = 0; flash = 0; speed = 0; fade = 0;
+  /** multiplied over the shadow ink; see District */
+  readonly tint = new THREE.Color(1, 1, 1);
+  /** share of the rain strokes to draw */
+  rain = 1;
+  private inkA = HEAT_INK[1].clone(); private inkB = HEAT_INK[1].clone(); private heat = 1; private waveT = 9; private feverAt = 0;
+  private punchT = 9; private punchCd = 0; private wipeT = 9; private calm = false;
 
   constructor(canvas: HTMLCanvasElement, private camera: THREE.PerspectiveCamera) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, depth: false, powerPreference: 'high-performance' });
@@ -134,13 +146,51 @@ export class Stage {
     this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIR, 110);
   }
 
+  /** Plays the opening half of the print wipe over whatever is on stage. The swap has already happened, so nothing waits for it. */
+  wipe(calm = false): void { this.wipeT = 0; this.calm = calm; }
+
+  /** The press comes down around a point in the world. One every three seconds at most, so it stays an event. Returns whether it did. */
+  punch(x: number, z: number, ink: number, force = false): boolean {
+    if (this.punchCd > 0 && !force) return false;
+    const v = this.v.set(x, 0.8, z).project(this.camera);
+    if (Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95) return false;
+    this.print.punchAt(v.x / 2 + 0.5, v.y / 2 + 0.5, ink); this.punchT = 0; this.punchCd = 3;
+    return true;
+  }
+
+  /** A new heat level: going up, its ink rolls out from the rider; otherwise the sheet just eases to it. */
+  heatInk(level: number, x = 0, z = 0, roll = false): void {
+    this.inkA.copy(this.waveT < WAVE ? this.inkB : this.inkA); this.heat = Math.min(5, Math.max(0, level)); this.inkB.copy(HEAT_INK[this.heat]);
+    PRINT.uWave.value.set(x, z, 0); this.waveT = roll ? 0 : 9;
+  }
+  /** Straight to a level, for the start of a run. */
+  setHeat(level: number): void { this.heatInk(level); this.inkA.copy(this.inkB); this.feverAt = 0; this.punchT = 9; this.punchCd = 0; }
+
+  private ink(dt: number, time: number): void {
+    if (this.waveT < WAVE) {
+      this.waveT += dt; const u = Math.min(1, this.waveT / WAVE);
+      PRINT.uWave.value.z = 2 + 78 * u * u * (2 - u);
+      if (u >= 1) { this.inkA.copy(this.inkB); PRINT.uWave.value.z = 0; }
+    } else { PRINT.uWave.value.z = 0; this.inkA.lerp(this.inkB, Math.min(1, dt * 3)); }
+    PRINT.uShade.value.copy(this.inkA).multiply(this.tint); PRINT.uShadeB.value.copy(this.inkB).multiply(this.tint);
+    this.feverAt += ((this.heat >= 5 ? 1 : this.heat >= 4 ? 0.45 : 0) - this.feverAt) * Math.min(1, dt * 2.5);
+    const beat = this.calm ? 0.8 : 0.78 + 0.22 * Math.pow(Math.max(0, Math.sin(time * 5.2)), 3); // a pulse, not a flicker
+    this.print.set('uFever', this.feverAt * beat);
+    this.punchT += dt; this.punchCd -= dt;
+    const [a, b, c] = PUNCH, t = this.punchT;
+    this.print.set('uPunch', t < b ? 1 : Math.max(0, 1 - (t - b) / c)); this.print.set('uPunchR', 0.2 * (t < a ? 1.5 - 0.5 * (t / a) : 1 + (t - a) * 0.5));
+    this.wipeT += dt; const w = Math.min(1, this.wipeT / (this.calm ? 0.1 : WIPE));
+    this.print.set('uFade', this.calm ? 0 : Math.max(this.fade, w < 1 ? 1 - w : 0)); this.print.set('uVeil', this.calm && w < 1 ? 1 - w : 0);
+  }
+
   render(focus: THREE.Vector3, player: THREE.Vector3, dt: number, time: number): void {
     this.aimSun(focus);
     this.mis *= Math.exp(-7 * dt); this.flash = Math.max(0, this.flash - dt * 9);
     PRINT.uTime.value = time; PRINT.uPlayer.value.copy(player); PRINT.uCamPos.value.copy(this.camera.position);
     this.print.set('uMis', this.mis); this.print.set('uFlash', this.flash > 0 ? 1 : 0);
-    this.print.set('uSpeed', this.speed); this.print.set('uFade', this.fade); this.print.set('uSeed', time);
+    this.ink(dt, time); this.print.set('uRain', PRINT.uWet.value * this.rain);
+    this.print.set('uSpeed', this.speed); this.print.set('uSeed', time);
     this.renderer.info.reset();
-    this.composer.render(dt);
+    this.composer.render(dt); afterDraw(this.renderer, this.camera, player);
   }
 }

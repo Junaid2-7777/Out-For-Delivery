@@ -24,6 +24,11 @@ export function lampPositions(map: WorldMap): Lamp[] {
   return out;
 }
 
+/** How hard it is raining, 0 to 1, for anyone who wants to hear it. */
+export const wetness = (): number => PRINT.uWet.value;
+/** Seconds: when the monsoon burst starts and ends on the shift clock, and how long it takes to come and go. */
+const RAIN = [92, 117, 2] as const;
+
 /** Night falls during a shift. Lamps are a small baked map; headlights and beacons are uniforms. */
 export class Night {
   level = 0;
@@ -43,11 +48,13 @@ export class Night {
   }
 
   /** Dusk comes half a minute in, once the first bag is home, hangs in warm magenta for a moment, and it is full night by 1:20. Rush hour starts at dusk. */
-  update(ctx: GameCtx, x: number, z: number, h: number, dt: number, force?: number): void {
+  update(ctx: GameCtx, x: number, z: number, h: number, dt: number, force?: number, rain = true, wet?: number): void {
     const r = ctx.run, t = r.time + (r.mode === 'rush' ? 45 : 0);
     const want = force ?? (r.phase === 'title' || r.mode === 'free' ? 0 : 0.36 * smoothstep(34, 45, t) + 0.64 * smoothstep(58, 80, t));
     this.level = want < this.level - 0.5 ? want : this.level + (want - this.level) * Math.min(1, dt * 2 + 0.002);
     PRINT.uNight.value = this.level;
+    const pour = wet ?? (r.phase === 'title' || r.mode === 'free' ? 0 : smoothstep(RAIN[0], RAIN[0] + RAIN[2], t) * (1 - smoothstep(RAIN[1] - RAIN[2], RAIN[1], t)));
+    PRINT.uWet.value = rain ? pour : 0;
     if (this.level < 0.01) return;
     const L = PRINT.uLights.value;
     L[0].set(x, z, h, 1);

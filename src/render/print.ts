@@ -26,6 +26,11 @@ export const PRINT = {
   /** multiplied over a colour where the shadow ink is laid */
   uShade: { value: new THREE.Color(0.47, 0.36, 0.72) },
   uLit: { value: new THREE.Color(1.0, 0.985, 0.95) },
+  /** the shadow ink the next heat level prints with, and the front it arrives behind: x, z, radius */
+  uShadeB: { value: new THREE.Color(0.47, 0.36, 0.72) },
+  uWave: { value: new THREE.Vector3(0, 0, 0) },
+  /** 0 dry, 1 pouring. Looks only: grip never changes. */
+  uWet: { value: 0 },
   uDot: { value: 0.4 },
   uCut: { value: 1 },
   /** 0 evening, 1 night */
@@ -85,7 +90,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vPw;
-        uniform vec3 uShade, uLit, uPlayer, uCamPos; uniform float uDot, uCut, uTime, uNight;
+        uniform vec3 uShade, uShadeB, uWave, uLit, uPlayer, uCamPos; uniform float uDot, uCut, uTime, uNight, uWet;
         uniform sampler2D uLamps; uniform vec4 uLampBox; uniform vec4 uLights[8];
         const mat2 DOT_TURN = mat2(0.866, -0.5, 0.5, 0.866);
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -96,6 +101,10 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
           vec2 q = fract(p) - 0.5;
           return length(q) * 1.4142;
         }
+        float grain(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float cloud(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(grain(i), grain(i + vec2(1, 0)), f.x), mix(grain(i + vec2(0, 1)), grain(i + vec2(1, 1)), f.x), f.y); }
+        float lampAt(vec2 p) { return texture2D(uLamps, (p - uLampBox.xy) * uLampBox.zw).r; }
         // Night: how much lamp ink reaches a point (rgb tint, a amount).
         vec4 nightLight(vec3 p) {
           float amt = texture2D(uLamps, (p.xz - uLampBox.xy) * uLampBox.zw).r * (1.0 - smoothstep(2.0, 9.0, p.y));
@@ -157,24 +166,57 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
         float cover = smoothstep(d - aa, d + aa, grow);
         ink = mix(mix(cover, 1.0, step(0.999, ink)) * (ink > 0.9 ? mix(0.80, 1.0, smoothstep(0.34 - aa, 0.34 + aa, d)) : 1.0), ink * 0.96, blur);
         ` : `ink = smoothstep(0.35, 0.65, ink);`}
-        vec3 day = mix(uLit, uShade, ink);
+        vec3 shade = uShade; float lip = 0.0;
+        if (uWave.z > 0.0) { // a new shadow ink rolls out from the rider, its front breaking into dots
+          float gap = uWave.z - length(vPw.xz - uWave.xy) + ${dots ? '(0.5 - d) * 5.0' : '0.0'};
+          shade = mix(uShade, uShadeB, step(0.0, gap)); lip = step(0.0, gap) * step(gap, 3.4);
+        }
+        vec3 day = mix(uLit, shade, ink);
         if (uNight > 0.001) {
           // First a short magenta dusk over everything, then the violet comes down dot by dot.
           float nite = smoothstep(0.34, 1.0, uNight), dusk = smoothstep(0.0, 0.3, uNight) * (1.0 - smoothstep(0.42, 0.95, uNight));
-          day *= mix(vec3(1.0), mix(vec3(1.14, 0.76, 0.74), vec3(1.05, 0.62, 0.92), ink), dusk);
+          day *= mix(vec3(1.0), mix(vec3(1.14, 0.76, 0.74), vec3(0.94, 0.55, 0.83), ink), dusk);
           vec4 nl = nightLight(vPw);
+          ${dots ? `// The lamps come on before the dark does.
+          day *= mix(vec3(1.0), vec3(1.34, 1.2, 0.78), smoothstep(d - aa, d + aa, nl.a * 1.1 - 0.12) * dusk * 0.8);` : ''}
           ${dots ? `
           // Darkness is one more ink pulled over the sheet; the lamps are where the screen was masked off.
           float glow = smoothstep(d - aa, d + aa, nl.a * 1.24 - 0.05); glow = mix(glow, nl.a, blur);
           float fall = smoothstep(d - aa, d + aa, nite * 1.42 - 0.16); fall = mix(fall, nite, blur);` : `
           float glow = smoothstep(0.32, 0.55, nl.a); float fall = nite;`}
-          vec3 dark = vec3(0.22, 0.2, 0.54) * mix(1.0, 0.72, ink);
+          vec3 dark = vec3(0.22, 0.2, 0.54) * mix(1.0, 0.72, ink) * mix(vec3(1.0), shade / vec3(0.47, 0.36, 0.72), 0.45);
           ${dots ? `// Overprint: the violet swallows part of the colour below it, and lamplight tints the ground gold.
           vec3 dc = max(diffuseColor.rgb, vec3(0.03)); float lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
           dark = mix(dark, vec3(0.20, 0.15, 0.56) * lum / dc * mix(1.0, 0.72, ink), 0.5);
           nl.rgb = mix(nl.rgb, nl.rgb * vec3(1.22, 1.04, 0.9) * (0.22 + 0.5 * lum) / dc, 0.75);` : ''}
           day = mix(day, mix(dark, nl.rgb * mix(1.0, 0.86, ink), glow), fall);
         }
+        day = mix(day, vec3(1.5, 0.5, 0.75), lip * 0.7);
+        ${dots ? `if (uWet > 0.01 && an.y > 0.9 && abs(vPw.y) < 0.4) {
+          // Rain on the road: a darker sheet, puddles with an ink lip, lamps dragged toward the eye in long dots, rings where drops land.
+          vec3 dw = max(diffuseColor.rgb, vec3(0.03)); vec2 w = vPw.xz; float t12 = floor(uTime * 12.0);
+          float pool = cloud(w * 0.13) + 0.25 * cloud(w * 0.6) - (0.98 - 0.36 * uWet), pw = max(fwidth(pool), 0.004);
+          float in1 = smoothstep(-pw, pw, pool), lipP = in1 * (1.0 - smoothstep(0.022, 0.022 + pw, pool));
+          day *= mix(1.0, 0.8, uWet);
+          day = mix(day, vec3(0.34, 0.30, 0.62) * mix(1.0, 0.42, uNight) / dw, in1 * 0.6 * uWet);
+          vec2 s = w + vec2(0.22 * sin(w.y * 2.6 + t12 * 1.9) + 0.12 * sin(w.y * 6.1 - t12 * 2.7), 0.0);
+          float ref = 0.0; vec3 hue = vec3(1.0, 0.72, 0.26);
+          for (int i = 1; i < 4; i++) { float f = float(i), v = lampAt(s - vec2(0.0, f * 4.2)); ref = max(ref, smoothstep(0.78 , 1.0, v) * (1.15 - f * 0.2)); }
+          for (int i = 0; i < 8; i++) {
+            vec4 l = uLights[i]; if (l.w < 0.5) break;
+            vec2 e = s - l.xy; float r = smoothstep(1.3, 0.3, abs(e.x)) * smoothstep(-0.5, 1.0, e.y) * smoothstep(13.0, 3.0, e.y);
+            if (r > ref) { ref = r; hue = l.w < 1.5 ? vec3(1.0, 0.86, 0.6) : (l.w < 2.5 ? vec3(0.22, 0.42, 1.0) : vec3(1.0, 0.2, 0.2)); }
+          }
+          vec2 g = fract(vec2(w.x, w.y * 0.36) / uDot) - 0.5; float ld = length(g) * 1.4142, la = max(fwidth(ld), 0.03);
+          float smear = smoothstep(ld - la, ld + la, min(ref, 0.92) * mix(0.55, 0.84, in1) * uNight);
+          vec2 cell = floor(w / 1.7), c2 = (fract(w / 1.7) - 0.5) * 1.7; float seed = grain(cell), age = fract(t12 / 12.0 * 1.4 + seed);
+          float ring = length(c2 - (vec2(grain(cell + 3.1), grain(cell + 7.7)) - 0.5) * 0.8) - age * 0.5;
+          float rip = step(abs(ring), 0.045) * step(age, 0.85) * step(0.45, grain(cell + floor(t12 / 12.0 * 1.4 + seed))) * (1.0 - blur);
+          vec3 wet = mix(day, hue / dw, smear * 0.9);
+          wet = mix(wet, vec3(0.05, 0.03, 0.14) / dw, lipP * 0.7);
+          wet = mix(wet, vec3(1.0, 0.88, 0.7) * mix(0.75, 0.5, uNight) / dw, rip * 0.75);
+          day = mix(day, wet, uWet);
+        }` : ''}
         outgoingLight = diffuseColor.rgb * day + totalEmissiveRadiance;
         #include <opaque_fragment>`);
   };
@@ -194,7 +236,12 @@ export function inkMaterial(color: THREE.ColorRepresentation, opacity = 1, extra
 export class PrintEffect extends Effect {
   constructor() {
     super('PrintEffect', /* glsl */ `
-      uniform float uMis, uFlash, uLine, uSpeed, uFade, uSeed; uniform vec3 uInkCol, uPaperCol; uniform vec2 uMisDir;
+      uniform float uMis, uFlash, uLine, uSpeed, uFade, uSeed, uPunch, uPunchR, uFever, uRain, uVeil; uniform vec3 uInkCol, uPaperCol, uPinkCol, uPunchInk; uniform vec2 uMisDir, uPunchAt;
+      const mat2 TURN = mat2(0.866, -0.5, 0.5, 0.866);
+      float dotAt(vec2 p) { return length(fract(TURN * p) - 0.5) * 1.4142; }
+      float grey(vec3 c) { return sqrt(dot(c, vec3(0.299, 0.587, 0.114))); }
+      // How much of each plate a printed colour holds: x the dark violet one, y the pink one.
+      vec2 plates(vec3 c) { return vec2(1.0 - smoothstep(0.30, 0.62, grey(c)), smoothstep(0.12, 0.45, c.r - max(c.g, c.b))); }
       float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -211,9 +258,13 @@ export class PrintEffect extends Effect {
         vec2 px = texelSize * uLine;
         vec2 mis = uMisDir * uMis * texelSize;
         vec3 col = inputColor.rgb;
-        if (uMis > 0.4) { // plates slip: warm inks one way, cool inks the other
-          col.r = texture2D(inputBuffer, uv + mis).r;
-          col.b = texture2D(inputBuffer, uv - mis).b;
+        if (uMis > 0.4) { // plates slip: the violet one way, the pink the other, and bare paper where either pulled away
+          vec2 here = plates(col), v = plates(texture2D(inputBuffer, uv + mis).rgb), k = plates(texture2D(inputBuffer, uv - mis).rgb);
+          vec2 slid = vec2(v.x, k.y), on = max(slid - here, 0.0), off = max(here - slid, 0.0);
+          float bare = max(off.x, off.y) * (1.0 - max(slid.x, slid.y)), strength = smoothstep(0.4, 3.0, uMis);
+          col = mix(col, uPaperCol, bare * 0.8 * strength);
+          col = mix(col, col * uPinkCol * 1.15 + uPinkCol * 0.25, on.y * strength);
+          col = mix(col, col * uInkCol * 1.6 + uInkCol * 0.6, on.x * 0.85 * strength);
         }
         float e = edge(uv - mis * 0.6, px);
         float wob = 0.72 + 0.28 * noise(uv * resolution * 0.035);
@@ -226,22 +277,59 @@ export class PrintEffect extends Effect {
         float g = hash(floor(uv * resolution)) - 0.5, soft = noise(uv * resolution * 0.012) - 0.5;
         col *= 1.0 + g * 0.045 + soft * 0.05;
         col *= 1.0 - 0.16 * smoothstep(0.55, 1.05, rad);
+        if (uRain > 0.01) { // carved rain: a few slanted cuts, redrawn twelve times a second like a flip book
+          float beat = floor(uSeed * 12.0); vec2 q = vec2(uv.x * aspect + uv.y * 0.16, uv.y);
+          for (int i = 0; i < 2; i++) {
+            float f = float(i), lane = 46.0 + f * 38.0; vec2 c = vec2(floor(q.x * lane), 0.0); float drop = hash(c + beat * 1.7 + f * 31.0);
+            float y = fract(q.y * (1.6 + f) + hash(c * 3.1 + f + beat * 0.37) * 7.0), x = abs(fract(q.x * lane) - 0.5) / lane * resolution.y;
+            float len = 0.10 + 0.16 * hash(c + 9.0), cut = step(y, len) * step(x, (1.1 - f * 0.35) * uLine * (0.35 + 0.65 * sin(y / len * 3.14159)));
+            col = mix(col, uPaperCol, cut * step(1.0 - 0.34 * uRain, drop) * (0.72 - f * 0.22));
+          }
+        }
+        if (uFever > 0.01) { // everyone is after you: hot dots crawl in from the margins and throb
+          float d = dotAt(uv * vec2(aspect, 1.0) * 44.0), hot = smoothstep(0.62, 1.12, rad + 0.05 * noise(uv * 5.0 + uSeed * 0.4)) * uFever;
+          float w = max(fwidth(d), 0.02);
+          if (abs(uv.x - 0.5) < 0.499) col = mix(col, col * uPinkCol * 1.25, smoothstep(d - w, d + w, hot * 0.95) * 0.85);
+        }
+        if (uPunch > 0.003) { // the press comes down: full colour inside a torn star, two fat inks and rays outside
+          vec2 q = (uv - uPunchAt) * vec2(aspect, 1.0); float r = length(q) + 1e-4, turn = atan(q.y, q.x) / 6.28318 + 0.5;
+          float k = turn * 14.0, tip = abs(fract(k) - 0.5) * 2.0, n = mod(floor(k + 0.5), 14.0);
+          float star = uPunchR * mix(0.62, 1.0 + 0.45 * hash(vec2(n, 3.7)), tip * tip);
+          float d = dotAt(q * 40.0), w = clamp(fwidth(d), 0.02, 0.4), tone = 1.0 - grey(col);
+          float ink = smoothstep(d - w, d + w, smoothstep(0.22, 0.72, tone) * 1.35 - 0.1);
+          float ray = step(0.5, fract(turn * 42.0 + hash(vec2(floor(turn * 42.0), 1.0)) * 0.3)) * step(star * 1.12 + 0.12 * hash(vec2(floor(turn * 42.0), 5.0)), r);
+          vec3 two = mix(mix(uPaperCol, uPunchInk, ray * 0.9), mix(uInkCol, uPunchInk * 0.55, ray * 0.35), ink);
+          float rim = (1.0 - smoothstep(0.008, 0.0095, abs(r - star))) + (1.0 - smoothstep(0.0, 0.002, abs(r - star - 0.02) - 0.005));
+          two = mix(two, uInkCol, clamp(rim, 0.0, 1.0));
+          // It lets go dot by dot, from the far corners in.
+          float hold = uPunch * 1.9 - 0.35 * r, on = step(star - 0.008, r) * smoothstep(d - 0.06, d + 0.06, hold);
+          col = mix(col, two, on);
+        }
         if (uFlash > 0.01) { // two-ink impact frame
           float l = dot(col, vec3(0.299, 0.587, 0.114));
           col = mix(col, mix(uInkCol, uPaperCol, smoothstep(0.16, 0.2, l)), uFlash);
         }
-        col = mix(col, uPaperCol, uFade);
+        if (uFade > 0.001) { // print wipe: a halftone front runs off the sheet from corner to corner, a pink band at its lip
+          vec2 q = vec2(uv.x * aspect, uv.y); float d = dotAt(q * 17.0), diag = (uv.x * 0.62 + (1.0 - uv.y) * 0.38);
+          float front = (uFade * 1.62 - diag) * 2.6, w = clamp(fwidth(d), 0.01, 0.3);
+          col = mix(col, uPinkCol, smoothstep(d - w, d + w, front + 0.42));
+          col = mix(col, uPaperCol, smoothstep(d - w, d + w, front));
+        }
+        col = mix(col, uPaperCol, uVeil);
         outputColor = vec4(col, inputColor.a);
       }`, {
       attributes: EffectAttribute.DEPTH, blendFunction: BlendFunction.NORMAL,
       uniforms: new Map<string, THREE.Uniform>([
         ['uMis', new THREE.Uniform(0)], ['uMisDir', new THREE.Uniform(new THREE.Vector2(1, 0.4))], ['uFlash', new THREE.Uniform(0)],
         ['uLine', new THREE.Uniform(1)], ['uSpeed', new THREE.Uniform(0)], ['uFade', new THREE.Uniform(0)], ['uSeed', new THREE.Uniform(0)],
+        ['uPunch', new THREE.Uniform(0)], ['uPunchR', new THREE.Uniform(0.2)], ['uPunchAt', new THREE.Uniform(new THREE.Vector2(0.5, 0.5))], ['uPunchInk', new THREE.Uniform(new THREE.Color(0xff2e74))],
+        ['uFever', new THREE.Uniform(0)], ['uRain', new THREE.Uniform(0)], ['uVeil', new THREE.Uniform(0)], ['uPinkCol', new THREE.Uniform(new THREE.Color(0xff2e74))],
         ['uInkCol', new THREE.Uniform(new THREE.Color(0x2a2050))], ['uPaperCol', new THREE.Uniform(new THREE.Color(0xfff1d8))],
       ]),
     });
   }
-  set(name: 'uMis' | 'uFlash' | 'uLine' | 'uSpeed' | 'uFade' | 'uSeed', v: number): void { this.uniforms.get(name)!.value = v; }
+  set(name: 'uMis' | 'uFlash' | 'uLine' | 'uSpeed' | 'uFade' | 'uSeed' | 'uPunch' | 'uPunchR' | 'uFever' | 'uRain' | 'uVeil', v: number): void { this.uniforms.get(name)!.value = v; }
   get(name: string): number { return this.uniforms.get(name)!.value as number; }
+  punchAt(u: number, v: number, ink: number): void { (this.uniforms.get('uPunchAt')!.value as THREE.Vector2).set(u, v); (this.uniforms.get('uPunchInk')!.value as THREE.Color).set(ink); }
   dir(x: number, y: number): void { (this.uniforms.get('uMisDir')!.value as THREE.Vector2).set(x, y); }
 }
