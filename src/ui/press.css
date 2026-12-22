@@ -50,7 +50,7 @@
   .ofd .pz-k { width: 560px; } .ofd .pz-p { width: 530px; padding: 18px 0 0 calc(30px + env(safe-area-inset-left, 0px)); } .ofd .pz h1 { font-size: 62px; } .pz-p > small { margin: 2px 0 8px; } .pz-menu { grid-template-columns: auto auto; justify-content: start; gap: 0 26px; } .ofd .pz-menu button { font-size: 27px; } .pz-goals { width: 370px; margin-top: 10px; }
 }
 .calm :is(.pr, .pz) *, .calm :is(.pr, .pz) *::before, .calm :is(.pr, .pz) *::after { animation: none !important; transition-duration: .01s !important; transition-delay: 0s !important; }
-.ofd:has(.tg:not([hidden])) .hud { visibility: hidden; opacity: 0; } .ofd:has(.tg.leaving) .hud { visibility: visible; opacity: 1; transition: opacity .25s .4s; }
+.ofd:has(.tg:not([hidden])) .hud { visibility: hidden; opacity: 0; } .ofd:has(.tg.leaving) .hud { visibility: visible; opacity: 1; animation: hud-in .25s .5s backwards; }
 .ofd .pz .goal-ln { padding-left: 0; padding-right: 0; }
 /* a tall tablet is the phone sheet, larger */
 @media (orientation: portrait) and (min-width: 701px) and (max-width: 1100px) { .ofd .pz-k { height: 720px; } .ofd .pz-p { height: 694px; padding-top: 84px; } .pr-p { align-items: stretch; } }

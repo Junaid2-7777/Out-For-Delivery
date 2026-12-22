@@ -125,6 +125,6 @@
 /* An impact frame is a picture: nothing lies on top of it. */
 html[data-blow] #ui { visibility: hidden; }
 
-/* the ride's instruments wait until the camera has come up from the menu's street */
+/* the ride's instruments fade in once, while the menu's truck pulls away */
 .hud { transition: opacity .25s; will-change: opacity; }
-.craning .hud { opacity: .004; transition: none; }
+@keyframes hud-in { from { opacity: .004; } }
