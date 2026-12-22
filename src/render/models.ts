@@ -96,6 +96,23 @@ function skin(key: KitKey, colour: number): Base {
   return made;
 }
 
+/** Repaints the player's scooter, helmet and box lid in place. The box mark, gloves and shoes stay Sijjy pink. */
+export function paintPlayer(l: { body: number; dark: number; helmet: number; stripe: number; lid: number }): void {
+  const { geo, ink } = skin('player', DEFAULTS.player ?? 0xffffff), out = geo.attributes.color as THREE.BufferAttribute;
+  const { position, skinIndex } = geo.attributes, names = BONES.player.map(([n]) => n), to = new THREE.Color();
+  const from = [COLOURS.pink, 0xc9175a, COLOURS.offwhite].map((c) => new THREE.Color(c));
+  for (let i = 0; i < ink.count; i++) {
+    const hue = from.findIndex((c) => Math.abs(ink.getX(i) - c.r) + Math.abs(ink.getY(i) - c.g) + Math.abs(ink.getZ(i) - c.b) < 0.03);
+    if (hue < 0) continue;
+    const bone = names[skinIndex.getX(i)], y = position.getY(i);
+    const c = bone === 'head' ? (hue === 2 ? l.stripe : l.helmet) : bone === 'box' ? (hue === 0 && y > 1.53 && y < 1.69 ? l.lid : null)
+      : bone === 'chassis' || bone === 'front' ? (hue === 0 ? l.body : hue === 1 ? l.dark : null) : null;
+    if (c === null) continue;
+    to.set(c); out.setXYZ(i, to.r, to.g, to.b);
+  }
+  out.needsUpdate = true;
+}
+
 /** A damped spring; k is stiffness, c damping. */
 class Spring {
   x = 0; v = 0;
