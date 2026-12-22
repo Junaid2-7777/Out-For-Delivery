@@ -87,6 +87,9 @@ export interface RoadSeg { id: string; axis: 'x' | 'z'; /** centre line */ at: n
 export interface SpeedBreaker { x: number; z: number; /** direction of travel it lies across */ axis: 'x' | 'z'; width: number }
 export interface DogTerritory { id: string; name: string; x: number; z: number; r: number; beds: { x: number; z: number }[] }
 
+/** What the rider is told when he crosses into a part of the city. Plain streets have no name worth saying. */
+const PLACE: Partial<Record<ZoneId, string>> = { market: 'The Market', colony: 'The Colony', underpass: 'The Underpass', maidan: 'The Maidan', beach: 'The Beach', main: 'The Avenue', hub: 'Sijjy Depot', harbour: 'Jhinga Bandar', oldtown: 'Chandan Pol', techpark: 'Baadal Park', fair: 'Chakkar Maidan' };
+
 const SOLID = new Set(['#', '~', 'v', 'w', 'k', 'a']);
 /** Half the clear width of an alley: a scooter or a police bike fits, a car does not. */
 export const ALLEY = 1.75;
@@ -317,6 +320,16 @@ export class WorldMap {
       case 'p': return r < 10 ? 'colony' : 'street';
       default: return c === 3 ? 'beach' : c === 35 && r > 14 && r < 27 ? 'techpark' : 'street';
     }
+  }
+
+  /** The name of the place, or null on a plain street. The big roads and the southern lanes have their own. */
+  districtName(x: number, z: number): string | null {
+    const i = this.tileAt(x, z), c = i % COLS, r = (i / COLS) | 0, ch = i < 0 ? '' : this.char(c, r);
+    if (ch === 'm' && r === 30 && c >= 28) return 'Mithai Lane';
+    if (ch === 'c' && r >= 28 && r <= 32) return 'Fisher Lane';
+    if (ch === '=' && (r === 13 || r === 14)) return 'MG Road';
+    if (ch === '=' && (r === 33 || r === 34)) return 'Bandar Road';
+    return PLACE[this.zone(x, z)] ?? null;
   }
 
   /** Calls fn for every solid box that could touch a circle. */
