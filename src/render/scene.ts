@@ -147,14 +147,17 @@ export class Stage {
   /** Wraps the shadow box around what the camera can see, in steps, and locks it to its own texels so edges never crawl. */
   private aimSun(focus: THREE.Vector3): void {
     const cam = this.camera, v = this.v, s = this.sun.shadow; cam.updateMatrixWorld();
-    const reach = Math.max(REACH, cam.position.y * 1.6); // a portrait camera stands farther back
+    // After the introduction the ride opens with the camera low and climbing. Once it is tilted as in a ride, size the box for riding height at speed at once, or the shadow edges step all the way up.
+    const y = cam.position.y, ride = (CFG.camera.distance + CFG.camera.speedZoom) * fit(cam.aspect) * Math.sin(CFG.camera.pitch);
+    const high = cam.getWorldDirection(v).y < -0.82 ? Math.max(y, ride) : y, reach = Math.max(REACH, high * 1.6); // a portrait camera stands farther back
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let i = 0; i < 8; i++) {
       v.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, 0.5).unproject(cam).sub(cam.position);
-      const top = i & 4 ? ROOF : 0, k = v.y < -0.001 ? Math.min(reach / v.length(), (top - cam.position.y) / v.y) : reach / v.length();
-      v.multiplyScalar(k).toArray(this.seen, i * 3); v.add(cam.position);
-      const x = v.dot(SUN_X), y = v.dot(SUN_Y);
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      const top = i & 4 ? ROOF : 0, far = reach / v.length(), to = (from: number) => (v.y < -0.001 ? Math.min(far, (top - from) / v.y) : far), k = to(y), full = to(high);
+      for (let j = 0; j < 3; j++) this.seen[i * 3 + j] = v.getComponent(j) * full;
+      v.multiplyScalar(k).add(cam.position);
+      const a = v.dot(SUN_X), b = v.dot(SUN_Y);
+      x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b);
     }
     // The view's footprint measures differently at each heading. Size the box for the widest, or every corner taken would redraw the shadow edges.
     let wide = Math.max(x1 - x0, y1 - y0); const seen = this.seen;
@@ -172,9 +175,9 @@ export class Stage {
       const h = this.box / 2, c = s.camera; c.left = c.bottom = -h; c.right = c.top = h; c.updateProjectionMatrix();
       s.radius = (BLUR * s.mapSize.x) / this.box;
     }
-    const texel = this.box / s.mapSize.x, x = Math.round((x0 + x1) / 2 / texel) * texel, y = Math.round((y0 + y1) / 2 / texel) * texel;
+    const texel = this.box / s.mapSize.x, cx = Math.round((x0 + x1) / 2 / texel) * texel, cy = Math.round((y0 + y1) / 2 / texel) * texel;
     // Depth only has to stay in range, so it moves in whole metres and never in step with the camera.
-    this.sun.target.position.copy(SUN_X).multiplyScalar(x).addScaledVector(SUN_Y, y).addScaledVector(SUN_DIR, Math.round(focus.dot(SUN_DIR)));
+    this.sun.target.position.copy(SUN_X).multiplyScalar(cx).addScaledVector(SUN_Y, cy).addScaledVector(SUN_DIR, Math.round(focus.dot(SUN_DIR)));
     this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIR, 110);
   }
 
