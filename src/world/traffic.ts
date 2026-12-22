@@ -116,7 +116,7 @@ export class Traffic implements System {
       const s = rng.range(lead, e.len - lead);
       railAt(e, s, pose);
       const { x, z } = pose, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
-      if (first ? d < 13 : !this.hidden(x, z, 4)) continue;
+      if (first ? d < 13 : !this.hidden(x, z, 3)) continue;
       const along = (dx * p.vx + dz * p.vz) / sp, side = Math.abs(dx * p.vz - dz * p.vx) / sp;
       if (d < 31 && along > 0 && side < 7) continue;
       let clear = true;
@@ -127,7 +127,7 @@ export class Traffic implements System {
       // Near, ahead of the player and driving toward the picture is best.
       const fx = this.fx - x, fz = this.fz - z, fd = Math.hypot(fx, fz) || 1;
       const toward = (Math.sin(pose.h) * fx + Math.cos(pose.h) * fz) / fd;
-      const score = -Math.max(0, fd - 55) * 0.05 + toward * 1.1 + clamp(along / 60, -1, 1) * 0.8 + rng.next() * 1.2;
+      const score = -Math.max(0, fd - 55) * 0.05 + toward * 1.1 + clamp(along / 60, -1, 1) * 1.5 + rng.next() * 1.2;
       if (score > best) { best = score; bestE = e; bestS = s; }
     }
     if (!bestE) {
@@ -211,7 +211,9 @@ export class Traffic implements System {
   private think(ctx: GameCtx, v: RailVehicle, dt: number): void {
     const g = this.graph!, list = ctx.vehicles as RailVehicle[], hull = v.halfLen + v.r;
     // Too far to matter, or hopelessly stuck where nobody can see: bring it back near the player.
-    const away = Math.abs(v.x - this.fx) > 92 || Math.abs(v.z - this.fz) > 78;
+    // Someone riding fast leaves traffic behind, so what is behind comes round to the front sooner.
+    const bx = v.x - this.fx, bz = v.z - this.fz, q = ctx.player, behind = q.speed > 6 && bx * q.vx + bz * q.vz < -34 * q.speed;
+    const away = Math.abs(bx) > 84 || Math.abs(bz) > 72 || behind;
     if (!v.convoy && (v.kind !== 'bus' || v.wait > 14) && (away || v.wait > 14) && this.hidden(v.x, v.z, 2) && this.settle(ctx, v, false)) return;
 
     const fx = Math.sin(v.h), fz = Math.cos(v.h), lane = v.edge.turn === 'lane';
