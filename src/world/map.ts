@@ -333,6 +333,21 @@ export class WorldMap {
     return PLACE[this.zone(x, z)] ?? null;
   }
 
+  private extraAt: Box[][] = []; private extraN = -1; private extraLast: Box | undefined;
+  /** The odd-shaped solids that could touch a circle of up to REACH metres about a point, in the order they were added. */
+  extrasNear(x: number, z: number, r: number): readonly Box[] {
+    const { extras } = this, n = extras.length;
+    if (n !== this.extraN || extras[n - 1] !== this.extraLast) { // the city adds its own while it is being built
+      this.extraN = n; this.extraLast = extras[n - 1]; this.extraAt = [];
+      for (const b of extras) {
+        const c0 = Math.max(0, this.col(b.x0 - REACH)), c1 = Math.min(COLS - 1, this.col(b.x1 + REACH)), r0 = Math.max(0, this.row(b.z0 - REACH)), r1 = Math.min(ROWS - 1, this.row(b.z1 + REACH));
+        for (let i = r0; i <= r1; i++) for (let k = c0; k <= c1; k++) (this.extraAt[i * COLS + k] ??= []).push(b);
+      }
+    }
+    const c = this.col(x), q = this.row(z);
+    return r > REACH || c < 0 || q < 0 || c >= COLS || q >= ROWS ? extras : this.extraAt[q * COLS + c] ?? NONE;
+  }
+
   /** Calls fn for every solid box that could touch a circle. */
   near(x: number, z: number, r: number, fn: (b: Box) => void): void {
     const c0 = this.col(x - r), c1 = this.col(x + r), r0 = this.row(z - r), r1 = this.row(z + r);
@@ -342,7 +357,7 @@ export class WorldMap {
         if (b) fn(b);
       }
     }
-    for (const b of this.extras) if (x + r > b.x0 && x - r < b.x1 && z + r > b.z0 && z - r < b.z1) fn(b);
+    for (const b of this.extrasNear(x, z, r)) if (x + r > b.x0 && x - r < b.x1 && z + r > b.z0 && z - r < b.z1) fn(b);
   }
 
   /** True when no solid tile lies between the two points. Underpasses block sight. */
@@ -356,6 +371,8 @@ export class WorldMap {
     return true;
   }
 }
+
+const REACH = 2, NONE: readonly Box[] = [];
 
 function spot(id: string, name: string, zone: ZoneId, c: number, r: number, doorC: number, doorR: number): Spot {
   const x = colX(c), z = rowZ(r);

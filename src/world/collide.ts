@@ -1,5 +1,5 @@
 import type { Body } from '../types';
-import type { Box, WorldMap } from './map';
+import { COLS, ROWS, type WorldMap } from './map';
 
 export interface Hit { nx: number; nz: number; speed: number; x: number; z: number }
 
@@ -10,30 +10,35 @@ export interface Hit { nx: number; nz: number; speed: number; x: number; z: numb
  */
 export function collideWorld(map: WorldMap, b: Body, bounce: number, keep: number, offX = 0, offZ = 0): Hit | null {
   let worst: Hit | null = null;
+  const R = b.r, { boxes } = map;
   for (let pass = 0; pass < 3; pass++) {
     const x = b.x + offX, z = b.z + offZ;
     let depth = 0, nx = 0, nz = 0;
-    map.near(x, z, b.r, (box: Box) => {
-      if (box.low && b.y > 0.2) return; // sailing over it
+    const c0 = Math.max(0, map.col(x - R)), c1 = Math.min(COLS - 1, map.col(x + R)), r0 = Math.max(0, map.row(z - R)), r1 = Math.min(ROWS - 1, map.row(z + R));
+    const extra = map.extrasNear(x, z, R), tiles = r1 < r0 || c1 < c0 ? 0 : (r1 - r0 + 1) * (c1 - c0 + 1), wide = c1 - c0 + 1;
+    // The tiles under the circle first, then the odd shapes: plain loops, because this runs for every body on every step.
+    for (let i = 0, n = tiles + extra.length; i < n; i++) {
+      const box = i < tiles ? boxes[(r0 + ((i / wide) | 0)) * COLS + c0 + (i % wide)] : extra[i - tiles];
+      if (!box || (box.low && b.y > 0.2)) continue; // open ground, or sailing over it
       const cx = x < box.x0 ? box.x0 : x > box.x1 ? box.x1 : x;
       const cz = z < box.z0 ? box.z0 : z > box.z1 ? box.z1 : z;
       const dx = x - cx, dz = z - cz;
       const d2 = dx * dx + dz * dz;
-      if (d2 > b.r * b.r) return;
+      if (d2 > R * R) continue;
       if (d2 > 1e-9) {
         const d = Math.sqrt(d2);
-        if (b.r - d > depth) { depth = b.r - d; nx = dx / d; nz = dz / d; }
+        if (R - d > depth) { depth = R - d; nx = dx / d; nz = dz / d; }
       } else {
         // Centre is inside the box: leave by the nearest face.
         const l = x - box.x0, r = box.x1 - x, t = z - box.z0, u = box.z1 - z;
         const m = Math.min(l, r, t, u);
-        if (m + b.r > depth) {
-          depth = m + b.r;
+        if (m + R > depth) {
+          depth = m + R;
           nx = m === l ? -1 : m === r ? 1 : 0;
           nz = nx !== 0 ? 0 : m === t ? -1 : 1;
         }
       }
-    });
+    }
     if (depth <= 0) break;
     b.x += nx * (depth + 1e-4);
     b.z += nz * (depth + 1e-4);

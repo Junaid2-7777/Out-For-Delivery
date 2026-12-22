@@ -6,7 +6,7 @@ import { hyp } from '../game/math';
  * depends on map size, not on how many chasers read it.
  */
 export class FlowField {
-  readonly dist = new Float32Array(COLS * ROWS);
+  dist: Float32Array = new Float32Array(COLS * ROWS);
   private queue = new Int32Array(COLS * ROWS);
   private goal = -1;
 
