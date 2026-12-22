@@ -3,6 +3,7 @@ import { Game } from './game/game';
 import { Input } from './game/input';
 import { ChaseCamera } from './render/camera';
 import { Stage } from './render/scene';
+import { warmUp } from './render/warm';
 import { City } from './render/city';
 import { ActorViews } from './render/views';
 import { Fx } from './render/fx';
@@ -94,13 +95,9 @@ async function boot(): Promise<void> {
 
   title(); city.settle(red.focus, rig.cam);
   const ppos = new THREE.Vector3();
-  // Compile for the target the city is really drawn to, or every program is built twice.
-  stage.renderer.setRenderTarget(stage.composer.inputBuffer);
-  await stage.renderer.compileAsync(stage.scene, rig.cam).catch(() => {});
-  stage.renderer.setRenderTarget(null);
-  stage.warm(Object.fromEntries(Object.entries(SPECS).map(([k, v]) => [k, v.colours])));
+  await warmUp(stage, rig.cam, Object.fromEntries(Object.entries(SPECS).map(([k, v]) => [k, v.colours])), (k) => { if (k < 1) ui.loading(0.85 + 0.15 * k); });
   stage.onLost = () => pause(true);
-  ui.loading(1);
+  ui.loading(1); performance.mark('menu');
   game.writer.condition(); // asks for today's notice now, so the title can print it when it lands
   if (params.has('mode')) start(params.get('mode') as ModeId);
   if (params.has('auto')) game.autopilot = true;
