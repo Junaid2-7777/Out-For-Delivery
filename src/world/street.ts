@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Body, Condition, GameCtx, System } from '../types';
 import { CFG, COLOURS } from '../game/config';
 import { Rng } from '../game/rng';
+import { across, downward } from '../game/view';
 import { makeRig, REST_POSE, type Rig } from '../render/models';
 import { inkMaterial } from '../render/print';
 import { collideBodies } from './collide';
@@ -115,12 +116,12 @@ export class StreetLife implements System {
     if (this.people.wedding) for (const g of this.people.list) if (g.role === 'guest' && g.job % 4 === 0 && g.state === 'field') held.push({ x: g.x + 0.35, y: 0.55 + g.y, z: g.z, roll: g.roll * 0.8 });
     this.furniture!.draw(cx, cz, held); this.crowd.draw(this.people.list, cx, cz);
     const c = this.cowRig!.root; c.position.set(this.cow.x, 0, this.cow.z); c.rotation.y = this.cow.h;
-    c.visible = Math.abs(this.cow.x - cx) < 60 && Math.abs(this.cow.z - cz) < 50;
+    const mx = this.cow.x - cx, mz = this.cow.z - cz; c.visible = Math.abs(across(mx, mz)) < 60 && Math.abs(downward(mx, mz)) < 50;
     this.cowPose.alert = ctx.time - this.cowAt < 1.2 ? 1 : 0;
     if (c.visible) this.cowRig!.update(this.cowPose, dt);
     for (let i = 0; i < this.coaches.length; i++) {
       const r = this.coaches[i], z = this.trainZ + (i - (TRAIN.coaches - 1) / 2) * TRAIN.pitch * -this.trainDir;
-      r.root.visible = this.trainOn && Math.abs(z - TRAIN.mid) < TRAIN.reach - 9 && Math.abs(z - cz) < 75 && Math.abs(TRAIN.x - cx) < 75;
+      r.root.visible = this.trainOn && Math.abs(z - TRAIN.mid) < TRAIN.reach - 9 && Math.abs(downward(TRAIN.x - cx, z - cz)) < 75 && Math.abs(across(TRAIN.x - cx, z - cz)) < 75;
       if (!r.root.visible) continue;
       r.root.position.set(TRAIN.x, TRAIN.y, z); r.root.rotation.y = this.trainDir > 0 ? 0 : Math.PI; r.update(this.trainPose, dt);
     }
@@ -142,7 +143,8 @@ export class StreetLife implements System {
     let n = 0;
     const flash = (ctx.time * 2.6) % 1 < 0.55, ink = this.lampInk;
     for (const v of ctx.vehicles as RailVehicle[]) {
-      if (Math.abs(v.x - cx) > 60 || v.z - cz > 32 || v.z - cz < -48) continue;
+      const down = downward(v.x - cx, v.z - cz);
+      if (Math.abs(across(v.x - cx, v.z - cz)) > 60 || down > 32 || down < -48) continue;
       const [rear, front, half, up] = LAMPS[v.kind], fx = Math.sin(v.h), fz = Math.cos(v.h), two = half > 0.2;
       if (v.brake && v.kind !== 'cyclist') for (let s = two ? -1 : 1; s <= 1; s += 2) n = this.box(n, v, fx, fz, rear, two ? s * half : 0, up, two ? 0.34 : 0.22, 0.2, 0.12, ink.red);
       if (v.blink && flash && v.kind !== 'cyclist') for (let s = -1; s <= 1; s += 2) {

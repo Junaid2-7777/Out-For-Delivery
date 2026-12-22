@@ -3,6 +3,7 @@ import type { GameCtx } from '../types';
 import { CFG, COLOURS } from '../game/config';
 import { angleDelta, clamp, damp, hyp } from '../game/math';
 import { Rng } from '../game/rng';
+import { across, downward } from '../game/view';
 import type { Walker } from './street-crowd';
 import type { RailVehicle } from './traffic';
 import { COLS, ROWS, colX, rowZ, type WorldMap } from './map';
@@ -78,14 +79,14 @@ export class People {
   }
 
   private hidden(ctx: GameCtx, x: number, z: number): boolean {
-    const p = ctx.player, dx = x - p.x - p.vx * CFG.camera.lookAhead, dz = z - p.z - p.vz * CFG.camera.lookAhead;
-    return Math.abs(dx) > 50 || dz < -38 || dz > 26;
+    const p = ctx.player, dx = x - p.x - p.vx * CFG.camera.lookAhead, dz = z - p.z - p.vz * CFG.camera.lookAhead, down = downward(dx, dz);
+    return Math.abs(across(dx, dz)) > 50 || down < -38 || down > 26;
   }
 
   /** Out of shot, and either far off or left behind. */
   private spent(ctx: GameCtx, p: Person): boolean {
     const pl = ctx.player, dx = p.x - pl.x, dz = p.z - pl.z;
-    return this.hidden(ctx, p.x, p.z) && (Math.abs(dx) > 80 || Math.abs(dz) > 66 || (pl.speed > 5 && dx * pl.vx + dz * pl.vz < 0));
+    return this.hidden(ctx, p.x, p.z) && (Math.abs(across(dx, dz)) > 80 || Math.abs(downward(dx, dz)) > 66 || (pl.speed > 5 && dx * pl.vx + dz * pl.vz < 0));
   }
 
   private stroll(ctx: GameCtx, p: Person, first: boolean): void {
@@ -93,8 +94,8 @@ export class People {
     let best = -1e9;
     for (let i = 0, n = 0; i < 60 && n < 16; i++) {
       const run = r.pick(this.runs), a = r.range(run.from, run.to), line = run.line + (run.market ? r.range(-1.6, 0.6) : 0);
-      const x = run.axis === 'x' ? a : line, z = run.axis === 'x' ? line : a, dx = x - pl.x, dz = z - pl.z;
-      if (Math.abs(dx) > 78 || Math.abs(dz) > 64 || (!first && !this.hidden(ctx, x, z)) || (first && hyp(dx, dz) < 8)) { if (Math.abs(dx) < 78 && Math.abs(dz) < 64) n++; continue; }
+      const x = run.axis === 'x' ? a : line, z = run.axis === 'x' ? line : a, dx = x - pl.x, dz = z - pl.z, near = Math.abs(across(dx, dz)) <= 78 && Math.abs(downward(dx, dz)) <= 64;
+      if (!near || (!first && !this.hidden(ctx, x, z)) || (first && hyp(dx, dz) < 8)) { if (near) n++; continue; }
       n++;
       // The market is where the crowd is, and a crowd is no use behind you.
       const score = r.next() + (run.market ? 0.7 : 0) + (first ? 0 : clamp((dx * pl.vx + dz * pl.vz) / sp / 40, -1.2, 1.2));

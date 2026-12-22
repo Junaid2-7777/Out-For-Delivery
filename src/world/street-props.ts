@@ -3,6 +3,7 @@ import type { GameCtx } from '../types';
 import { propGeometry, type PropKind } from '../render/models';
 import { castCoarse, withCoarse } from '../render/models-lod';
 import { fit } from '../render/camera';
+import { across, downward } from '../game/view';
 import { printMaterial } from '../render/print';
 import { Rng } from '../game/rng';
 import { clamp, hyp } from '../game/math';
@@ -275,12 +276,14 @@ export class Furniture {
     for (const m of this.meshes.values()) m.count = 0;
     const tall = fit(window.innerWidth / window.innerHeight);
     for (const p of this.props) {
-      if (!p.on || Math.abs(p.x - cx) > 60 || p.z - cz > 30 * tall || p.z - cz < -46 * tall) continue;
+      if (!p.on) continue;
+      const dx = p.x - cx, dz = p.z - cz, down = downward(dx, dz);
+      if (Math.abs(across(dx, dz)) > 60 || down > 30 * tall || down < -46 * tall) continue;
       const m = this.meshes.get(p.kind)!; p.m.toArray(m.instanceMatrix.array as Float32Array, m.count++ * 16);
     }
     const u = this.meshes.get('umbrella')!;
     for (let i = 0; i < carried.length && i < 8; i++) {
-      const c = carried[i]; if (Math.abs(c.x - cx) > 62) continue;
+      const c = carried[i]; if (Math.abs(across(c.x - cx, c.z - cz)) > 62) continue;
       this.held.makeRotationZ(c.roll).setPosition(c.x, c.y, c.z); this.held.toArray(u.instanceMatrix.array as Float32Array, u.count++ * 16);
     }
     for (const m of this.meshes.values()) { m.visible = m.count > 0; if (m.count) sendFirst(m.instanceMatrix, m.count); }

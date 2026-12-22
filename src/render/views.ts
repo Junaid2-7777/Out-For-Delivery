@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Chaser, GameCtx, Vehicle } from '../types';
 import { angleDelta, clamp, lerp, lerpAngle } from '../game/math';
+import { VIEW, across, downward, turnTo } from '../game/view';
+import { CFG } from '../game/config';
 import { fit } from './camera';
 import { SUN_DIR } from './print';
 import { makeRig, REST_POSE, rigKey, spareRigs, type Rig, type RigKind, type RigPose } from './models';
@@ -52,6 +54,8 @@ export class ActorViews {
     const cut = Math.hypot(r.position.x - this.wasX, r.position.z - this.wasZ) > 4; this.wasX = r.position.x; this.wasZ = r.position.z;
     this.framed = !!this.cam && !cut;
     if (this.framed) this.frame.setFromProjectionMatrix(this.m.multiplyMatrices(this.cam!.projectionMatrix, this.cam!.matrixWorldInverse));
+    // Turning sweeps the far edge of the picture along quickest: allow for the last frame's turn again, and for what the turn can gain in this one.
+    this.swing = Math.abs(turnTo(this.wasYaw, VIEW.yaw)) + Math.abs(turnTo(VIEW.yaw, p.h + Math.PI)) * (CFG.camera.turnRate * dt) ** 2; this.wasYaw = VIEW.yaw;
     for (const v of this.views.values()) v.used = false;
     for (const c of ctx.chasers) this.chaser(ctx, c, a, dt);
     for (const v of ctx.vehicles) this.vehicle(v, a, dt);
@@ -72,7 +76,7 @@ export class ActorViews {
 
   private keys = new Map<object, string>();
   private fx = 0; private fz = 0; private farZ = FAR_Z;
-  private cam: THREE.Camera | null = null; private framed = false; private wasX = 1e9; private wasZ = 0;
+  private cam: THREE.Camera | null = null; private framed = false; private wasX = 1e9; private wasZ = 0; private wasYaw = 0; private swing = 0;
   private frame = new THREE.Frustum(); private m = new THREE.Matrix4(); private ball = new THREE.Sphere();
   /**
    * Sleeping packs, distant traffic and anybody out of frame leave the scene until they matter: no bones, no matrices.
@@ -80,9 +84,10 @@ export class ActorViews {
    */
   private due(v: View, b: { x: number; y: number; z: number }, dt: number): number {
     const root = v.rig.root;
-    if (Math.abs(b.x - this.fx) > FAR_X || Math.abs(b.z - this.fz) > this.farZ) { if (root.parent) root.removeFromParent(); v.owed = 0; return -1; }
+    const dx = b.x - this.fx, dz = b.z - this.fz, side = Math.abs(across(dx, dz)), down = Math.abs(downward(dx, dz));
+    if (side > FAR_X || down > this.farZ) { if (root.parent) root.removeFromParent(); v.owed = 0; return -1; }
     v.owed += dt;
-    this.ball.center.set(b.x, b.y, b.z); this.ball.radius = v.reach;
+    this.ball.center.set(b.x, b.y, b.z); this.ball.radius = v.reach + (side + down) * this.swing;
     if (this.framed && !this.frame.intersectsSphere(this.ball)) {
       if (root.parent) root.removeFromParent();
       if (++v.tick % REST) return -1;

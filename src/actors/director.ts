@@ -3,6 +3,7 @@ import type { Chaser, ChaserKind, GameCtx, Grudge, System, Tactic, ZoneId } from
 import type { Bus } from '../game/bus';
 import { CFG } from '../game/config';
 import { angleDelta, clamp, lerp, hyp } from '../game/math';
+import { across, downward } from '../game/view';
 import { collideBodies } from '../world/collide';
 import { COLS, ROWS, colX, rowZ, type DogTerritory } from '../world/map';
 import { Agent } from './chaser-agent';
@@ -559,10 +560,10 @@ export class Director implements System {
 
   // ------------------------------------------------------------ pacing
 
-  /** The rectangle the camera can show, with a margin, led by the player's speed. */
+  /** The rectangle the camera can show, turned as the picture is, with a margin, led by the player's speed. */
   private inView(ctx: GameCtx, x: number, z: number): boolean {
-    const p = ctx.player, dx = x - (p.x + p.vx * 0.62), dz = z - (p.z + p.vz * 0.62);
-    return Math.abs(dx) < 43 && dz > -37 && dz < 27;
+    const p = ctx.player, dx = x - (p.x + p.vx * 0.62), dz = z - (p.z + p.vz * 0.62), down = downward(dx, dz);
+    return Math.abs(across(dx, dz)) < 43 && down > -37 && down < 27;
   }
 
   /** Two press, the rest hold back, and there is always a gap to dive through. */
