@@ -2,12 +2,23 @@ import * as THREE from 'three';
 import type { Chaser, GameCtx, Vehicle } from '../types';
 import { angleDelta, clamp, lerp, lerpAngle } from '../game/math';
 import { fit } from './camera';
+import { SUN_DIR } from './print';
 import { makeRig, REST_POSE, type Rig, type RigKind, type RigPose } from './models';
 
-interface View { rig: Rig; pose: RigPose; used: boolean; h: number }
+interface View {
+  rig: Rig; pose: RigPose; used: boolean; h: number;
+  /** metres of body and shadow round the root */
+  reach: number;
+  /** seconds this rig still has to catch up on */
+  owed: number; tick: number;
+}
 
 /** Metres from the point the camera leads to, beyond which nobody can see a body or its shadow. An upright screen looks farther up and down the street. */
 const FAR_X = 75, FAR_Z = 66;
+/** Out of frame a rig only keeps its springs and wheels going, one frame in this many. */
+const REST = 6;
+/** Metres a shadow runs along the ground for each metre of height, and spare room for what the camera does in a frame. */
+const CAST = Math.hypot(SUN_DIR.x, SUN_DIR.z) / SUN_DIR.y, SPARE = 2;
 
 const CHASER_RIG: Record<Chaser['kind'], RigKind> = { dogs: 'dog', cop: 'cop', uncle: 'uncle', rival: 'rival' };
 
@@ -20,7 +31,10 @@ export class ActorViews {
   private pool = new Map<string, Rig[]>();
   private wreckT = 0;
 
-  constructor() { this.player = makeRig('player'); this.group.add(this.player.root); }
+  constructor() { this.player = makeRig('player'); this.group.add(this.player.root);
+    // The rider is always in the picture, so his mesh is the one that knows which camera takes it.
+    this.player.root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) o.onBeforeRender = (_r, _s, cam) => { this.cam = cam; }; });
+  }
 
   update(ctx: GameCtx, a: number, dt: number): void {
     const p = ctx.player, r = this.player.root;
@@ -33,33 +47,49 @@ export class ActorViews {
     r.visible = p.invuln <= 0 || !p.alive || Math.floor(p.invuln * 14) % 2 === 0;
 
     this.fx = p.x + p.vx * 0.62; this.fz = p.z + p.vz * 0.62; this.farZ = FAR_Z * fit(window.innerWidth / window.innerHeight);
+    // The camera still stands where the last frame left it. After a jump cut that is no guide, so draw everybody once.
+    const cut = Math.hypot(r.position.x - this.wasX, r.position.z - this.wasZ) > 4; this.wasX = r.position.x; this.wasZ = r.position.z;
+    this.framed = !!this.cam && !cut;
+    if (this.framed) this.frame.setFromProjectionMatrix(this.m.multiplyMatrices(this.cam!.projectionMatrix, this.cam!.matrixWorldInverse));
     for (const v of this.views.values()) v.used = false;
     for (const c of ctx.chasers) this.chaser(ctx, c, a, dt);
     for (const v of ctx.vehicles) this.vehicle(v, a, dt);
     for (const [k, v] of this.views) {
       if (v.used) continue;
       v.rig.root.removeFromParent(); // hidden is not enough: three.js still walks every bone of a hidden rig
-      const key = this.keys.get(k)!;
-      const list = this.pool.get(key) ?? [];
-      list.push(v.rig); this.pool.set(key, list);
+      const key = this.keys.get(k)!, list = this.pool.get(key);
+      if (list) list.push(v.rig); else this.pool.set(key, [v.rig]);
       this.views.delete(k); this.keys.delete(k);
     }
   }
 
   private keys = new Map<object, string>();
   private fx = 0; private fz = 0; private farZ = FAR_Z;
-  /** Sleeping packs and distant traffic leave the scene until they matter: no pose, no bones, no matrices. */
-  private far(v: View, b: { x: number; z: number }): boolean {
-    const out = Math.abs(b.x - this.fx) > FAR_X || Math.abs(b.z - this.fz) > this.farZ, root = v.rig.root;
-    if (out) { if (root.parent) root.removeFromParent(); } else if (!root.parent) this.group.add(root);
-    return out;
+  private cam: THREE.Camera | null = null; private framed = false; private wasX = 1e9; private wasZ = 0;
+  private frame = new THREE.Frustum(); private m = new THREE.Matrix4(); private ball = new THREE.Sphere();
+  /**
+   * Sleeping packs, distant traffic and anybody out of frame leave the scene until they matter: no bones, no matrices.
+   * Returns the seconds to move the rig on by, or -1 to leave it alone.
+   */
+  private due(v: View, b: { x: number; y: number; z: number }, dt: number): number {
+    const root = v.rig.root;
+    if (Math.abs(b.x - this.fx) > FAR_X || Math.abs(b.z - this.fz) > this.farZ) { if (root.parent) root.removeFromParent(); v.owed = 0; return -1; }
+    v.owed += dt;
+    this.ball.center.set(b.x, b.y, b.z); this.ball.radius = v.reach;
+    if (this.framed && !this.frame.intersectsSphere(this.ball)) {
+      if (root.parent) root.removeFromParent();
+      if (++v.tick % REST) return -1;
+    } else if (!root.parent) this.group.add(root);
+    const t = v.owed; v.owed = 0; return t;
   }
   private get(o: object, kind: RigKind, colour: number | undefined, h: number): View {
     let v = this.views.get(o);
     if (!v) {
       const key = `${kind}-${colour ?? ''}`;
       const rig = this.pool.get(key)?.pop() ?? makeRig(kind, colour);
-      v = { rig, pose: { ...REST_POSE }, used: true, h };
+      let reach = 0;
+      rig.root.traverse((q) => { const mesh = q as THREE.SkinnedMesh; if (mesh.isSkinnedMesh && mesh.boundingSphere) reach = Math.max(reach, (mesh.boundingSphere.center.length() + mesh.boundingSphere.radius) * mesh.scale.x); });
+      v = { rig, pose: { ...REST_POSE }, used: true, h, reach: reach * (1 + CAST) + SPARE, owed: 0, tick: this.views.size };
       this.views.set(o, v); this.keys.set(o, key);
     }
     v.used = true;
@@ -69,7 +99,7 @@ export class ActorViews {
   private chaser(ctx: GameCtx, c: Chaser, a: number, dt: number): void {
     if (c.dead) return;
     const v = this.get(c, CHASER_RIG[c.kind], undefined, c.h);
-    if (this.far(v, c)) { v.h = c.h; return; }
+    if ((dt = this.due(v, c, dt)) < 0) { if (!v.owed) v.h = c.h; return; }
     this.place(v, c, a); v.rig.root.position.y = Math.max(v.rig.root.position.y, ctx.map.groundY(c.x, c.z));
     const fx = Math.sin(c.h), fz = Math.cos(c.h), f = c.vx * fx + c.vz * fz, s = c.vx * -fz + c.vz * fx;
     const turn = dt > 0 ? -angleDelta(v.h, c.h) / dt : 0; v.h = c.h;
@@ -83,7 +113,7 @@ export class ActorViews {
 
   private vehicle(b: Vehicle, a: number, dt: number): void {
     const v = this.get(b, b.kind, b.colour, b.h);
-    if (this.far(v, b)) { v.h = b.h; return; }
+    if ((dt = this.due(v, b, dt)) < 0) { if (!v.owed) v.h = b.h; return; }
     this.place(v, b, a);
     const turn = dt > 0 ? -angleDelta(v.h, b.h) / dt : 0; v.h = b.h;
     v.pose.speed = b.speed; v.pose.steer = clamp(turn, -1, 1); v.pose.lean = v.pose.steer * 0.12;
