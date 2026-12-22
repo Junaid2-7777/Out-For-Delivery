@@ -10,7 +10,7 @@ import type { GameCtx } from '../types';
 
 const INK = 0x2a2050, PAPER = 0xfff1d8, PINK = 0xff2e74, MARI = 0xffae1f, RED = 0xe8342f, BLUE = 0x2f6bff;
 /** Seconds the city takes to come back. */
-const LET_GO = 0.17;
+const LET_GO = 0.13;
 
 /** outside the burst, buildings outside it, speed lines, inside the burst, the slipped plate, and the figures with their light parts */
 type Inks = readonly [ground: number, mass: number, line: number, burst: number, slip: number, figure: number, light: number];

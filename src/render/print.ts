@@ -331,7 +331,7 @@ export class PrintEffect extends Effect {
           art = mix(art, uBlowInk[4], step(textureLod(inputBuffer, uv - uBlowSlip * vec2(1.0 / aspect, 1.0) * 0.7, 0.0).a, 0.4));
           float lightPart = max(step(0.72, grey(inputColor.rgb)), step(0.45, e)); // creases are cut out of the solid, as in a lino print
           art = mix(art, mix(uBlowInk[5], uBlowInk[6], lightPart), fig);
-          float hold = uBlow * 1.6 - 0.3 * r; // it lets go dot by dot, from the far corners in
+          float hold = uBlow >= 1.0 ? 2.0 : uBlow * 1.25 - 0.25 * r; // it lets go dot by dot, from the far corners in
           col = mix(col, art * (1.0 + g * 0.045), smoothstep(d - 0.06, d + 0.06, hold));
         }
         if (uFade > 0.001) { // print wipe: a halftone front runs off the sheet from corner to corner, a pink band at its lip

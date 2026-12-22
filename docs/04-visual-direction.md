@@ -58,9 +58,35 @@ calls, and next to nothing while idle.
   you find, by day, dusk and night.
 - **Plate slip.** A crash moves the violet plate one way and the pink the other,
   and bare paper shows where they pulled away. Never red, green or blue fringes.
-- **Press punch.** A perfect drop (pink) or a wrecked chaser (marigold) crushes
-  everything outside a torn star to two inks and rays, for under half a second.
-  One every three seconds at most.
+- **Impact frames** (`src/render/impact.ts`). The biggest moments hold as a
+  poster for about a tenth of a second: flat inks only, the ground and the
+  buildings as solids, speed lines, a torn burst cut from the point of contact
+  with one plate slipped under it, and whoever met whom as silhouettes. A second
+  drawing swaps the inks, then the city comes back dot by dot and the plates
+  settle. The camera jumps in along the line to the contact, so that point never
+  moves on the screen. Time stands still while the street is hidden, everything
+  goes silent, and the press lands with a thump.
+
+  | Moment | Inks | Burst |
+  |---|---|---|
+  | You lose a segment | violet, danger red, paper | uneven spikes thrown along the blow |
+  | A chaser wrecks near you | marigold, violet, paper | many short spikes |
+  | Perfect drop | pink, paper, violet | an even sun |
+  | Late-shift special wiped out | violet, marigold, pink | a wide crown |
+  | Busted | beacon blue, paper, violet | a round trap, teeth turned in |
+  | Final crash, 0.26 s | violet and paper, pink slipped out from under you | the biggest and most torn |
+
+  One every four seconds at most, the end of a run included; inside that gap a
+  hit keeps its ordinary stop, stars and slip. One poster is two drawings, so the
+  screen never flashes more than twice in a second.
+- **Jumps.** Dust and a push of air at the lip, an ink shadow under the wheels
+  that stretches and opens into dots with height, wind, and a landing whose rays,
+  rings and dust grow with the time in the air. The dust leaves the road ahead
+  clear. Falling short prints flat rings and droplets on the water.
+- **Press punch.** The understudy, for when an impact frame came too recently: a
+  perfect drop (pink) or a wrecked chaser (marigold) crushes everything outside a
+  torn star to two inks and rays, for under half a second. One every three seconds
+  at most.
 - **Heat ink.** Each new flame rolls a hotter shadow ink out from the rider,
   violet to crimson. Lit colours never change, so the route stays readable. At
   heat five, hot dots throb in the margins.
@@ -71,7 +97,7 @@ calls, and next to nothing while idle.
   never changes. Off on the low tier.
 - **Wipe.** A run opens behind a halftone front in 0.26 seconds. The swap has
   already happened, so it never delays a restart.
-- **Reduced motion** drops the punch, the ink wave and most of the rain, and
+- **Reduced motion** drops the impact frames (the stop and the sound stay), the punch, the ink wave and most of the rain, and
   turns the wipe into a 0.1 second fade.
 
 ## Interface
@@ -88,7 +114,8 @@ no emoji as icons, no purple-to-blue anything.
 Synthesised with WebAudio, so there are no files to load. A soft two-stroke
 that you can read your speed from, quiet when cruising and louder under load,
 with no sub-bass of its own. Tyres that sing in a drift. Impacts are dry and
-thumpy, like a print press.
+thumpy, like a print press. An impact frame cuts everything to silence and then
+lands one thump, with a chord for a perfect drop and two clicks for a bust.
 
 The score (`src/audio/score.ts`) is in D with a flat second and a raised
 seventh. A sixteen-bar verse carries a two-bar hook on a plucked lead, answered

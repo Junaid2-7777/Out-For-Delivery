@@ -155,7 +155,7 @@ export class Game {
   private strike(): void {
     const d = this.due; if (!d || d.wait > 0) return; this.due = null;
     if (this.blowCd > 0) { this.freeze(d.stop); return; }
-    const [a, b] = BLOWS[d.cause]; this.blowCd = BLOW_GAP; this.freeze(a + b);
+    const [a, b] = BLOWS[d.cause]; this.blowCd = BLOW_GAP; this.freeze(a + b + 0.04); // and a breath more, so nobody rides blind while the dots clear
     this.ctx.bus.emit('blow', { cause: d.cause, x: d.x, z: d.z, nx: d.nx, nz: d.nz, seconds: a + b });
   }
   slow(to: number, s: number): void { this.slowTo = to; this.slowT = Math.max(this.slowT, s); }
@@ -272,7 +272,7 @@ export class Game {
     else if (r.phase === 'ending') this.timeScale = 0.45;
     else this.timeScale = this.slowT > 0 ? this.slowTo : 1;
     this.slowT -= real; this.blowCd -= real;
-    if (this.hitStop > 0) { this.hitStop -= real; return 0; }
+    if (this.hitStop > 0) { this.hitStop -= real; this.strike(); return 0; }
     if (r.phase === 'ending' && (this.endT -= real) <= 0) { this.setPhase('summary'); this.onSummary(this.summary!); }
     const dt = real * this.timeScale;
     this.acc += dt;
