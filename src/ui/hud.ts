@@ -355,8 +355,10 @@ export class Hud {
     let e: Edge = lx <= ly ? (ux > 0 ? 'r' : 'l') : uy > 0 ? 'b' : 't';
     // A tall phone has the strip above and the thumbs below, so everything goes to the sides.
     if (port && (e === 't' || e === 'b')) e = Math.abs(ux) < 0.12 && (a.edge === 'l' || a.edge === 'r') ? a.edge : ux >= 0 ? 'r' : 'l';
-    const flat = e === 't' || e === 'b', lo = flat ? pad * 2 : port ? 160 * this.p : pad * 3, hi = flat ? w - pad * 2 : port ? h - 232 * this.p : h - pad * 2;
-    let v = this.free(e, flat ? ex : ey, lo, hi, this.tabs, a);
+    const find = (): number => { const flat = e === 't' || e === 'b'; return this.free(e, flat ? ex : ey, flat ? pad * 2 : port ? 160 * this.p : pad * 3, flat ? w - pad * 2 : port ? h - 232 * this.p : h - pad * 2, this.tabs, a); };
+    let v = find();
+    // Pushed along the edge past the rider by the slips up there, it would point the wrong way: use the side the target is on.
+    if ((e === 't' || e === 'b') && Math.abs(ux) > 0.3 && (v < 0 || (v - sx) * ux < 0)) { e = ux > 0 ? 'r' : 'l'; v = find(); }
     if (v < 0) return false;
     if (a.edge === e) v = a.at + (v - a.at) * Math.min(1, dt * 14);
     a.at = v;
