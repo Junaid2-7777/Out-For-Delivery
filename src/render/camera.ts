@@ -8,6 +8,9 @@ const C = CFG.camera;
 /** How much farther back a narrow window has to stand to keep a useful width of street. */
 export const fit = (aspect: number): number => clamp(1.5 / aspect, 1, 2);
 
+/** A framed view for the introduction: metres away, radians below the horizon and round the rider, and how far to slide the picture right and up. */
+export interface Shot { dist: number; pitch: number; yaw: number; side: number; lift: number }
+
 /** Follow camera with look-ahead, speed zoom and trauma shake. */
 export class ChaseCamera {
   readonly cam = new THREE.PerspectiveCamera(C.fov, 1, 4, 260);
@@ -16,6 +19,11 @@ export class ChaseCamera {
   trauma = 0;
   /** extra zoom, eased; negative pulls in */
   zoom = 0;
+  /** set to take the camera away from the ride; null hands it back */
+  shot: Shot | null = null;
+  /** share of the screen the picture sits higher, for the tall title */
+  lift = 0;
+  private pitch: number = C.pitch; private yaw = 0;
   private lookX = 0; private lookZ = 0;
   private dist: number = C.distance;
   private t = 0;
@@ -27,7 +35,9 @@ export class ChaseCamera {
   snap(ctx: GameCtx): void {
     this.lookX = this.lookZ = 0; this.trauma = 0; this.kickX = this.kickZ = 0;
     this.lookZ = C.southBias; this.focus.set(ctx.player.x, 0, ctx.player.z + C.southBias);
-    this.dist = C.distance;
+    this.pitch = C.pitch; this.yaw = 0;
+    // Out of the introduction or the title the camera drops the last few metres into place.
+    this.dist = this.shot && !ctx.settings.reducedMotion ? 27 : C.distance; this.shot = null;
     this.update(ctx, ctx.player.x, ctx.player.z, 0.0001);
   }
 
@@ -59,12 +69,14 @@ export class ChaseCamera {
     const k = damp(C.lookSmooth * (this.lookX * p.vx + (this.lookZ - C.southBias) * p.vz < 0 ? 2.2 : 1), dt);
     this.lookX += (tx - this.lookX) * k; this.lookZ += (tz - this.lookZ) * k;
     const f = damp(C.smooth * 2, dt);
-    this.focus.x += (x + this.lookX - this.focus.x) * f;
-    this.focus.z += (z + this.lookZ - this.focus.z) * f;
+    const cut = this.shot, own = cut ? 0.25 : 1; // a framed shot stays on the rider
+    this.focus.x += (x + this.lookX * own - this.focus.x) * f;
+    this.focus.z += (z + this.lookZ * own - this.focus.z) * f;
 
     const speedT = calm ? 0 : clamp((p.speed - 10) / 14, 0, 1);
-    const want = C.distance + speedT * C.speedZoom + near * 3 + this.zoom;
-    this.dist += (want - this.dist) * damp(2.2, dt);
+    const want = cut ? cut.dist : C.distance + speedT * C.speedZoom + near * 3 + this.zoom;
+    this.dist += (want - this.dist) * damp(cut ? 4.5 : 2.2, dt);
+    this.pitch += ((cut?.pitch ?? C.pitch) - this.pitch) * damp(4.5, dt); this.yaw += ((cut?.yaw ?? 0) - this.yaw) * damp(cut ? 3 : 6, dt);
     const aspectFix = fit(this.cam.aspect);
     const d = this.dist * aspectFix;
 
@@ -74,19 +86,21 @@ export class ChaseCamera {
     const n = (o: number) => Math.sin(this.t * 41 + o) * 0.6 + Math.sin(this.t * 67 + o * 2.3) * 0.4;
     const sx = n(0) * s * CFG.feel.shakeMax + this.kickX, sz = n(9) * s * CFG.feel.shakeMax + this.kickZ;
 
-    this.cam.position.set(this.focus.x + sx, Math.sin(C.pitch) * d, this.focus.z + Math.cos(C.pitch) * d + sz);
+    const flat = Math.cos(this.pitch) * d;
+    this.cam.position.set(this.focus.x + sx + Math.sin(this.yaw) * flat, Math.sin(this.pitch) * d, this.focus.z + Math.cos(this.yaw) * flat + sz);
     this.cam.up.set(0, 1, 0);
     this.cam.lookAt(this.focus.x + sx, 0, this.focus.z + sz);
     if (!calm) this.cam.rotateZ(n(4) * s * CFG.feel.shakeRoll);
   }
 
   /** Slides the picture sideways by a share of the screen, so the title can sit beside the action. */
-  private shiftNow = 0;
+  private shiftNow = 0; private liftNow = 0;
   shift(want: number, dt: number): void {
-    if (Math.abs(this.shiftNow - want) < 0.001 && !want) { if (this.cam.view?.enabled) this.cam.clearViewOffset(); this.shiftNow = 0; return; }
-    this.shiftNow += (want - this.shiftNow) * damp(4, dt);
+    const up = this.shot ? this.shot.lift : this.lift; want = this.shot ? this.shot.side : want;
+    if (Math.abs(this.shiftNow - want) < 0.001 && !want && Math.abs(this.liftNow - up) < 0.001 && !up) { if (this.cam.view?.enabled) this.cam.clearViewOffset(); this.shiftNow = this.liftNow = 0; return; }
+    this.shiftNow += (want - this.shiftNow) * damp(4, dt); this.liftNow += (up - this.liftNow) * damp(4, dt);
     const w = window.innerWidth, h = window.innerHeight;
-    this.cam.setViewOffset(w, h, -w * this.shiftNow, 0, w, h);
+    this.cam.setViewOffset(w, h, -w * this.shiftNow, h * this.liftNow, w, h);
   }
 
   resize(w: number, h: number): void { this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }

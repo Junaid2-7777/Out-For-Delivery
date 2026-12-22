@@ -7,12 +7,16 @@ import { City } from './render/city';
 import { ActorViews } from './render/views';
 import { Fx } from './render/fx';
 import { Night } from './render/night';
+import { Toys } from './render/toys';
+import { toyFor } from './play/progress';
+import { District } from './render/district';
 import { Markers } from './render/markers';
 import { loadModels } from './render/models';
 import { hasWebGL2, showNotice } from './render/notice';
 import { SPECS } from './world/traffic';
 import { GameAudio } from './audio/audio';
 import { UI } from './ui/ui';
+import { COLOURS } from './game/config';
 import type { Debrief, ModeId } from './types';
 import { clamp, damp } from './game/math';
 
@@ -21,21 +25,23 @@ async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
   const params = new URLSearchParams(location.search);
   const game = new Game(), { ctx } = game, input = new Input(), rig = new ChaseCamera();
-  const stage = new Stage(canvas, rig.cam);
+  const stage = new Stage(canvas, rig.cam), district = new District(), calm = () => ctx.settings.reducedMotion;
   const audio = new GameAudio(ctx);
-  const start = (mode: ModeId) => { audio.unlock(); game.start(mode); fx.reset(); markers.reset(); rig.snap(ctx); ui.showHud(); };
-  const title = () => { game.attract(); fx.reset(); markers.reset(); rig.snap(ctx); ui.showTitle(); };
+  const start = (mode: ModeId) => { audio.unlock(); game.start(mode); fx.reset(); markers.reset(); rig.snap(ctx); district.reset(); stage.setHeat(Math.floor(ctx.run.heat)); ui.showHud(); stage.wipe(ctx.settings.reducedMotion); };
+  const title = () => { game.attract(); fx.reset(); markers.reset(); rig.snap(ctx); stage.setHeat(1); ui.showTitle(); stage.wipe(ctx.settings.reducedMotion); };
   const pause = (on: boolean) => { game.pause(on); ui.showPause(ctx.run.phase === 'paused'); };
   const ui = new UI(document.querySelector<HTMLElement>('#ui')!, ctx, input, game.store, {
     start, restart: () => start(ctx.run.mode), pick: (id) => game.pick(id), pause, title, settings: (s) => game.setSettings(s),
+    jolt: (n) => { stage.mis = Math.max(stage.mis, n); rig.addTrauma(n / 40); },
   });
+  ui.rig = rig;
 
   ui.loading(0.1);
   await loadModels();
   ui.loading(0.6);
-  const night = new Night(ctx.map), city = new City(ctx.map), views = new ActorViews(), fx = new Fx(ctx), markers = new Markers(ctx);
+  const night = new Night(ctx.map), city = new City(ctx.map), views = new ActorViews(), fx = new Fx(ctx), markers = new Markers(ctx), toys = new Toys();
   game.street.build(ctx);
-  stage.scene.add(city.group, views.group, fx.group, markers.group, game.street.group);
+  stage.scene.add(city.group, views.group, fx.group, markers.group, toys.group, game.street.group);
   ui.loading(0.85);
 
   game.onOffer = (c) => (game.autopilot ? game.pick(c[0]) : ui.showPicker(c));
@@ -74,6 +80,9 @@ async function boot(): Promise<void> {
   bus.on('land', (e) => rig.addTrauma(clamp(e.strength / 30, 0, 0.3)));
   bus.on('driftBoost', (e) => { rig.kick(-Math.sin(ctx.player.h) * 0.5 * e.tier, -Math.cos(ctx.player.h) * 0.5 * e.tier); stage.mis = Math.max(stage.mis, 1.5 * e.tier); });
   bus.on('runEnd', () => { stage.mis = 16; });
+  bus.on('heat', (e) => stage.heatInk(e.level, ctx.player.x, ctx.player.z, e.up && !calm()));
+  bus.on('orderDone', (e) => { if (e.result.outcome === 'perfect' && !calm()) stage.punch(ctx.player.x, ctx.player.z, COLOURS.pink); });
+  bus.on('chaserWreck', (e) => { if (e.chaser.kind !== 'dogs' && !calm()) stage.punch(e.x, e.z, COLOURS.marigold); });
 
   title();
   const ppos = new THREE.Vector3();
@@ -97,14 +106,17 @@ async function boot(): Promise<void> {
     views.update(ctx, a, vis);
     ppos.copy(views.player.root.position);
     rig.zoom += ((ctx.run.phase === 'summary' ? -14 : ctx.run.phase === 'ending' ? -20 : ctx.run.phase === 'title' ? 6 : 0) - rig.zoom) * damp(2.5, real);
-    rig.update(ctx, ppos.x, ppos.z, ctx.run.phase === 'paused' ? 0 : real);
+    const from = ctx.run.phase === 'title' && !rig.shot ? game.parade.middle : ppos; // the title frames the whole procession, not just its cause
+    rig.update(ctx, from.x, from.z, ctx.run.phase === 'paused' ? 0 : real);
     rig.shift(ctx.run.phase === 'title' && window.innerWidth > 900 ? 0.24 : 0, real);
     fx.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, vis);
     markers.update(ctx, game.route, ppos.x, ppos.z, vis);
+    toys.toy = toyFor(game.store.data.pocket, game.store.data.lifetime); toys.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, vis);
     game.street.update(ctx, vis); city.setSignal(game.traffic.lights); city.update(ctx, vis);
     const st = game.street, td = Math.hypot(st.trainX - ppos.x, st.trainZ - ppos.z);
     audio.setTrain(st.trainOn ? clamp(1 - td / 110, 0, 1) : 0, clamp((st.trainX - ppos.x) / 40, -1, 1));
-    night.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, real, params.has('night') ? Number(params.get('night')) : undefined);
+    night.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, real, params.has('night') ? Number(params.get('night')) : undefined, stage.tier !== 'low', params.has('wet') ? Number(params.get('wet')) : undefined);
+    district.update(ctx, ppos.x, ppos.z, real); stage.tint.copy(district.tint); stage.rain = calm() ? 0.4 : 1;
     audio.update(ctx, real, game.timeScale);
     ui.update(ctx, rig.cam, game.route, real);
     stage.speed += ((p.nitro > 0 && !ctx.settings.reducedMotion ? 1 : 0) - stage.speed) * damp(8, real);

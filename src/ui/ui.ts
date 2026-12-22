@@ -9,21 +9,27 @@ import '@fontsource/dm-mono/latin-400.css';
 import '@fontsource/dm-mono/latin-500.css';
 import './style.css';
 import './small.css';
+import './summary.css';
+import './intro.css';
 import type { Debrief, GameCtx, ModeId, RunSummary, Settings, UpgradeId } from '../types';
 import type { Action, Input } from '../game/input';
 import type { Store } from '../save/store';
 import type { FlowField } from '../world/flow';
-import { halftone, logoLoader } from './art';
+import type { ChaseCamera } from '../render/camera';
+import { PORTRAIT, halftone, logo, scooterIcon } from './art';
 import { Nav, OUT, SPRING, cssVar, el, flag, isCalm, play, refs, setCalm, setCoarse } from './dom';
 import { Atlas } from './atlas';
 import { Hud } from './hud';
 import { garagePanel } from './cards';
+import { howtoSheet } from './howto';
+import { Intro, introSeen } from './intro';
+import { Lesson } from './lesson';
 import { liveryFor } from '../play/progress';
 import { Progress } from '../play/progress-run';
 import { paintPlayer } from '../render/models';
-import { dispatchNote, dispatchTag, grudgePanel, pauseScreen, pickerScreen, reviewCards, settingsForm, summaryScreen, titleScreen } from './screens';
+import { pauseScreen, settingsForm, titleScreen } from './screens';
+import { RunShow, pickerScreen, watchRuns } from './summary';
 import { touchControls, type TouchPad } from './touch';
-import { shareCard } from './words';
 
 export interface UiActions {
   start(mode: ModeId): void;
@@ -32,6 +38,8 @@ export interface UiActions {
   pause(on: boolean): void;
   title(): void;
   settings(s: Settings): void;
+  /** knocks the ink plates out of register when a panel lands */
+  jolt(mis: number): void;
 }
 
 type Screen = 'loading' | 'title' | 'hud' | 'picker' | 'pause' | 'summary';
@@ -44,22 +52,27 @@ export class UI {
   private form: ReturnType<typeof settingsForm> | null = null; private formHost: { rows: HTMLElement[][]; r: number; c: number } | null = null;
   readonly atlas = new Atlas();
   private route: FlowField | null = null;
+  /** the introduction and the tall title move the camera; set once by main */
+  rig: ChaseCamera | null = null;
+  readonly intro: Intro; private lesson: Lesson; private sheet: HTMLElement | null = null; private early = false;
   private garage = false; private progress: Progress;
-  private openAt = 0; private summary: RunSummary | null = null; private picked = false; private washKind = ''; private booted = false;
+  private openAt = 0; private show: RunShow | null = null; private picked = false; private washKind = ''; private booted = false;
 
-  constructor(private root: HTMLElement, private ctx: GameCtx, input: Input, private store: Store, private actions: UiActions) {
+  constructor(private root: HTMLElement, private ctx: GameCtx, private input: Input, private store: Store, private actions: UiActions) {
     this.base = el(`<div class="ofd"><svg class="defs" aria-hidden="true"><filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".3" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -10 6.9"/><feComposite in="d" in2="" operator="in"/></filter></svg><canvas class="frame"></canvas><canvas class="wash"></canvas><div class="layer"></div></div>`);
     root.replaceChildren(this.base);
     this.frame = this.base.querySelector('.frame')!; this.wash = this.base.querySelector('.wash')!; this.layer = this.base.querySelector('.layer')!;
     this.base.style.setProperty('--torn', torn(26, 5, 7)); this.base.style.setProperty('--zig', zig(34));
-    this.progress = new Progress(ctx, store); this.progress.onPaint = () => this.repaint();
+    this.progress = new Progress(ctx, store); this.progress.onPaint = () => this.repaint(); watchRuns(ctx.bus);
     this.hud = new Hud(ctx, store, this.progress);
     this.base.insertBefore(this.hud.root, this.wash);
     this.hud.root.prepend(this.atlas.mini); // first child, so slide-in papers lie over it
+    this.lesson = new Lesson(ctx); this.base.insertBefore(this.lesson.root, this.wash);
+    this.intro = new Intro((n) => actions.jolt(n), (heavy) => ctx.bus.emit('uiBlip', { kind: heavy ? 'ok' : 'move' }));
     const byThumb = () => {
       if (this.touch) return;
       setCoarse(true); this.base.classList.add('coarse');
-      this.touch = touchControls(input, () => actions.pause(true)); this.base.append(this.touch.root); this.touch.show(this.screen === 'hud'); this.hud.repaintHint();
+      this.touch = touchControls(input, () => actions.pause(true)); this.base.append(this.touch.root); this.touch.show(this.screen === 'hud'); this.lesson.repaint();
       // A phone browser must not answer a held thumb with a menu, a zoom or a page drag.
       for (const t of ['contextmenu', 'gesturestart', 'selectstart', 'dblclick']) document.addEventListener(t, (e) => e.preventDefault());
     };
@@ -69,8 +82,9 @@ export class UI {
     const buzz = (ms: number | number[]) => { if (this.touch && !isCalm() && this.screen === 'hud') navigator.vibrate?.(ms); };
     ctx.bus.on('impact', (e) => { if (e.strength > 5) buzz(Math.min(45, 10 + e.strength * 2)); });
     ctx.bus.on('playerHurt', () => buzz([50, 30, 70])); ctx.bus.on('bite', () => buzz(25));
-    this.loader = el(`<div class="loader">${logoLoader()}<p>Inking the city</p></div>`);
-    this.base.append(this.loader, this.atlas.root);
+    this.loader = el(`<div class="loader">${logo()}<div class="ld-ride"><svg viewBox="0 0 460 104" aria-hidden="true"><g fill="none" stroke-linecap="round"><path d="M18 90H442" stroke="#2a2050" stroke-width="17"/><path d="M18 90H442" stroke="#fff1d8" stroke-width="3" stroke-dasharray="9 13"/><path class="ld-fill" d="M18 90H442" pathLength="100" stroke="#ff2e74" stroke-width="9"/></g></svg>${LOAD_CAST.map((k, i) => `<i class="ld-foe" data-at="${0.2 + i * 0.2}" style="left:${22 + i * 18.500}%">${PORTRAIT[k]}</i>`).join('')}<div class="ld-bike">${scooterIcon}</div></div><p>Packing your first order</p></div>`);
+    this.loader.style.pointerEvents = 'auto'; this.loader.addEventListener('pointerdown', () => this.queue());
+    this.base.append(this.loader, this.atlas.root, this.intro.root);
     this.atlas.warm(ctx.map);
     this.nav = new Nav((kind) => ctx.bus.emit('uiBlip', { kind }));
     setCalm(ctx.settings.reducedMotion); this.base.classList.toggle('calm', ctx.settings.reducedMotion);
@@ -79,6 +93,15 @@ export class UI {
     window.addEventListener('resize', () => this.resize());
     this.resize();
   }
+
+  /** Enter or a tap while the city is still loading is a promise: it starts the shift the moment it can. */
+  private queue(): void {
+    if (this.early || !this.loader) return;
+    this.early = true; const p = this.loader.querySelector('p')!; p.textContent = 'Got it. Starting your shift'; p.classList.add('got');
+    play(p, [{ transform: 'scale(1.4) rotate(-6deg)' }, { transform: 'rotate(-2deg)' }], 240);
+  }
+
+  private get tall(): boolean { return innerHeight > innerWidth && innerWidth <= 700; }
 
   private get menuOpen(): boolean { return this.screen !== 'hud' && this.screen !== 'loading' && !this.loader; }
 
@@ -104,14 +127,14 @@ export class UI {
     if (!kind) return;
     const W = innerWidth, H = innerHeight, narrow = W < 1000 && H > W, s = 1;
     const ink = '#2a2050', cream = '#fff1d8';
-    if (kind === 'title') halftone(this.wash, W * s, H * s, cream, 11, narrow ? (_u, v) => 1.25 - v * 0.55 : (u, v) => 1 - (u - 0.375 + (v - 0.5) * 0.09) * 5);
+    if (kind === 'title') halftone(this.wash, W * s, H * s, cream, 11, this.tall ? (u, v) => (v - 0.5 + (u - 0.5) * 0.07) * 9 : narrow ? (_u, v) => 1.25 - v * 0.55 : (u, v) => 1 - (u - 0.375 + (v - 0.5) * 0.09) * 5);
     else if (kind === 'picker') halftone(this.wash, W * s, H * s, ink, 11, (_u, v) => 0.12 + v * 1.05);
     else if (kind === 'pause') halftone(this.wash, W * s, H * s, ink, 11, () => 0.62);
     else halftone(this.wash, W * s, H * s, ink, 11, (u, v) => W <= 1000 || H <= 500 ? 1.1 : 0.62 + Math.min(1, Math.max(0, (u - 0.3 + v * 0.06) / 0.3)) * 0.42);
   }
 
   private open(screen: Screen, node: HTMLElement | null, wash: string): void {
-    this.screen = screen; this.form = null; this.formHost = null; this.garage = false; this.openAt = performance.now();
+    this.screen = screen; this.sheet = null; if (this.rig) this.rig.lift = screen === 'title' && this.tall ? 0.23 : 0; this.form = null; this.formHost = null; this.garage = false; this.openAt = performance.now();
     this.layer.replaceChildren(...(node ? [node] : []));
     this.base.dataset.screen = screen;
     this.setWash(wash); this.nav.set([]);
@@ -122,14 +145,15 @@ export class UI {
     const l = this.loader;
     if (!l) return;
     if (progress >= 0.85) this.repaint(); // the models are in by now
-    const f = l.querySelector<SVGElement>('[data-k=fill]')!;
-    f.style.transform = `translateY(${(1 - progress) * 440}px)`;
+    l.style.setProperty('--p', progress.toFixed(2));
+    for (const f of l.querySelectorAll<HTMLElement>('.ld-foe')) if (progress >= +f.dataset.at!) setTimeout(() => f.classList.add('f'), 260 + +f.dataset.at! * 240);
     if (progress >= 1 && !this.booted) {
       this.booted = true;
       setTimeout(() => {
         this.loader = null; l.classList.add('gone'); setTimeout(() => l.remove(), 400);
-        this.openAt = performance.now(); if (this.screen === 'title') this.enterTitle();
-      }, 420);
+        this.openAt = performance.now(); if (this.screen !== 'title') return;
+        if (this.early) this.begin('shift'); else this.enterTitle();
+      }, this.early ? 160 : 480);
     }
   }
 
@@ -137,11 +161,28 @@ export class UI {
     this.hud.hide(); this.layer.classList.remove('formed');
     const n = titleScreen(this.store), k = refs(n);
     this.open('title', n, 'title');
-    for (const m of ['shift', 'daily', 'rush', 'free'] as const) k[m].onclick = () => this.actions.start(m);
-    k.settings.onclick = () => this.openSettings(); k.garage.onclick = () => this.openGarage();
-    this.nav.set([[k.shift, k.garage], [k.daily, k.rush, k.free], [k.settings]]);
+    for (const m of ['shift', 'daily', 'rush', 'free'] as const) k[m].onclick = () => this.begin(m);
+    k.settings.onclick = () => this.openSettings(); k.garage.onclick = () => this.openGarage(); k.howto.onclick = () => this.openHowto();
+    this.nav.set([[k.shift, k.garage], [k.daily, k.rush, k.free], [k.howto, k.settings]]);
     if (!this.loader) this.enterTitle();
   }
+  /** Any mode opens with the introduction once, on this browser's first shift ever. */
+  private begin(mode: ModeId): void {
+    if (this.intro.isOpen) return;
+    const d = this.store.data;
+    if (introSeen() || d.runs > 0 || d.seenIntro || !this.rig) this.actions.start(mode); else this.playIntro(() => this.actions.start(mode));
+  }
+  private playIntro(done: () => void): void { this.layer.replaceChildren(); this.setWash(''); this.nav.set([]); this.intro.open(this.rig!, done); }
+
+  private openHowto(): void {
+    const close = () => { this.sheet?.remove(); this.sheet = null; this.layer.classList.remove('formed'); const h = this.formHost; this.formHost = null; if (h) this.nav.set(h.rows, h.r, h.c); this.ctx.bus.emit('uiBlip', { kind: 'back' }); };
+    const f = howtoSheet(close, this.screen === 'title' && this.rig ? () => this.replay() : null);
+    this.formHost = { rows: this.nav.rows, r: this.nav.r, c: this.nav.c };
+    this.sheet = f.root; this.layer.classList.add('formed'); this.layer.append(f.root); this.nav.set(f.rows);
+    play(f.root, [{ transform: 'translateY(3rem) rotate(2deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 300);
+  }
+  private replay(): void { this.sheet = null; this.form = null; this.formHost = null; this.layer.classList.remove('formed'); this.playIntro(() => this.actions.title()); }
+
   private enterTitle(): void {
     const k = refs(this.layer);
     if (!k.logo) return;
@@ -150,7 +191,7 @@ export class UI {
   }
 
   private openSettings(): void {
-    const f = settingsForm({ ...this.ctx.settings }, (s) => this.actions.settings(s), () => this.closeSettings());
+    const f = settingsForm({ ...this.ctx.settings }, (s) => this.actions.settings(s), () => this.closeSettings(), this.screen === 'title' && this.rig ? () => this.replay() : null);
     this.formHost = { rows: this.nav.rows, r: this.nav.r, c: this.nav.c };
     this.form = f; this.layer.classList.add('formed'); this.layer.append(f.root); this.nav.set(f.rows);
     play(f.root, [{ transform: 'translateY(3rem) rotate(3deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 300);
@@ -168,7 +209,7 @@ export class UI {
     this.nav.set(h.rows, h.r, h.c); this.ctx.bus.emit('uiBlip', { kind: 'back' });
   }
 
-  showHud(): void { this.layer.classList.remove('formed'); this.open('hud', null, ''); this.hud.show(); }
+  showHud(): void { this.layer.classList.remove('formed'); this.open('hud', null, ''); this.hud.show(); this.lesson.start(this.ctx); }
 
   showPicker(choices: UpgradeId[]): void {
     const n = pickerScreen(choices), cards = [...n.querySelectorAll<HTMLElement>('.card')];
@@ -215,47 +256,34 @@ export class UI {
     this.open('pause', n, 'pause');
     k.resume.onclick = () => this.actions.pause(false); k.restart.onclick = () => this.actions.restart();
     k.settings.onclick = () => this.openSettings(); k.title.onclick = () => this.actions.title();
-    k.map.onclick = () => this.openMap();
-    this.nav.set([[k.resume], [k.map], [k.restart], [k.settings], [k.title]]);
+    k.map.onclick = () => this.openMap(); k.howto.onclick = () => this.openHowto();
+    this.nav.set([[k.resume], [k.map], [k.howto], [k.restart], [k.settings], [k.title]]);
     play(n.firstElementChild!, [{ transform: 'translateY(-3rem) rotate(-5deg)', opacity: 0 }, { transform: 'rotate(-1.500deg)', opacity: 1 }], 280);
   }
 
   showSummary(s: RunSummary, d: Debrief): void {
-    this.summary = s; this.hud.hide();
-    const n = summaryScreen(s, d, this.progress.last), k = refs(n);
-    this.open('summary', n, 'summary');
-    k.again.onclick = () => this.actions.restart(); k.title.onclick = () => this.actions.title(); k.copy.onclick = () => void this.copy(k.copy, s);
-    this.nav.set([[k.again], [k.copy, k.title]]);
-    play(k.cause, [{ transform: 'translateY(-2rem) rotate(-9deg) scale(1.3)', opacity: 0 }, { transform: 'rotate(-1.500deg)', opacity: 1 }], 240, 'cubic-bezier(.3,1.3,.5,1)');
-    // The receipt feeds out in jerks, one line at a time.
-    k.receipt.animate([{ transform: 'translateY(-100%)' }, { transform: 'none' }], { duration: this.ctx.settings.reducedMotion ? 1 : 900, easing: 'steps(14, end)', fill: 'backwards' });
-    play(k.total, [{ transform: 'scale(2.2) rotate(-7deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220, 'cubic-bezier(.5,0,.9,.6)', 900);
-    if (k.newbest) play(k.newbest, [{ transform: 'rotate(-24deg) scale(2.8)', opacity: 0 }, { transform: 'rotate(-8deg) scale(1)', opacity: 1 }], 220, 'cubic-bezier(.5,0,.9,.6)', 1150);
-    n.querySelectorAll('.goal-ln.done i, .ly-row .fresh, .won-tag').forEach((e, i) => play(e, [{ transform: 'rotate(-30deg) scale(2.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200, 'cubic-bezier(.5,0,.9,.6)', 420 + i * 90));
-    n.querySelectorAll('.cards .review').forEach((e, i) => play(e, [{ transform: 'translateY(2rem) rotate(5deg)', opacity: 0 }, { transform: `rotate(${i % 2 ? 0.8 : -0.8}deg)`, opacity: 1 }], 300, SPRING, 260 + i * 110));
-    n.querySelectorAll('.grudge').forEach((e, i) => play(e, [{ transform: 'translateX(3rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], 300, SPRING, 380 + i * 110));
-    this.ctx.bus.emit('tally', { stamps: n.querySelectorAll('.goal-ln.done i, .ly-row .fresh').length, prize: !!this.progress.last?.won.length });
+    this.hud.hide();
+    const go = this.actions;
+    this.show = new RunShow(s, d, this.progress.last, { again: () => go.restart(), title: () => go.title(), rows: (r) => this.nav.set(r), bus: this.ctx.bus, worn: () => this.store.data.paint, daily: () => this.store.data.dailyRun });
+    this.open('summary', this.show.node, 'summary'); this.show.play();
   }
 
-  updateDebrief(d: Debrief): void {
-    if (this.screen !== 'summary' || !this.summary) return;
-    const k = refs(this.layer), swap = (e: HTMLElement, html: string) => { if (e.innerHTML === html) return; e.innerHTML = html; play(e, [{ opacity: 0, transform: 'translateY(.4rem)' }, { opacity: 1, transform: 'none' }], 320, OUT); };
-    k.headline.textContent = d.headline; play(k.headline, [{ opacity: 0 }, { opacity: 1 }], 320, OUT);
-    swap(k.grudges, grudgePanel(d)); swap(k.dispatch, dispatchNote(d)); swap(k.dtag, dispatchTag(d)); swap(k.cards, reviewCards(this.summary));
-  }
-
-  private async copy(b: HTMLElement, s: RunSummary): Promise<void> {
-    const t = shareCard(s, this.progress.last, this.store.data.dailyRun);
-    let ok = await navigator.clipboard?.writeText(t).then(() => true, () => false);
-    if (!ok) { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); ok = document.execCommand('copy'); a.remove(); }
-    b.textContent = ok ? 'Copied' : 'Copy failed';
-    setTimeout(() => { b.textContent = 'Copy result'; }, 1600);
-  }
+  updateDebrief(d: Debrief): void { if (this.screen === 'summary') this.show?.update(d); }
 
   private action(a: Action): void {
     if (this.atlas.isOpen) { this.atlas.action(a); return; }
-    if (!this.menuOpen) return;
+    if (this.intro.isOpen) { if (a === 'any') this.intro.press(); else if (a === 'pause') this.intro.skip(); return; }
+    if (this.loader && a === 'confirm') this.queue();
+    if (!this.menuOpen || (this.screen === 'summary' && this.show?.key(a))) return;
     const held = performance.now() - this.openAt;
+    if (this.sheet) {
+      const box = this.sheet.querySelector('.paper-in')!;
+      if (a === 'up' || a === 'down') box.scrollBy({ top: a === 'up' ? -160 : 160 });
+      else if (a === 'left' || a === 'right') this.nav.move(a === 'left' ? -1 : 1, 0);
+      else if (a === 'confirm') this.nav.confirm();
+      else if (a === 'back' || (a === 'pause' && this.screen === 'title')) this.sheet.querySelector<HTMLElement>('[data-k=back]')!.click();
+      return;
+    }
     if (this.form) {
       if (a === 'up' || a === 'down') this.nav.move(0, a === 'up' ? -1 : 1);
       else if (a === 'left' || a === 'right') { this.form.change(this.nav.r, a === 'left' ? -1 : 1); this.ctx.bus.emit('uiBlip', { kind: 'move' }); }
@@ -281,12 +309,14 @@ export class UI {
 
   /** Once per rendered frame. */
   update(ctx: GameCtx, camera: THREE.PerspectiveCamera, route: FlowField, dt: number): void {
-    this.progress.step(dt); this.touch?.update(this.ctx);
+    this.intro.update(dt, this.input.held); this.progress.step(dt); this.touch?.update(this.ctx);
     if (this.hud.root.hidden) { cssVar(this.frame, 'opacity', 0); flag(this.frame, 'on', false); return; }
-    this.hud.update(camera, route, dt); this.atlas.update(ctx, route, dt); this.route = route;
+    this.hud.update(camera, route, dt); this.atlas.update(ctx, route, dt); this.lesson.update(ctx, route, dt); this.route = route;
     const h = this.hud.hurt; flag(this.frame, 'on', h > 0); cssVar(this.frame, 'opacity', Math.min(1, h * 1.4));
   }
 }
+
+const LOAD_CAST = ['dogs', 'cop', 'uncle', 'rival'] as const;
 
 /** A hand-torn lower edge, as a clip polygon. */
 function torn(n: number, amp: number, seed: number): string {

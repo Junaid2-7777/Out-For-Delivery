@@ -29,6 +29,8 @@ export class Input {
 
   on(fn: (a: Action) => void): () => void { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   fire(a: Action): void { for (const l of [...this.listeners]) l(a); }
+  /** any key or pad button still down: holding one skips the introduction */
+  get held(): boolean { return this.down.size > 0 || this.padPrev.some(Boolean); }
   key(...codes: string[]): boolean { return codes.some((c) => this.down.has(c)); }
 
   poll(): Controls {

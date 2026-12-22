@@ -394,14 +394,23 @@ Nothing leaves the browser except the anonymous riding summary sent to the AI.
 
 ## Onboarding
 
-No tutorial screen. The first fifteen seconds teach by layout:
+**The introduction.** The first shift on a browser opens with five printed
+panels over the live city, 8.8 seconds in all: You, The city, One bag and one
+clock, the four chasers with one verb each, Go. Any key or tap turns the page;
+holding for half a second or pressing Escape skips the lot. It never plays by
+itself again, and it can be replayed from Settings and from How to play. Pressing
+Enter or tapping while the city is still loading counts as Start.
 
-1. You spawn already moving, facing a wide empty road. Steering is the only
-   thing to do.
-2. The first corner has a painted drift line and a faint `Space` prompt.
-3. The first drop ring is in a straight line beyond it.
-4. The first dog territory sits just past that drop, so the first chase begins
-   right after the first success.
+**Lessons.** There is no tutorial level. `src/ui/lesson.ts` waits for the moment
+a control helps, asks for one thing, and ends with a tick: steer at the first
+bend, hold drift in a corner, let go for the kick, squeeze past traffic, honk at
+dogs that are close, ride into the ring, use an upgrade once it is charged. The
+brake is taught only on a cash order near the drop. One lesson shows at a time;
+one that is ignored steps aside for a while. What has been learned is kept in
+the browser, and learning something unprompted counts.
+
+**How to play** is one sheet on the title and in pause: the chasers and how to
+beat each, controls for keys, touch and gamepad, and the rules.
 
 ## Accessibility and comfort
 
