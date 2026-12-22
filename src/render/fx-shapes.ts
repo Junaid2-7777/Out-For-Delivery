@@ -54,7 +54,7 @@ void draw(int id, vec2 p, out vec3 col, out float a) {
     float w = sin(pow(y, 0.62) * 3.1416) * (1.0 - vT * 0.7), x = abs(p.x + wob);
     a = cov(x - w * 0.92); col = mix(vRim, vInk, cov(x - w * 0.62)); col = mix(col, PAPER, cov(x - w * 0.30 + (1.0 - y) * 0.16));
   } else if (id == 9) { // oil: flat blob, one highlight
-    float e = 0.76 + 0.13 * sin(an * 3.0 + sd) + 0.07 * sin(an * 5.0 - sd * 1.3), fade = vT;
+    float e = 0.80 + 0.07 * sin(an * 3.0 + sd) + 0.05 * sin(an * 5.0 - sd * 1.3) + 0.03 * sin(an * 2.0 + sd * 2.1), fade = vT;
     float d = r - e * fade; a = cov(d) * 0.94;
     float hi = max(abs(length(p - vec2(0.05, -0.02)) - 0.50 * fade) - 0.055, dot(normalize(p + 1e-4), normalize(vec2(-0.7, 0.7))) * -1.0 + 0.72);
     col = mix(vInk, vRim, cov(hi)); col = mix(col, vRim, cov(length(p - vec2(0.16, 0.46) * fade) - 0.06) );
