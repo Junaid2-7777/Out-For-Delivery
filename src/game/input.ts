@@ -1,6 +1,6 @@
 import type { Controls } from '../actors/scooter';
 
-export type Action = 'restart' | 'pause' | 'use' | 'left' | 'right' | 'confirm' | 'one' | 'two' | 'three' | 'any' | 'mute' | 'title';
+export type Action = 'restart' | 'pause' | 'use' | 'left' | 'right' | 'up' | 'down' | 'back' | 'confirm' | 'one' | 'two' | 'three' | 'any' | 'mute' | 'title';
 
 /** Keyboard first, gamepad when present, touch zones written by the mobile UI. */
 export class Input {
@@ -9,7 +9,7 @@ export class Input {
   readonly virtual: Controls = { steer: 0, drift: false, brake: false, horn: false, use: false };
   private down = new Set<string>();
   private listeners = new Set<(a: Action) => void>();
-  private padPrev: boolean[] = [];
+  private padPrev: boolean[] = []; private stick = '';
 
   constructor(target: Window = window) {
     target.addEventListener('keydown', (e) => {
@@ -46,7 +46,11 @@ export class Input {
       steer += (b[15] ? 1 : 0) - (b[14] ? 1 : 0);
       drift ||= !!(b[0] || b[7]); brake ||= !!(b[6] || b[1]); horn ||= !!b[2]; use ||= !!(b[3] || b[5]);
       const edge = (i: number, a: Action) => { if (b[i] && !this.padPrev[i]) { this.fire('any'); this.fire(a); } };
-      edge(0, 'confirm'); edge(8, 'restart'); edge(9, 'pause'); edge(14, 'left'); edge(15, 'right');
+      edge(0, 'confirm'); edge(8, 'restart'); edge(9, 'pause'); edge(12, 'up'); edge(13, 'down'); edge(14, 'left'); edge(15, 'right'); edge(1, 'back');
+      // The stick walks menus too: one step per push.
+      const ay = pad.axes[1] ?? 0, push: Action | '' = Math.max(Math.abs(ax), Math.abs(ay)) < 0.6 ? '' : Math.abs(ay) > Math.abs(ax) ? (ay < 0 ? 'up' : 'down') : ax < 0 ? 'left' : 'right';
+      if (push && push !== this.stick) this.fire(push);
+      this.stick = push;
       this.padPrev = b;
     }
     c.steer = Math.max(-1, Math.min(1, steer));
@@ -57,6 +61,6 @@ export class Input {
 
 const KEYS: Record<string, Action[]> = {
   KeyR: ['restart'], Escape: ['pause'], KeyP: ['pause'], KeyE: ['use'], KeyM: ['mute'], KeyT: ['title'],
-  ArrowLeft: ['left'], KeyA: ['left'], ArrowRight: ['right'], KeyD: ['right'],
+  ArrowUp: ['up'], KeyW: ['up'], ArrowDown: ['down'], KeyS: ['down'], ArrowLeft: ['left'], KeyA: ['left'], ArrowRight: ['right'], KeyD: ['right'],
   Enter: ['confirm'], Space: ['confirm'], Digit1: ['one'], Digit2: ['two'], Digit3: ['three'],
 };
