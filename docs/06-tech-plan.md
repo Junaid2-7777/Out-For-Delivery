@@ -48,7 +48,7 @@ src/
     scene.ts           renderer, lights, fog, composer
     camera.ts          follow, look-ahead, zoom, trauma shake
     city.ts            draws the static city up in small slices while loading and drives the few moving parts
-    city-stream.ts     keeps only the 60 m blocks round the rider on the graphics card, the rest wait as compact arrays
+    city-stream.ts     hangs the 60 m blocks nearest the rider first, then one per idle frame until the whole town is on the graphics card
     city-districts.ts  harbour, old town, tech park, fair: ground, landmarks, rides, ramps
     models.ts          vehicles and characters from primitives or GLB
     fx.ts              skid marks, particles, hit-stop, slow motion

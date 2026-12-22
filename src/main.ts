@@ -121,7 +121,7 @@ async function boot(): Promise<void> {
 
   const STILL = { ...input.poll(), steer: 0, brake: true, drift: false, use: false, horn: false };
   for (const k of ['keydown', 'pointerdown'] as const) window.addEventListener(k, (e) => { if (!(e as KeyboardEvent).repeat) red.hurry(); }, true);
-  let last = performance.now(), clock = 0;
+  let last = performance.now(), clock = 0, sheet = 0;
   const tick = (now: number) => {
     requestAnimationFrame(tick);
     const real = Math.min(0.25, Math.max(0, (now - last) / 1000)); last = now; clock += real;
@@ -147,7 +147,8 @@ async function boot(): Promise<void> {
     ui.update(ctx, rig.cam, game.route, real);
     stage.speed += ((p.nitro > 0 && !ctx.settings.reducedMotion ? 1 : 0) - stage.speed) * damp(8, real);
     stage.watch(real, ctx.settings.quality === 'auto' && !document.hidden && !params.has('auto')); // before the draw: a resize clears the canvas
-    stage.render(rig.focus, ppos, real, clock);
+    sheet = ctx.run.phase === 'summary' ? sheet + real : 0; // the last page covers the city, so stop drawing it once the page is up
+    if (sheet < 0.6) stage.render(rig.focus, ppos, real, clock);
   };
   requestAnimationFrame(tick);
   if (import.meta.env.DEV) Object.assign(window, { __game: game, __stage: stage, __cam: rig, __input: input, __city: city, __red: red, __start: start, THREE });
