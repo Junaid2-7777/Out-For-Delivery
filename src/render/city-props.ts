@@ -16,17 +16,17 @@ export function buildProps(map: WorldMap, L: Layers, b: Buildings): void {
 function viaduct(map: WorldMap, L: Layers): void {
   const X = colX(23), x0 = X - 4, x1 = X + 4, D = 6.5, end = HALF_H + 40, ballast = ink(0x8a7a9c), parapet = ink(0xe6cfbd);
   for (let z = -end; z < end; z += 5) {
-    const r = map.row(z + 2.5), inside = r >= 0 && r < 30, s = L.s(X, z + 2.5), under = inside && map.char(23, r) === 'u', za = z, zb = z + 5, solidN = !(inside && map.char(23, map.row(z - 2.5)) === 'u'), solidS = !(inside && map.char(23, map.row(z + 7.5)) === 'u');
-    if (under) s.box(x0, D - 0.9, za, x1, D, zb, STONE, ballast); else {
+    const r = map.row(z + 2.5), inside = r >= 0 && r < 30, s = L.s(X, z + 2.5), t = L.d(X, z + 2.5), under = inside && map.char(23, r) === 'u', za = z, zb = z + 5, solidN = !(inside && map.char(23, map.row(z - 2.5)) === 'u'), solidS = !(inside && map.char(23, map.row(z + 7.5)) === 'u');
+    if (under) { s.box(x0, D - 0.9, za, x1, D, zb, STONE, ballast); s.quad([x0, D - 0.9, za], [x1, D - 0.9, za], [x1, D - 0.9, zb], [x0, D - 0.9, zb], STONE); } else {
       s.box(x0, 0, za, x1, D, zb, STONE, ballast, (solidN ? 'n' : '') + (solidS ? 's' : ''));
       // one blind arch a bay on each flank, with a pilaster between bays
-      for (const e of [-1, 1]) { s.at(e < 0 ? x0 : x1, 0, z + 2.5, e * Math.PI / 2); s.wall(-1.5, 0.1, 1.5, 3.4, 0.03, INK); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI, c = ((i + 1) / 6) * Math.PI; s.tri([0, 3.4, 0.03], [Math.cos(a) * 1.5, 3.4 + Math.sin(a) * 1.5, 0.03], [Math.cos(c) * 1.5, 3.4 + Math.sin(c) * 1.5, 0.03], INK); s.quad([Math.cos(a) * 1.5, 3.4 + Math.sin(a) * 1.5, 0.06], [Math.cos(a) * 1.9, 3.4 + Math.sin(a) * 1.9, 0.06], [Math.cos(c) * 1.9, 3.4 + Math.sin(c) * 1.9, 0.06], [Math.cos(c) * 1.5, 3.4 + Math.sin(c) * 1.5, 0.06], i % 2 ? CREAM : STONE2); } s.at(0, 0, 0); s.box(e < 0 ? x0 - 0.3 : x1, 0, za - 0.35, e < 0 ? x0 : x1 + 0.3, D - 0.4, za + 0.35, STONE2); }
-      if (!solidS) portal(s, zb, 1, X); if (!solidN) portal(s, za, -1, X);
+      for (const e of [-1, 1]) { t.at(e < 0 ? x0 : x1, 0, z + 2.5, e * Math.PI / 2); t.wall(-1.5, 0.1, 1.5, 3.4, 0.03, INK); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI, c = ((i + 1) / 6) * Math.PI; t.tri([0, 3.4, 0.03], [Math.cos(a) * 1.5, 3.4 + Math.sin(a) * 1.5, 0.03], [Math.cos(c) * 1.5, 3.4 + Math.sin(c) * 1.5, 0.03], INK); t.quad([Math.cos(a) * 1.5, 3.4 + Math.sin(a) * 1.5, 0.06], [Math.cos(a) * 1.9, 3.4 + Math.sin(a) * 1.9, 0.06], [Math.cos(c) * 1.9, 3.4 + Math.sin(c) * 1.9, 0.06], [Math.cos(c) * 1.5, 3.4 + Math.sin(c) * 1.5, 0.06], i % 2 ? CREAM : STONE2); } t.at(0, 0, 0); s.box(e < 0 ? x0 - 0.3 : x1, 0, za - 0.35, e < 0 ? x0 : x1 + 0.3, D - 0.4, za + 0.35, STONE2); }
+      if (!solidS) portal(t, zb, 1, X); 
     }
     for (const e of [-1, 1]) { const a = e < 0 ? x0 - 0.35 : x1 - 0.1; s.box(a, D - 0.35, za, a + 0.45, D + 0.6, zb, parapet, ink(0xf6e3d0)); }
-    s.box(X - 2, D, za, X + 2, D + 0.18, zb, ink(0x9d8cab), ink(0x9d8cab));
-    for (let k = 0; k < 5; k++) s.box(X - 1.45, D + 0.18, za + k + 0.2, X + 1.45, D + 0.32, za + k + 0.62, ink(0xc39a86));
-    for (const o of [-0.82, 0.82]) s.box(X + o - 0.08, D + 0.32, za, X + o + 0.08, D + 0.5, zb, INK, ink(0xf3e2d4));
+    t.box(X - 2, D, za, X + 2, D + 0.18, zb, ink(0x9d8cab), ink(0x9d8cab));
+    for (let k = 0; k < 5; k++) t.box(X - 1.45, D + 0.18, za + k + 0.2, X + 1.45, D + 0.32, za + k + 0.62, ink(0xc39a86));
+    for (const o of [-0.82, 0.82]) t.box(X + o - 0.08, D + 0.32, za, X + o + 0.08, D + 0.5, zb, INK, ink(0xf3e2d4));
     if (Math.round((z + end) / 5) % 4 === 0) { s.box(x1 - 0.75, D, z + 2.4, x1 - 0.5, D + 5.4, z + 2.65, INK); s.box(X - 0.3, D + 4.7, z + 2.45, x1 - 0.5, D + 4.86, z + 2.6, INK); s.wire([X, D + 4.7, z + 2.5], [X, D + 4.7, z + 22.5], 0.25, 0.06, INK, 5); }
   }
 }
@@ -39,11 +39,11 @@ export function palm(s: Geo, l: Geo, x: number, z: number, h: number, lean: numb
   const tx = Math.sin(dir) * lean, tz = Math.cos(dir) * lean, pts: V[] = [], rad: number[] = [], n = 5;
   for (let i = 0; i <= n; i++) { const t = i / n; pts.push([x + tx * t * t, h * t, z + tz * t * t]); rad.push(0.26 - 0.12 * t + (i === 0 ? 0.12 : 0)); }
   s.at(0, 0, 0); s.tube(pts, rad, 5, ink(0xb58a72)); const X = x + tx, Z = z + tz;
-  l.at(0, 0, 0).sway(h - 1.2, h + 0.6, 0.12); const m = 9, a0 = rng.next() * 6;
+  l.at(0, 0, 0).sway(h - 1.2, h + 0.6, 0.12); const m = 11, a0 = rng.next() * 6;
   for (let i = 0; i < m; i++) {
-    const a = a0 + (i / m) * 6.2832 + rng.range(-0.14, 0.14), L = rng.range(2.6, 3.5), sx = Math.sin(a), cx = Math.cos(a), c = i % 3 === 0 ? ink(C.foliage, 1.12, C.mint, 0.18) : ink(C.foliage), d = ink(C.foliageDark);
+    const a = a0 + (i / m) * 6.2832 + rng.range(-0.14, 0.14), L = rng.range(2.7, 4.1), sx = Math.sin(a), cx = Math.cos(a), c = i % 3 === 0 ? ink(C.foliage, 1.12, C.mint, 0.18) : ink(C.foliage), d = ink(C.foliageDark);
     const P = (t: number): V => [X + sx * L * t, h + 0.75 * Math.sin(t * 2.6) - 1.5 * t * t, Z + cx * L * t];
-    for (let k = 0; k < 4; k++) { const t0 = k / 4, t1 = (k + 1) / 4, w = (t: number) => 0.62 * Math.sin(Math.min(1, t * 1.15 + 0.12) * Math.PI) + 0.05, p = P(t0), q = P(t1), w0 = w(t0), w1 = w(t1) * (k === 3 ? 0.2 : 1);
+    for (let k = 0; k < 5; k++) { const t0 = k / 5, t1 = (k + 1) / 5, w = (t: number) => 0.5 * Math.sin(Math.min(1, t * 0.95 + 0.14) * Math.PI) + 0.06, p = P(t0), q = P(t1), w0 = w(t0) * 0.5, w1 = w(t1) * (k === 4 ? 0.1 : 1.25);
       l.quad([p[0] + cx * w0, p[1] - w0 * 0.45, p[2] - sx * w0], [q[0] + cx * w1, q[1] - w1 * 0.45, q[2] - sx * w1], q, p, c); l.quad(p, q, [q[0] - cx * w1, q[1] - w1 * 0.45, q[2] + sx * w1], [p[0] - cx * w0, p[1] - w0 * 0.45, p[2] + sx * w0], d); }
   }
   for (let i = 0; i < 3; i++) s.lump(X + Math.sin(i * 2.1) * 0.32, h - 0.25, Z + Math.cos(i * 2.1) * 0.32, 0.2, 0.22, 0.2, ink(C.marigold, 0.85), ink(C.terracotta, 0.8), rng, 0);
@@ -96,10 +96,10 @@ function streets(map: WorldMap, L: Layers, b: Buildings): void {
       if ((prev && t - pt < 17.5) || open(ox, oz) || open(ox + (X ? 1 : 0), oz + (X ? 0 : 1)) || open(ox - (X ? 1 : 0), oz - (X ? 0 : 1)) || nearDoor(x, z, 3.6)) continue;
       const s = L.s(x, z), h = 8.2; s.cyl(x, 0, z, 0.17, 0.12, h + 0.5, 6, ink(0xcdb9c2)); const ax = X ? 0 : 0.95, az = X ? 0.95 : 0; s.box(x - ax - 0.07, h - 0.1, z - az - 0.07, x + ax + 0.07, h + 0.08, z + az + 0.07, INK); s.box(x - ax * 0.7 - 0.06, h - 0.9, z - az * 0.7 - 0.06, x + ax * 0.7 + 0.06, h - 0.74, z + az * 0.7 + 0.06, INK);
       const pts: V[] = [-0.85, 0, 0.85].map((k): V => [x + (X ? 0 : k), h + 0.15, z + (X ? k : 0)]); for (const p of pts) s.cbox(p[0], h + 0.05, p[2], 0.14, 0.22, 0.14, CREAM);
-      if (prev && t - pt < 48) for (let k = 0; k < 3; k++) L.s((prev[k][0] + pts[k][0]) / 2, (prev[k][2] + pts[k][2]) / 2).wire(prev[k], pts[k], 0.5 + (t - pt) * 0.028, 0.055, INK, 8);
+      if (prev && t - pt < 48) for (let k = 0; k < 3; k++) L.s((prev[k][0] + pts[k][0]) / 2, (prev[k][2] + pts[k][2]) / 2).wire(prev[k], pts[k], 0.5 + (t - pt) * 0.028, 0.07, INK, 8);
       // service drops: a tangle slung over the road to the house opposite
       const fx = X ? x + rng.range(-5, 5) : rd.at - side * 6.2, fz = X ? rd.at - side * 6.2 : z + rng.range(-5, 5), fh = b.heightAt(fx, fz);
-      if (fh > 3 && !open(fx, fz)) { s.wire([x, h - 0.8, z], [fx, Math.min(fh, 6), fz], 1.1, 0.05, INK, 8); if (rng.chance(0.5)) s.wire([x, h - 0.8, z], [fx + (X ? 2 : 0), Math.min(fh, 6), fz + (X ? 0 : 2)], 0.7, 0.05, INK, 8); }
+      if (fh > 3 && !open(fx, fz)) { s.wire([x, h - 0.8, z], [fx, Math.min(fh, 6), fz], 1.1, 0.065, INK, 8); if (rng.chance(0.5)) s.wire([x, h - 0.8, z], [fx + (X ? 2 : 0), Math.min(fh, 6), fz + (X ? 0 : 2)], 0.7, 0.065, INK, 8); }
       if (rng.chance(0.3)) { s.cbox(x + (X ? 0.5 : 0), 5, z + (X ? 0 : 0.5), 0.75, 1, 0.75, ink(0x9fa8bd)); }
       if (rng.chance(0.5)) { const c = ink(0xffdf9a); const dx = X ? 0 : -side, dz = X ? -side : 0; s.box(Math.min(x, x + dx * 1.6) - 0.05, 6.4, Math.min(z, z + dz * 1.6) - 0.05, Math.max(x, x + dx * 1.6) + 0.05, 6.5, Math.max(z, z + dz * 1.6) + 0.05, INK); L.g(x, z).cbox(x + dx * 1.7, 6.28, z + dz * 1.7, 0.42, 0.2, 0.42, c); }
       prev = pts; pt = t;
@@ -125,7 +125,7 @@ function maidanProps(map: WorldMap, L: Layers): void {
 /** Bazaar overhead: cloth shades and strings of paper flags from roof to roof. */
 function market(map: WorldMap, L: Layers, b: Buildings): void {
   const rng = cityRng(33), hues = [C.marigold, C.mint, C.terracotta, C.sky, C.offwhite, C.mustard];
-  const span = (a: V, c: V, sag: number, n: number) => { const s = L.s(a[0], a[2]), l = L.l(a[0], a[2]); s.wire(a, c, sag, 0.05, INK, 8); const dx = c[0] - a[0], dz = c[2] - a[2]; for (let i = 1; i < n; i++) { const t = i / n, x = a[0] + dx * t, z = a[2] + dz * t, y = a[1] + (c[1] - a[1]) * t - sag * 4 * t * (1 - t), ex = dx / n * 0.36, ez = dz / n * 0.36; l.sway(y, y - 0.55, 0.13); l.tri([x - ex, y, z - ez], [x + ex, y, z + ez], [x + (dz ? 0.3 : 0), y - 0.6, z + (dx ? 0.3 : 0)], ink(hues[i % 6])); } };
+  const span = (a: V, c: V, sag: number, n: number) => { const s = L.s(a[0], a[2]), l = L.l(a[0], a[2]); s.wire(a, c, sag, 0.065, INK, 8); const dx = c[0] - a[0], dz = c[2] - a[2]; for (let i = 1; i < n; i++) { const t = i / n, x = a[0] + dx * t, z = a[2] + dz * t, y = a[1] + (c[1] - a[1]) * t - sag * 4 * t * (1 - t), ex = dx / n * 0.36, ez = dz / n * 0.36; l.sway(y, y - 0.55, 0.13); l.tri([x - ex, y, z - ez], [x + ex, y, z + ez], [x + (dz ? 0.3 : 0), y - 0.6, z + (dx ? 0.3 : 0)], ink(hues[i % 6])); } };
   for (let r = 0; r < 30; r++) for (let c = 0; c < COLS; c++) {
     if (map.char(c, r) !== 'm') continue; const x = colX(c), z = rowZ(r), ew = map.char(c - 1, r) === '#' && map.char(c + 1, r) === '#', ns = map.char(c, r - 1) === '#' && map.char(c, r + 1) === '#';
     if (ew) { const h0 = Math.min(5.6, b.heightAt(x - 7, z)), h1 = Math.min(5.6, b.heightAt(x + 7, z)); if (h0 > 3 && h1 > 3) for (const o of [-3, 2]) span([x - 6, h0, z + o], [x + 6, h1, z + o + rng.range(-1.5, 1.5)], 0.8, 13); }

@@ -16,6 +16,8 @@ const BOARD: [number, number, number][] = [[0x1f7a63, 0xfff1d8, 0x2a2050], [0xff
 export class Buildings {
   /** roof or parapet height per tile, for signs and wires */
   readonly top: number[] = new Array(COLS * ROWS).fill(0);
+  /** extra height of a pitched roof, so boards clear it */
+  private readonly ridge: number[] = new Array(COLS * ROWS).fill(0);
   private rng = cityRng(20); private shop = 0; private lastWall = -1; private yards = 0;
   constructor(private map: WorldMap, private L: Layers, private atlas: SignAtlas) {
     for (const lot of this.lots()) this.build(lot);
@@ -73,7 +75,7 @@ export class Buildings {
       this.facades(l, h, h2, zm, floor, hex); set(h2); return;
     }
     this.block(s, b.x0, b.z0, b.x1, b.z1, h, wall, plinth);
-    if (pitched) { const rise = Math.min(2.3, Math.min(w, d) * 0.24); rng.chance(0.4) ? this.hip(s, b, h, rise) : this.gable(s, b, h, rise, w >= d, wall); } else {
+    if (pitched) { const rise = Math.min(2.3, Math.min(w, d) * 0.24); for (let i = 0; i < l.w; i++) for (let j = 0; j < l.h; j++) this.ridge[(l.r + j) * COLS + l.c + i] = rise * 0.85; rng.chance(0.4) ? this.hip(s, b, h, rise) : this.gable(s, b, h, rise, w >= d, wall); } else {
       this.flatRoof(b.x0, b.z0, b.x1, b.z1, h, hex, true);
       if (!l.low && w > 12 && rng.chance(0.6)) { // set-back upper room
         const uw = w * rng.range(0.4, 0.55), left = rng.chance(0.5), ux0 = left ? b.x0 + 0.5 : b.x1 - 0.5 - uw, uz0 = b.z0 + 1, uz1 = b.z0 + d * 0.62;
@@ -91,7 +93,8 @@ export class Buildings {
   // ---------------------------------------------------------------- roofs
   private gable(s: Geo, b: Box, h: number, rise: number, alongX: boolean, wall: Ink): void {
     const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, L = (alongX ? b.x1 - b.x0 : b.z1 - b.z0) / 2, W = (alongX ? b.z1 - b.z0 : b.x1 - b.x0) / 2, ov = 0.42, n = Math.round(W / 0.62);
-    s.at(cx, h, cz, alongX ? 0 : Math.PI / 2);
+    const cast = s; s = this.L.d(cx, cz); s.at(cx, h, cz, alongX ? 0 : Math.PI / 2); cast.at(cx, h, cz, alongX ? 0 : Math.PI / 2);
+    cast.quad([-L - ov, rise - 0.3, 0], [L + ov, rise - 0.3, 0], [L + ov, -0.22, W + ov], [-L - ov, -0.22, W + ov], TRIM); cast.quad([L + ov, rise - 0.3, 0], [-L - ov, rise - 0.3, 0], [-L - ov, -0.22, -W - ov], [L + ov, -0.22, -W - ov], TRIM); cast.at(0, 0, 0);
     for (const k of [1, -1]) for (let i = 0; i < n; i++) { // tile courses, each lapping the next
       const t0 = i / n, t1 = (i + 1) / n, z0 = (W + ov) * (1 - t0), z1 = (W + ov) * (1 - t1), y0 = rise * t0 - 0.16, y1 = rise * t1 - 0.16, c = TERRA[i % 2], e = L + ov, u = 0.1;
       k > 0 ? s.quad([-e, y0 + u, z0], [e, y0 + u, z0], [e, y1, z1], [-e, y1, z1], c) : s.quad([e, y0 + u, -z0], [-e, y0 + u, -z0], [-e, y1, -z1], [e, y1, -z1], c);
@@ -103,7 +106,8 @@ export class Buildings {
     s.at(0, 0, 0);
   }
   private hip(s: Geo, b: Box, h: number, rise: number): void {
-    const X = (b.x1 - b.x0) / 2 + 0.42, Z = (b.z1 - b.z0) / 2 + 0.42, m = Math.min(X, Z), n = 7; s.at((b.x0 + b.x1) / 2, h, (b.z0 + b.z1) / 2);
+    const X = (b.x1 - b.x0) / 2 + 0.42, Z = (b.z1 - b.z0) / 2 + 0.42, m = Math.min(X, Z), n = 7, hx = (b.x0 + b.x1) / 2, hz = (b.z0 + b.z1) / 2, cast = s; s = this.L.d(hx, hz); s.at(hx, h, hz);
+    { const a = X - m, c = Z - m, y = rise - 0.35, o = -0.12; cast.at(hx, h, hz); cast.quad([-a, y, c], [a, y, c], [X, o, Z], [-X, o, Z], TRIM); cast.quad([a, y, -c], [-a, y, -c], [-X, o, -Z], [X, o, -Z], TRIM); cast.quad([a, y, c], [a, y, -c], [X, o, -Z], [X, o, Z], TRIM); cast.quad([-a, y, -c], [-a, y, c], [-X, o, Z], [-X, o, -Z], TRIM); cast.at(0, 0, 0); }
     for (let i = 0; i < n; i++) {
       const t0 = i / n, t1 = (i + 1) / n, a = X - m * t0, c = Z - m * t0, a1 = X - m * t1, c1 = Z - m * t1, y0 = rise * t0 - 0.06, y1 = rise * t1 - 0.14, k = TERRA[i % 2];
       s.quad([-a, y0, c], [a, y0, c], [a1, y1, c1], [-a1, y1, c1], k); s.quad([a, y0, -c], [-a, y0, -c], [-a1, y1, -c1], [a1, y1, -c1], k);
@@ -117,15 +121,15 @@ export class Buildings {
   private flatRoof(x0: number, z0: number, x1: number, z1: number, h: number, hex: number, rich: boolean): void {
     const { rng } = this, s = this.L.s((x0 + x1) / 2, (z0 + z1) / 2), p = 0.24, ph = 0.42, rim = ink(hex, 1, 0xfdf0dc, 0.55), inner = ink(hex, 0.86);
     const floor = rng.pick([ink(0xd7c4c4), ink(0xcdb6b0), ink(0xe0c9ae), ink(0xc2b6cc), ink(0xcf9a80)]);
-    s.flat(x0, z0, x1, z1, h, floor);
+    const fl = this.L.d((x0 + x1) / 2, (z0 + z1) / 2); fl.flat(x0, z0, x1, z1, h, floor);
     s.box(x0, h, z0, x1, h + ph, z0 + p, inner, rim); s.box(x0, h - 0.3, z1 - p, x1 + 0.03, h + ph, z1 + 0.05, inner, rim); s.box(x0, h, z0 + p, x0 + p, h + ph, z1 - p, inner, rim); s.box(x1 - p, h, z0 + p, x1, h + ph, z1 - p, inner, rim);
     const w = x1 - x0 - 1, d = z1 - z0 - 1; if (w < 2 || d < 2) return;
     // rain stains and waterproofing patches
-    for (let i = 0; i < 2; i++) { const a = rng.range(1, w * 0.45), e = rng.range(0.7, d * 0.4), X = rng.range(x0 + 0.4 + a / 2, x1 - 0.4 - a / 2), Z = rng.range(z0 + 0.4 + e / 2, z1 - 0.4 - e / 2); s.blob(X, Z, a / 2, e / 2, h + 0.015 + i * 0.012, i ? ink(0xe7d5cb) : ink(0xb9a3b4), rng, 8, 0.2); }
+    for (let i = 0; i < 2; i++) { const a = rng.range(1, w * 0.45), e = rng.range(0.7, d * 0.4), X = rng.range(x0 + 0.4 + a / 2, x1 - 0.4 - a / 2), Z = rng.range(z0 + 0.4 + e / 2, z1 - 0.4 - e / 2); fl.blob(X, Z, a / 2, e / 2, h + 0.015 + i * 0.012, i ? ink(0xe7d5cb) : ink(0xb9a3b4), rng, 8, 0.2); }
     const cw = 3.6, cd = 3.2, nx = Math.max(1, Math.floor(w / cw)), nz = Math.max(1, Math.floor(d / cd)), spots: [number, number][] = [];
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) spots.push([x0 + 0.5 + (w / nx) * (i + 0.5), z0 + 0.5 + (d / nz) * (j + 0.5)]);
     const list = rng.shuffle(spots), kit = rng.shuffle(['tank', 'stair', 'line', 'dish', 'solar', 'garden', 'tarp', 'cot', 'chilli', 'rebar', 'tank', 'line', 'ac', 'shed']);
-    const count = Math.min(list.length, rich ? rng.int(2, 5) : rng.int(1, 2));
+    const count = Math.min(list.length, rich ? Math.min(7, Math.max(2, Math.round(w * d / rng.range(17, 30)))) : rng.int(1, 2));
     for (let i = 0; i < count; i++) this.roofItem(kit[i], list[i][0], h, list[i][1], hex);
   }
 
@@ -137,7 +141,7 @@ export class Buildings {
       case 'line': { for (const k of [-1.7, 1.7]) s.cbox(k, 0, 0, 0.1, 1.9, 0.1, LINE); s.wire([-1.7, 1.85, 0], [1.7, 1.85, 0], 0.12, 0.05, LINE, 4); l.sway(1.8, 0.7, 0.16); let u = -1.5; while (u < 1.2) { const w = rng.range(0.4, 0.9), y = rng.range(0.55, 1.05), c = ink(rng.pick(CLOTH)); l.quad([u, y, 0.34], [u + w, y, 0.34], [u + w, 1.8, 0], [u, 1.8, 0], c); u += w + 0.1; } break; }
       case 'dish': { s.cyl(0, 0, 0, 0.07, 0.07, 0.8, 5, LINE); const n = 10; for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832, P = (t: number): V => [Math.sin(t) * 0.72, 1.05 + Math.cos(t) * 0.45, 0.25 - Math.cos(t) * 0.55]; s.tri([0, 0.88, -0.08], P(b), P(a), ink(C.offwhite)); s.tri([0, 0.88, -0.08], P(a), P(b), ink(C.offwhite)); } s.cbox(0, 1.1, 0.62, 0.14, 0.14, 0.14, DARK); break; }
       case 'solar': { s.quad([-1.1, 0.25, 0.9], [1.1, 0.25, 0.9], [1.1, 1.15, -0.6], [-1.1, 1.15, -0.6], ink(0x3a5a8c)); for (let i = 0; i < 5; i++) { const u = -0.95 + i * 0.45; s.quad([u, 0.29, 0.86], [u + 0.09, 0.29, 0.86], [u + 0.09, 1.19, -0.56], [u, 1.19, -0.56], ink(C.sky)); } s.box(-1.2, 1.1, -1.05, 1.2, 1.6, -0.55, ink(C.offwhite)); break; }
-      case 'garden': { for (let i = 0; i < 7; i++) { const a = -1.5 + (i % 4) * 0.98, b = i < 4 ? -0.6 : 0.6; s.cyl(a, 0, b, 0.2, 0.3, 0.42, 6, ink(C.terracotta, 0.95), null); s.lump(a, 0.68, b, 0.42, 0.4, 0.42, ink(C.foliage), ink(C.foliageDark), rng, 0); if (i % 3 === 0) s.cbox(a, 1, b, 0.2, 0.14, 0.2, ink(C.marigold)); } break; }
+      case 'garden': { const s = L.d(x, z).at(x, h, z, yaw); for (let i = 0; i < 7; i++) { const a = -1.5 + (i % 4) * 0.98, b = i < 4 ? -0.6 : 0.6; s.cyl(a, 0, b, 0.2, 0.3, 0.42, 6, ink(C.terracotta, 0.95), null); s.lump(a, 0.68, b, 0.42, 0.4, 0.42, ink(C.foliage), ink(C.foliageDark), rng, 0); if (i % 3 === 0) s.cbox(a, 1, b, 0.2, 0.14, 0.2, ink(C.marigold)); } s.at(0, 0, 0); break; }
       case 'tarp': { const c = ink(rng.pick([C.sky, C.marigold, C.mint, 0x5b8fc0])); for (const a of [-1.5, 1.5]) for (const b of [-1.2, 1.2]) s.cbox(a, 0, b, 0.09, b < 0 ? 2 : 1.65, 0.09, LINE); l.sway(0, 1, 0.035); l.quad([-1.7, 1.6, 1.35], [0, 1.45, 1.35], [0, 1.85, -1.35], [-1.7, 2.05, -1.35], c); l.quad([0, 1.45, 1.35], [1.7, 1.62, 1.35], [1.7, 2, -1.35], [0, 1.85, -1.35], c); break; }
       case 'cot': { s.cbox(0, 0.32, 0, 1, 0.1, 2, ink(0xa8683e), ink(0xf6e2bb)); for (let i = 0; i < 4; i++) s.flat(-0.42, -0.8 + i * 0.45, 0.42, -0.65 + i * 0.45, 0.43, ink(0xd9a765)); s.cbox(0, 0.42, -0.72, 0.7, 0.14, 0.34, ink(C.sky)); s.cbox(1.2, 0, 0.3, 0.5, 0.4, 0.5, ink(C.mint)); break; }
       case 'chilli': { for (const k of [-0.95, 0.95]) { s.flat(k - 0.85, -1.1, k + 0.85, 1.1, 0.05, ink(C.offwhite)); s.blob(k, 0, 0.68, 0.9, 0.08, k < 0 ? ink(0xd64a2e) : ink(C.mustard), rng, 10, 0.18); } break; }
@@ -151,7 +155,7 @@ export class Buildings {
   // ---------------------------------------------------------------- walls
   private windowsRow(x0: number, x1: number, y: number, z: number, yaw: number, _w: Ink): void {
     const n = Math.max(1, Math.floor((x1 - x0) / 2.6)), st = (x1 - x0) / n; void yaw;
-    for (let i = 0; i < n; i++) this.window(this.L.s((x0 + x1) / 2, z), this.L.g((x0 + x1) / 2, z), x0 + st * (i + 0.5), y + 0.8, z, true);
+    for (let i = 0; i < n; i++) this.window(this.L.d((x0 + x1) / 2, z), this.L.g((x0 + x1) / 2, z), x0 + st * (i + 0.5), y + 0.8, z, true);
   }
   private window(s: Geo, g: Geo, x: number, y: number, z: number, hood: boolean): void {
     const { rng } = this, w = 0.62, h = 1.35;
@@ -172,34 +176,35 @@ export class Buildings {
     }
   }
   private front(x: number, z: number, yaw: number, w: number, h: number, floor: number, hex: number, l: Lot, south: boolean): void {
-    const { rng, L } = this, s = L.s(x, z), g = L.g(x, z); s.at(x, 0, z, yaw); g.at(x, 0, z, yaw);
+    const { rng, L } = this, s = L.d(x, z), g = L.g(x, z), cast = L.s(x, z).at(x, 0, z, yaw), north = yaw === Math.PI; s.at(x, 0, z, yaw); g.at(x, 0, z, yaw);
     const n = Math.max(1, Math.floor((w - 0.6) / 2.75)), st = w / n, floors = Math.max(1, Math.floor((h + 0.4) / floor));
     const shops = l.zone === 'market' ? 0.85 : l.zone === 'main' ? 0.8 : l.zone === 'colony' ? 0.12 : l.zone === 'edge' ? 0.4 : 0.42, shop = rng.chance(shops);
-    const door = [...this.map.pickups, ...this.map.drops].some((p) => Math.hypot(p.doorX - x, p.doorZ - z) < w / 2 + 1);
+    let bl = 9, br = -9; const door = [...this.map.pickups, ...this.map.drops].some((p) => Math.hypot(p.doorX - x, p.doorZ - z) < w / 2 + 1);
     if (shop) { // shutters, lit counters, one long awning, one painted board
       const m = Math.max(1, Math.round(w / 4.2)), sw = w / m;
       for (let i = 0; i < m; i++) {
         const c = -w / 2 + sw * (i + 0.5), hw = sw / 2 - 0.35;
-        if (rng.chance(0.62)) { g.wall(c - hw, 0.3, c + hw, 2.3, 0.05, LIT); s.box(c - hw, 0, 0, c + hw, 0.85, 0.55, ink(rng.pick([C.mint, C.sky, C.mustard, C.terracotta]), 0.9), TRIM); for (let k = 0; k < 4; k++) s.cbox(c - hw + 0.35 + k * (hw / 2.1), 0.85, 0.28, 0.3, 0.25, 0.3, ink(rng.pick(CLOTH))); } else for (let k = 0; k < 6; k++) s.wall(c - hw, 0.1 + k * 0.38, c + hw, 0.1 + (k + 1) * 0.38, 0.05, k % 2 ? ink(0x9d92bd) : ink(0x8679ab));
-        if (!door || south) this.awning(s, c, 2.75, hw + 0.2, rng.range(1.15, 1.6), ink(rng.pick([C.marigold, C.mint, C.terracotta, C.sky, C.foliage, C.mustard])), rng.chance(0.72) ? ink(C.offwhite) : null);
+        if (north) { /* only the awning shows */ } else if (rng.chance(0.62)) { g.wall(c - hw, 0.3, c + hw, 2.3, 0.05, LIT); s.box(c - hw, 0, 0, c + hw, 0.85, 0.55, ink(rng.pick([C.mint, C.sky, C.mustard, C.terracotta]), 0.9), TRIM); for (let k = 0; k < 4; k++) s.cbox(c - hw + 0.35 + k * (hw / 2.1), 0.85, 0.28, 0.3, 0.25, 0.3, ink(rng.pick(CLOTH))); } else for (let k = 0; k < 6; k++) s.wall(c - hw, 0.1 + k * 0.38, c + hw, 0.1 + (k + 1) * 0.38, 0.05, k % 2 ? ink(0x9d92bd) : ink(0x8679ab));
+        if (!door || south) this.awning(s, c, 2.75, hw + 0.2, rng.range(1.15, 1.6), ink(rng.pick([C.marigold, C.mint, C.terracotta, C.sky, C.foliage, C.mustard])), rng.chance(0.72) ? ink(C.offwhite) : null, cast);
       }
       if (south && w > 5) { const bw = Math.min(6.4, w - 1), k = BOARD[this.shop % BOARD.length], uv = this.atlas.sign(SHOPS[this.shop % SHOPS.length], k[0], k[1], k[2], this.shop % 3), bh = bw / 4.3, bx = rng.range(-1, 1) * (w - bw) * 0.4; this.shop++;
-        const y = h > 5.5 ? 3.05 : h + 0.1, lean = h > 5.5 ? 0.35 : 0.5; // painted boards tip back so the street can read them
-        s.box(bx - bw / 2 - 0.1, y - 0.1, 0, bx + bw / 2 + 0.1, y + 0.05, 0.28, LINE); s.quad([bx + bw / 2, y, 0.2 - 0.05], [bx - bw / 2, y, 0.15], [bx - bw / 2, y + bh, 0.15 - lean], [bx + bw / 2, y + bh, 0.15 - lean], LINE);
-        g.quad([bx - bw / 2, y, 0.24], [bx + bw / 2, y, 0.24], [bx + bw / 2, y + bh, 0.24 - lean], [bx - bw / 2, y + bh, 0.24 - lean], ink(0xffffff), uv); }
-    } else for (let i = 0; i < n; i++) { const c = -w / 2 + st * (i + 0.5); if (i === Math.floor(n / 2) && !door) { s.wall(c - 0.55, 0.1, c + 0.55, 2.3, 0.06, ink(rng.pick([C.terracotta, C.foliageDark, 0x6b5a9a]), 0.85)); s.box(c - 0.95, 2.45, 0, c + 0.95, 2.6, 0.9, TRIM); s.box(c - 0.8, 0, 0, c + 0.8, 0.22, 0.6, ink(0xe8cdb8)); } else this.window(s, g, c, 0.95, 0, south); }
-    for (let f = 1; f < floors; f++) {
+        const low = h <= 5.5, y = low ? h + 0.1 : 2.9, lean = 0.55, F = low ? 0.24 : 0.82; if (!low) { bl = bx - bw / 2 - 0.9; br = bx + bw / 2 + 0.9; } // painted boards tip back so the street can read them
+        s.box(bx - bw / 2 - 0.1, y - 0.1, 0, bx + bw / 2 + 0.1, y + 0.05, F + 0.04, LINE); s.quad([bx + bw / 2, y, F - 0.09], [bx - bw / 2, y, F - 0.09], [bx - bw / 2, y + bh, F - 0.09 - lean], [bx + bw / 2, y + bh, F - 0.09 - lean], LINE);
+        g.quad([bx - bw / 2, y, F], [bx + bw / 2, y, F], [bx + bw / 2, y + bh, F - lean], [bx - bw / 2, y + bh, F - lean], ink(0xffffff), uv); }
+    } else for (let i = 0; i < n && !north; i++) { const c = -w / 2 + st * (i + 0.5); if (i === Math.floor(n / 2) && !door) { s.wall(c - 0.55, 0.1, c + 0.55, 2.3, 0.06, ink(rng.pick([C.terracotta, C.foliageDark, 0x6b5a9a]), 0.85)); s.box(c - 0.95, 2.45, 0, c + 0.95, 2.6, 0.9, TRIM); s.box(c - 0.8, 0, 0, c + 0.8, 0.22, 0.6, ink(0xe8cdb8)); } else this.window(s, g, c, 0.95, 0, south); }
+    for (let f = 1; f < floors && !north; f++) {
       const y = f * floor; s.box(-w / 2, y - 0.12, 0, w / 2, y + 0.06, 0.1, ink(hex, 1, 0xfdf0dc, 0.5));
-      const balcony = south && rng.chance(0.62), bx = balcony ? rng.int(0, Math.max(0, n - 2)) : -9;
-      for (let i = 0; i < n; i++) { const c = -w / 2 + st * (i + 0.5); this.window(s, g, c, y + (balcony && i >= bx && i <= bx + 1 ? 0.35 : 0.85), 0, south && !(balcony && i >= bx && i <= bx + 1)); }
-      if (balcony) { const a = -w / 2 + st * bx + 0.25, e = Math.min(w / 2, -w / 2 + st * (bx + 2)) - 0.25, rail = ink(rng.pick([C.offwhite, C.sky, C.mint, C.mustard]));
-        s.box(a, y, 0, e, y + 0.16, 1.15, TRIM); s.box(a, y + 0.85, 1.05, e, y + 0.97, 1.17, rail); for (let u = a; u <= e; u += 0.42) s.wall(u, y + 0.16, u + 0.12, y + 0.86, 1.12, rail); s.box(a, y + 0.85, 0, a + 0.1, y + 0.97, 1.1, rail); s.box(e - 0.1, y + 0.85, 0, e, y + 0.97, 1.1, rail);
+      const balcony = south && rng.chance(0.62), bx = balcony && !(f === 1 && bl < 9) ? rng.int(0, Math.max(0, n - 2)) : -9;
+      for (let i = 0; i < n; i++) { const c = -w / 2 + st * (i + 0.5); if (f === 1 && c > bl && c < br) continue; this.window(s, g, c, y + (balcony && i >= bx && i <= bx + 1 ? 0.35 : 0.85), 0, south && !(balcony && i >= bx && i <= bx + 1)); }
+      if (bx >= 0) { const a = -w / 2 + st * bx + 0.25, e = Math.min(w / 2, -w / 2 + st * (bx + 2)) - 0.25, rail = ink(rng.pick([C.offwhite, C.sky, C.mint, C.mustard]));
+        cast.box(a, y, 0, e, y + 0.16, 1.15, TRIM); s.box(a, y + 0.85, 1.05, e, y + 0.97, 1.17, rail); for (let u = a; u <= e; u += 0.42) s.wall(u, y + 0.16, u + 0.12, y + 0.86, 1.12, rail); s.box(a, y + 0.85, 0, a + 0.1, y + 0.97, 1.1, rail); s.box(e - 0.1, y + 0.85, 0, e, y + 0.97, 1.1, rail);
         if (rng.chance(0.6)) { const lf = L.l(x, z).at(x, 0, z, yaw).sway(y + 0.95, y + 0.1, 0.07); const u = rng.range(a, e - 1.3); lf.quad([u, y + 0.15, 1.24], [u + 1.1, y + 0.15, 1.24], [u + 1.1, y + 1, 1.2], [u, y + 1, 1.2], ink(rng.pick(CLOTH))); lf.at(0, 0, 0); } }
     }
     s.at(0, 0, 0); g.at(0, 0, 0);
   }
 
-  private awning(s: Geo, c: number, y: number, hw: number, out: number, a: Ink, b: Ink | null): void {
+  private awning(s: Geo, c: number, y: number, hw: number, out: number, a: Ink, b: Ink | null, cast: Geo | null = null): void {
+    (cast ?? s).quad([c - hw, y - 0.06, 0.02], [c + hw, y - 0.06, 0.02], [c + hw, y - 0.61, out], [c - hw, y - 0.61, out], a); // underside, for the shadow
     const n = Math.max(3, Math.round(hw * 2 / 0.55)), w = (hw * 2) / n;
     for (let i = 0; i < n; i++) { const x = c - hw + i * w, k = b && i % 2 ? b : a; s.quad([x, y - 0.55, out], [x + w, y - 0.55, out], [x + w, y, 0.02], [x, y, 0.02], k); s.wall(x, y - 0.8, x + w, y - 0.55, out, k); }
     s.tri([c + hw, y - 0.55, out], [c + hw, y - 0.55, 0], [c + hw, y, 0], a); s.tri([c - hw, y - 0.55, 0], [c - hw, y - 0.55, out], [c - hw, y, 0], a);
@@ -255,7 +260,7 @@ export class Buildings {
   /** Each address has its own awning colour, a mat, pots and a name board that tips toward the rider. */
   private doorstep(p: WorldMap['drops'][number]): void {
     if (p.id === 'p_sijjy') return;
-    const { L, atlas } = this, dx = Math.sign(p.doorX - p.x), dz = Math.sign(p.doorZ - p.z), x = p.x + dx * 6, z = p.z + dz * 6, s = L.s(x, z), g = L.g(x, z), i = this.stepN++, pick = p.id.startsWith('p_');
+    const { L, atlas, map } = this, corner = p.doorX !== p.x && p.doorZ !== p.z, dx = corner ? 0 : Math.sign(p.doorX - p.x), dz = Math.sign(p.doorZ - p.z), x = corner ? p.x + Math.sign(p.doorX - p.x) * 9.2 : p.x + dx * 6, z = p.z + dz * 6, s = L.s(x, z), g = L.g(x, z), i = this.stepN++, pick = p.id.startsWith('p_');
     const hues = [C.marigold, C.foliage, C.beacon, C.terracotta, C.sea, C.mustard, 0x6b4fa0], hue = hues[i % hues.length] === C.beacon ? 0x3f78a8 : hues[i % hues.length], col = ink(hue), cream = ink(C.cream), k: [number, number] = hue === C.mustard || hue === C.marigold ? [0x2a2050, 0xfff1d8] : [0xfff1d8, 0x2a2050];
     const uv = atlas.sign(p.name.toUpperCase(), hue, k[0], k[1]);
     if (p.id === 'd_pavilion') { // no wall out here: a striped shamiana on poles
@@ -269,10 +274,10 @@ export class Buildings {
     s.at(0, 0, 0); g.at(0, 0, 0);
     const G = L.ground.at(x, 0, z, yaw); G.flat(-hw, 1.35, hw, 1.6, 0.05, cream); G.flat(-hw, 1.75, hw, 2.05, 0.05, col); G.at(0, 0, 0);
     // roof board, always square to the camera
-    const h = Math.max(3.4, this.heightAt(x + dx * 3, z + dz * 3)), bx = x + dx * 0.6, bz = z + dz * (dz < 0 ? 0.35 : 1.4), w = 2.9, y = h + 0.35;
+    const cell = map.row(z + dz * 3) * COLS + map.col(x + dx * 3), up = this.ridge[cell], h = Math.max(3.4, this.top[cell]) + up, bx = x + dx * 0.6, bz = z + dz * (dz < 0 ? 0.35 : 1.4), w = 2.9, y = h + 0.35;
     const X = dx > 0 ? bx + w - 0.6 : dx < 0 ? bx - w + 0.6 : bx;
     s.quad([X - w - 0.1, y - 0.1, bz], [X + w + 0.1, y - 0.1, bz], [X + w + 0.1, y + 1.3, bz - 0.9], [X - w - 0.1, y + 1.3, bz - 0.9], cream); s.quad([X + w + 0.1, y - 0.1, bz], [X - w - 0.1, y - 0.1, bz], [X - w - 0.1, y + 1.3, bz - 0.9], [X + w + 0.1, y + 1.3, bz - 0.9], LINE);
-    g.quad([X - w, y, bz - 0.03], [X + w, y, bz - 0.03], [X + w, y + 1.22, bz - 0.81], [X - w, y + 1.22, bz - 0.81], ink(0xffffff), uv); for (const o of [-w + 0.4, w - 0.4]) s.cbox(X + o, h - 0.4, bz - 0.4, 0.12, 1, 0.12, LINE);
+    g.quad([X - w, y, bz - 0.03], [X + w, y, bz - 0.03], [X + w, y + 1.22, bz - 0.81], [X - w, y + 1.22, bz - 0.81], ink(0xffffff), uv); for (const o of [-w + 0.4, w - 0.4]) s.cbox(X + o, h - 0.4 - up, bz - 0.4, 0.12, 1 + up, 0.12, LINE);
   }
 }
 

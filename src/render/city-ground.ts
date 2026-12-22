@@ -166,7 +166,7 @@ function maidan(g: Geo): void {
   for (const p of [[[-75, 10], [-70, 22], [-84, 40], [-92, 60], [-108, 72]], [[-35, 10], [-31, 26], [-26, 46], [-12, 62]], [[-10, 30], [-30, 26], [-60, 17], [-80, 14], [-109, 24]]]) for (const o of [-0.55, 0.55]) g.stroke(smooth(p as [number, number][]).map(([x, z]) => [x + o, z + o * 0.6]), 0.34, 0.016, ink(C.dust, 0.84));
   const { x, z } = PITCH;
   g.blob(x, z, 11, 17, 0.0145, ink(C.dust, 1.04, C.foliage, 0.12), rng, 22, 0.1);
-  g.blob(x, z, 2.6, 12.6, 0.02, ink(C.cream, 1, C.dust, 0.42), rng, 24, 0.12);
+  const turf = ink(C.cream, 1, C.dust, 0.42); for (let i = 0; i < 26; i++) { const w = () => 1.75 + rng.next() * 0.22; g.quad([x - w(), 0.02, z - 11.7 + i * 0.9], [x + w(), 0.02, z - 11.7 + i * 0.9], [x + w(), 0.02, z - 12.6 + i * 0.9], [x - w(), 0.02, z - 12.6 + i * 0.9], turf); }
   g.blob(x + 0.2, z - 8.3, 1, 1.9, 0.024, ink(C.dust, 0.9), rng, 9); g.blob(x - 0.2, z + 8.3, 1, 1.9, 0.024, ink(C.dust, 0.9), rng, 9);
   for (const s of [-1, 1]) { const c = z + s * 8.8; g.flat(x - 1.9, c - 0.06, x + 1.9, c + 0.06, 0.03, PAINT); g.flat(x - 1.9, c - s * 1.3 - 0.06, x + 1.9, c - s * 1.3 + 0.06, 0.03, PAINT); for (const o of [-1.35, 1.35]) g.flat(x + o - 0.05, c - 1.3, x + o + 0.05, c + 1.3, 0.03, PAINT); }
   // boundary: chalked rope, scuffed away where bikes cross it
@@ -189,7 +189,8 @@ function beach(g: Geo): void {
   // tyre tracks and footprints
   for (const o of [0, 1.5]) g.stroke(smooth([[-124 + o, -138], [-126 + o, -100], [-123.5 + o, -60], [-126.5 + o, -20], [-124 + o, 30], [-126 + o, 80], [-123 + o, 126]], 14), 0.3, 0.014, ink(C.sand, 0.86));
   for (let w = 0; w < 7; w++) { let x = rng.range(-129, -122), z = -132 + w * 36, a = rng.range(-0.5, 0.5); for (let i = 0; i < 30; i++) { a += rng.range(-0.16, 0.16); x = Math.min(-121.4, Math.max(-131, x + Math.sin(a) * 0.75)); z += 0.75; const s = i % 2 ? 0.17 : -0.17; g.disc(x + s, z, 0.1, 0.016, ink(C.sand, 0.76), 5, 0.19); } }
-  for (let z = -140; z < 130; z += 5) g.blob(-120, z + 2, 0.7 + rng.next() * 0.9, 3.2, 0.028, sand, rng, 10, 0.4); // sand blown over the road edge
+  const lip = (z: number) => -119.7 + 0.55 * Math.sin(z * 0.23) * Math.sin(z * 0.071 + 1) + 0.18 * Math.sin(z * 1.1); // sand blown over the road edge
+  for (let z = -140; z < 130; z += 1) g.quad([-120.6, 0.036, z + 1], [lip(z + 1), 0.036, z + 1], [lip(z), 0.036, z], [-120.6, 0.036, z], sand);
 }
 
 /** Beyond the last wall: a torn ink edge, then bare paper with the printer's marks. */

@@ -24,7 +24,8 @@ export class Geo {
   private p: number[] = []; private n: number[] = []; private c: number[] = []; private u: number[] = []; private s: number[] = [];
   private ox = 0; private oy = 0; private oz = 0; private cs = 1; private sn = 0;
   private sw0 = 0; private sw1 = 1; private swA = 0;
-  constructor(readonly hasUv = false, readonly hasSway = false) {}
+  /** cull drops faces that point due north, which the fixed camera never sees; flat also drops undersides */
+  constructor(readonly hasUv = false, readonly hasSway = false, private cull = true, private flatOnly = false) {}
   get tris(): number { return this.p.length / 9; }
 
   at(x: number, y: number, z: number, yaw = 0): this { this.ox = x; this.oy = y; this.oz = z; this.cs = Math.cos(yaw); this.sn = Math.sin(yaw); return this; }
@@ -37,6 +38,7 @@ export class Geo {
     const ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2], bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2];
     let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
     const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    if ((this.cull && nz < -0.97) || (this.flatOnly && ny < -0.6)) { p.length = i; return; }
     this.n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
     this.c.push(col.r, col.g, col.b, col.r, col.g, col.b, col.r, col.g, col.b);
     if (this.hasUv) this.u.push(ua, va, ub, vb, uc, vc);
@@ -89,7 +91,8 @@ export class Geo {
   }
   /** Torn, hand-cut blob lying on the ground. */
   blob(x: number, z: number, rx: number, rz: number, y: number, col: Ink, rng: Rng, n = 9, rough = 0.28): void {
-    const r: number[] = []; for (let i = 0; i < n; i++) r.push(1 - rng.next() * rough);
+    const r: number[] = [], f1 = rng.next() * 6, f2 = rng.next() * 6, soft = n >= 12; if (soft) n = Math.round(n * 1.8);
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; r.push(soft ? 1 - rough * (0.5 + 0.3 * Math.sin(a * 2 + f1) + 0.2 * Math.sin(a * 5 + f2) + (rng.next() - 0.5) * 0.12) : 1 - rng.next() * rough); }
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = (i / n) * Math.PI * 2, b = (j / n) * Math.PI * 2; this.tri([x, y, z], [x + Math.sin(a) * rx * r[i], y, z + Math.cos(a) * rz * r[i]], [x + Math.sin(b) * rx * r[j], y, z + Math.cos(b) * rz * r[j]], col); }
   }
   /** Flat stroke of constant width through ground points. */
@@ -125,6 +128,16 @@ export class Geo {
     const v = (i: number): V => [a.getX(i) * scale, a.getY(i) * scale, a.getZ(i) * scale];
     for (let i = 0; i < a.count; i += 3) { if (c) col.setRGB(c.getX(i), c.getY(i), c.getZ(i)); else col.setRGB(0.8, 0.8, 0.8); this.tri(v(i), v(i + 1), v(i + 2), col); }
   }
+  /** Splits by triangle centre into square cells, so big flat things can be culled too. */
+  split(cell: number): Geo[] {
+    const out = new Map<string, Geo>(), { p, n, c } = this;
+    for (let i = 0; i < p.length; i += 9) {
+      const k = `${Math.floor((p[i] + p[i + 3] + p[i + 6]) / 3 / cell + 0.5)},${Math.floor((p[i + 2] + p[i + 5] + p[i + 8]) / 3 / cell + 0.5)}`;
+      let g = out.get(k); if (!g) out.set(k, (g = new Geo()));
+      for (let j = i; j < i + 9; j++) { g.p.push(p[j]); g.n.push(n[j]); g.c.push(c[j]); }
+    }
+    return [...out.values()];
+  }
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry(), f = (a: number[], n: number) => new THREE.BufferAttribute(new Float32Array(a), n);
     g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3)); g.setAttribute('color', f(this.c, 3));
@@ -138,11 +151,13 @@ const lumps: THREE.BufferGeometry[] = [];
 
 const CH = 80, CN = 5; // 5 x 5 chunks of 80 m, so the camera and the sun cull most of the town
 export class Layers {
-  readonly solid: Geo[] = []; readonly leaf: Geo[] = []; readonly glow: Geo[] = [];
+  /** solid casts shadows; detail is everything too small or too flat to bother the sun with */
+  readonly solid: Geo[] = []; readonly detail: Geo[] = []; readonly leaf: Geo[] = []; readonly glow: Geo[] = [];
   readonly ground = new Geo(); readonly decal = new Geo(true);
-  constructor() { for (let i = 0; i < CN * CN; i++) { this.solid.push(new Geo()); this.leaf.push(new Geo(false, true)); this.glow.push(new Geo(true)); } }
+  constructor() { for (let i = 0; i < CN * CN; i++) { this.solid.push(new Geo()); this.detail.push(new Geo(false, false, true, true)); this.leaf.push(new Geo(false, true, false)); this.glow.push(new Geo(true)); } }
   private i(x: number, z: number): number { const f = (v: number) => Math.min(CN - 1, Math.max(0, Math.floor(v / CH + CN / 2))); return f(z) * CN + f(x); }
   s(x: number, z: number): Geo { return this.solid[this.i(x, z)].at(0, 0, 0); }
+  d(x: number, z: number): Geo { return this.detail[this.i(x, z)].at(0, 0, 0); }
   l(x: number, z: number): Geo { return this.leaf[this.i(x, z)].at(0, 0, 0).sway(0, 1, 0); }
   g(x: number, z: number): Geo { return this.glow[this.i(x, z)].at(0, 0, 0); }
 }

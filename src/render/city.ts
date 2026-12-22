@@ -16,7 +16,8 @@ export class City {
     const L = new Layers(), signs = new SignAtlas(), words = new WordAtlas();
     const b = new Buildings(map, L, signs);
     buildGround(map, L, words); buildProps(map, L, b);
-    this.bake([L.ground], printMaterial(), false);
+    this.bake(L.ground.split(110), printMaterial(), false);
+    this.bake(L.detail, printMaterial({ cutout: true }), false);
     this.bake(L.solid, printMaterial({ cutout: true }), true);
     this.bake(L.leaf, leafMaterial(), true);
     this.bake(L.glow, glowMaterial(signs.texture), false);

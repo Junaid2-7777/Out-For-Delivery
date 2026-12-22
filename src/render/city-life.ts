@@ -66,8 +66,8 @@ export function makeClouds(): THREE.Mesh {
         vec2 q = vP - vec2(uTime * 2.1, uTime * 0.9);
         float n = cn(q / 46.0) * 0.72 + cn(q / 17.0 + 7.0) * 0.28;
         float k = smoothstep(0.60, 0.80, n); if (k <= 0.0) discard;
-        vec2 g = fract(mat2(0.866, -0.5, 0.5, 0.866) * vP / 0.95) - 0.5; float d = length(g) * 1.4142, aa = fwidth(d) + 0.02;
-        gl_FragColor = vec4(${glCol(0x4a3c86)}, smoothstep(d - aa, d + aa, k * 0.86) * 0.27);
+        vec2 g = fract(mat2(0.866, -0.5, 0.5, 0.866) * vP / 0.72) - 0.5; float d = length(g) * 1.4142, aa = fwidth(d) + 0.02;
+        gl_FragColor = vec4(${glCol(0x4a3c86)}, smoothstep(d - aa, d + aa, k * 0.8) * 0.2);
         #include <colorspace_fragment>
       }`,
   });
