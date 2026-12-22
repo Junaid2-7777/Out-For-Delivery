@@ -253,12 +253,12 @@ export class Fx {
       for (let i = 0; i < 6; i++) this.lines.emit(i % 2 ? SPEC.spark : SPEC.sparkHot, bx, p.y, bz, -fx * rnd(5, 12) + rnd(-3, 3), 0, -fz * rnd(5, 12) + rnd(-3, 3), 1.2);
     }
     this.wasUp = up;
-    if (up && (this.streakT -= dt) <= 0) { this.streakT = 0.05; const o = rnd(0.5, 1.5) * (Math.random() < 0.5 ? 1 : -1); this.lines.emit(SPEC.whip, x - fz * o - fx, p.y + 0.4, z + fx * o - fz, p.vx * 0.25, 0, p.vz * 0.25, 0.7); }
+    if (up && (this.streakT -= dt) <= 0) { this.streakT = 0.12; const o = rnd(1.1, 2.1) * (Math.random() < 0.5 ? 1 : -1); this.lines.emit(SPEC.whip, x - fz * o - fx, p.y + 0.4, z + fx * o - fz, p.vx * 0.25, 0, p.vz * 0.25, 0.7); }
 
     const moved = Math.hypot(x - this.lx, z - this.lz); this.lx = x; this.lz = z;
     const rx = x - fx * WHEEL, rz = z - fz * WHEEL;
     if (load > 0 && moved < 5) {
-      this.smokeD += moved * (loose ? 0.45 + slip * 0.08 : 0.5 + load * 0.6);
+      this.smokeD += moved * (loose ? 0.24 + slip * 0.05 : 0.3 + load * 0.4);
       const side = p.slip > 0 ? 1 : -1; // smoke is thrown to the outside of the slide, clear of the rider
       while (this.smokeD > 1) {
         this.smokeD--;
@@ -285,7 +285,7 @@ export class Fx {
   }
 
   private chasers(ctx: GameCtx, dt: number): void {
-    this.dustT -= dt; const puff = this.dustT <= 0; if (puff) this.dustT = 0.11;
+    this.dustT -= dt; const puff = this.dustT <= 0; if (puff) this.dustT = 0.18;
     for (let i = 0; i < 8; i++) { const c = this.slots[i]; if (c && (c.dead || !ctx.chasers.includes(c))) { this.slots[i] = null; this.skids.lift(2 + i * 2); this.skids.lift(3 + i * 2); } }
     for (const c of ctx.chasers) {
       if (c.dead || c.state === 'sleep') continue;

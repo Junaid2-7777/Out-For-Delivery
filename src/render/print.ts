@@ -133,7 +133,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
           vec3 toP = uPlayer + vec3(0.0, 0.8, 0.0) - uCamPos; float L = length(toP); toP /= L;
           vec3 rel = vPw - uCamPos; float along = dot(rel, toP);
           float off = length(rel - toP * along);
-          float hole = (1.0 - smoothstep(3.2, 7.5, off)) * step(along, L - 0.8);
+          float hole = (1.0 - smoothstep(4.4, 6.2, off)) * step(along, L - 0.8);
           if (hole > 0.02) {
             vec2 g = fract(mat2(0.866, -0.5, 0.5, 0.866) * gl_FragCoord.xy / 7.0) - 0.5;
             if (hole > 0.93 || length(g) * 1.4142 < hole * 1.08) discard;
@@ -141,6 +141,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
         }` : ''}`)
       .replace('#include <lights_fragment_begin>', `${dots ? `
         vec3 fn = normalize(cross(dFdx(vPw), dFdy(vPw))), an = abs(fn);
+        float street = step(vPw.y, 0.9) * step(0.95, an.y); // dots belong to the ground; roofs, walls and slopes print plain
         vec2 uvw = an.y > 0.6 ? vPw.xz : (an.x > an.z ? vPw.zy : vPw.xy);
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
           // From here to the centre of this dot, staying on the surface.
@@ -148,7 +149,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
           if (an.y > 0.6) hop = vec3(dq.x, -(fn.x * dq.x + fn.z * dq.y) / fn.y, dq.y);
           else if (an.x > an.z) hop = vec3(-(fn.z * dq.x + fn.y * dq.y) / fn.x, dq.y, dq.x);
           else hop = vec3(dq, -(fn.x * dq.x + fn.y * dq.y) / fn.z);
-          shadowShift = (directionalShadowMatrix[0] * vec4(hop, 0.0)).xyz;
+          shadowShift = (directionalShadowMatrix[0] * vec4(hop * street, 0.0)).xyz;
         #endif` : ''}
         #include <lights_fragment_begin>`)
       .replace('#include <opaque_fragment>', `
@@ -160,14 +161,14 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
         float aa = max(fwidth(d), 0.02);
         // Where a dot would shrink to a few pixels it dissolves into its own average instead of crawling.
         vec2 step2 = fwidth(uvw); float blur = smoothstep(0.26, 0.46, max(step2.x, step2.y) / uDot);
-        // Edges and glancing faces break into dots; solid shadow keeps a faint paper sparkle.
-        // On a shadow's edge the dots stay just short of touching, so they read as dots and not as tiles.
-        float grow = ink * 1.26 - 0.07;
+        // Only the rim of a shadow on the ground breaks into dots. Its inside is solid ink, and a face turned from the sun is one flat tint.
+        // The dots stay just short of touching, so they read as dots and not as tiles.
+        float rim = 0.0;
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-          grow = mix(grow, ink * 1.02, shadowEdge);
+          rim = shadowEdge * (1.0 - blur) * step(ink, 0.999) * street;
+          ink = mix(ink, smoothstep(0.3, 0.7, ink), shadowEdge * (1.0 - rim)); // a clean knife edge everywhere else
         #endif
-        float cover = smoothstep(d - aa, d + aa, grow);
-        ink = mix(mix(cover, 1.0, step(0.999, ink)) * (ink > 0.9 ? mix(0.80, 1.0, smoothstep(0.34 - aa, 0.34 + aa, d)) : 1.0), ink * 0.96, blur);
+        ink = mix(ink, smoothstep(d - aa, d + aa, ink * 1.02), rim);
         ` : `ink = smoothstep(0.35, 0.65, ink);`}
         vec3 shade = uShade; float lip = 0.0;
         if (uWave.z > 0.0) { // a new shadow ink rolls out from the rider, its front breaking into dots
@@ -184,7 +185,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
           day *= mix(vec3(1.0), vec3(1.6, 1.34, 0.72), smoothstep(d - aa, d + aa, nl.a * 1.24 - 0.08) * dusk * 0.85);` : ''}
           ${dots ? `
           // Darkness is one more ink pulled over the sheet; the lamps are where the screen was masked off.
-          float glow = smoothstep(d - aa, d + aa, nl.a * 1.24 - 0.05); glow = mix(glow, nl.a, blur);
+          float pool2 = smoothstep(0.2, 0.52, nl.a), glow = smoothstep(d - aa, d + aa, pool2 * 1.24 - 0.05); glow = mix(glow, pool2, blur);
           float fall = smoothstep(d - aa, d + aa, nite * 1.42 - 0.16); fall = mix(fall, nite, blur);` : `
           float glow = smoothstep(0.32, 0.55, nl.a); float fall = nite;`}
           vec3 dark = vec3(0.22, 0.2, 0.54) * mix(1.0, 0.72, ink) * mix(vec3(1.0), shade / vec3(0.47, 0.36, 0.72), 0.45);
@@ -217,13 +218,13 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
           float rip = step(abs(ring), 0.045) * step(age, 0.85) * step(0.45, grain(cell + floor(t12 / 12.0 * 1.4 + seed))) * (1.0 - blur);
           vec3 wet = mix(day, hue / dw, smear * 0.9);
           wet = mix(wet, vec3(0.05, 0.03, 0.14) / dw, lipP * 0.7);
-          wet = mix(wet, vec3(1.0, 0.88, 0.7) * mix(0.75, 0.5, uNight) / dw, rip * 0.75);
+          wet = mix(wet, vec3(1.0, 0.88, 0.7) * mix(0.75, 0.5, uNight) / dw, rip * 0.35);
           day = mix(day, wet, uWet);
         }` : ''}
         outgoingLight = diffuseColor.rgb * day + totalEmissiveRadiance;
         #include <opaque_fragment>
-        // Impact frame: the print pass is told what is a figure and what is a building through the unused alpha.
-        if (uBlowBy.z > 0.0) gl_FragColor.a = ${dots ? 'vPw.y > 0.9 ? 0.6 : 1.0' : 'min(distance(vPw.xz, uBlowBy.xy), distance(vPw.xz, uPlayer.xz) + uBlowBy.z - 2.2) < uBlowBy.z ? 0.2 : 1.0'};`);
+        // The print pass is told through the unused alpha what is a building, which it key-lines lightly, and in an impact frame what is a figure.
+        ${dots && !o.transparent ? '' : 'if (uBlowBy.z > 0.0) '}gl_FragColor.a = ${dots ? 'vPw.y > 0.9 ? 0.6 : 1.0' : 'min(distance(vPw.xz, uBlowBy.xy), distance(vPw.xz, uPlayer.xz) + uBlowBy.z - 2.2) < uBlowBy.z ? 0.2 : 1.0'};`);
   };
   m.customProgramCacheKey = () => `print-${dots}-${cut}`;
 }
@@ -284,14 +285,14 @@ export class PrintEffect extends Effect {
         }
         float e = edge(uv - mis * 0.6, px);
         float wob = 0.72 + 0.28 * noise(uv * resolution * 0.035);
-        col = mix(col, uInkCol, e * wob * 0.86);
+        col = mix(col, uInkCol, e * wob * mix(0.42, 0.86, smoothstep(0.6, 0.95, inputColor.a))); // actors and the ground they stand on in full, buildings lightly
         // Speed: the screen edge streaks like a dragged squeegee.
         vec2 p = uv - 0.49999; float ang = atan(p.y, p.x); float rad = length(p * vec2(aspect, 1.0));
-        float streak = step(0.83, noise(vec2(ang * 42.0, floor(uSeed * 18.0) * 7.3))) * smoothstep(0.62, 0.95, rad);
-        col = mix(col, uPaperCol, streak * uSpeed * 0.75);
+        float streak = step(0.83, noise(vec2(ang * 42.0, floor(uSeed * 18.0) * 7.3))) * smoothstep(0.78, 1.05, rad);
+        col = mix(col, uPaperCol, streak * uSpeed * 0.45);
         // Paper tooth: ink sits unevenly, and the margins are a touch heavier.
         float g = hash(floor(uv * resolution)) - 0.5, soft = noise(uv * resolution * 0.012) - 0.5;
-        col *= 1.0 + g * 0.045 + soft * 0.05;
+        col *= 1.0 + g * 0.012 + soft * 0.02;
         col *= 1.0 - 0.16 * smoothstep(0.55, 1.05, rad);
         if (uRain > 0.01) { // carved rain: a few slanted cuts, redrawn twelve times a second like a flip book
           float beat = floor(uSeed * 12.0); vec2 q = vec2(uv.x * aspect + uv.y * 0.16, uv.y);
@@ -299,7 +300,7 @@ export class PrintEffect extends Effect {
             float f = float(i), lane = 46.0 + f * 38.0; vec2 c = vec2(floor(q.x * lane), 0.0); float drop = hash(c + beat * 1.7 + f * 31.0);
             float y = fract(q.y * (1.6 + f) + hash(c * 3.1 + f + beat * 0.37) * 7.0), x = abs(fract(q.x * lane) - 0.5) / lane * resolution.y;
             float len = 0.10 + 0.16 * hash(c + 9.0), cut = step(y, len) * step(x, (1.1 - f * 0.35) * uLine * (0.35 + 0.65 * sin(y / len * 3.14159)));
-            col = mix(col, uPaperCol, cut * step(1.0 - 0.34 * uRain, drop) * (0.72 - f * 0.22));
+            col = mix(col, uPaperCol, cut * step(1.0 - 0.34 * uRain, drop) * (0.46 - f * 0.14));
           }
         }
         if (uFever > 0.01) { // everyone is after you: hot dots crawl in from the margins and throb

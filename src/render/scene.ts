@@ -12,7 +12,7 @@ import { CFG } from '../game/config';
 
 const SUN_X = new THREE.Vector3(0, 1, 0).cross(SUN_DIR).normalize(), SUN_Y = SUN_DIR.clone().cross(SUN_X);
 /** Metres: tallest roof a shadow can land on, farthest ground worth shading, softness of a shadow edge. */
-const ROOF = 14, REACH = 110, BLUR = 0.6;
+const ROOF = 14, REACH = 110, BLUR = 0.36;
 
 /** The shadow ink at each heat. The city starts violet and ends feverish; lit inks never move, so the route stays readable. */
 const HEAT_INK = [[0.47, 0.36, 0.72], [0.47, 0.36, 0.72], [0.52, 0.33, 0.66], [0.6, 0.29, 0.6], [0.66, 0.26, 0.48], [0.74, 0.21, 0.38]].map((c) => new THREE.Color(...(c as [number, number, number])));
@@ -123,7 +123,7 @@ export class Stage {
     this.composer.setSize(w, h);
     // A dot never prints smaller than six real pixels: below that a halftone turns to shimmer.
     const pr = this.renderer.getPixelRatio(), metre = (h * pr) / (2 * CFG.camera.distance * fit(w / h) * Math.tan((CFG.camera.fov * Math.PI) / 360));
-    PRINT.uDot.value = Math.min(0.62, Math.max(0.4, 6 / metre));
+    PRINT.uDot.value = Math.min(0.62, Math.max(0.34, 6 / metre));
     this.print.set('uLine', Math.max(0.8, this.renderer.getPixelRatio() * 0.85));
   }
 

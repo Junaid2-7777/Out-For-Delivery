@@ -69,7 +69,7 @@ export function makeSea(still?: THREE.BufferGeometry): THREE.Mesh {
   return mesh;
 }
 
-/** Cloud shadows: a loose halftone of violet sliding over roofs and roads alike. */
+/** Cloud shadows: one faint flat tint sliding over roofs and roads alike, dotted only along its rim. */
 export function makeClouds(): THREE.Mesh {
   const m = new THREE.ShaderMaterial({
     uniforms: { uTime: PRINT.uTime }, transparent: true, depthWrite: false,
@@ -79,9 +79,9 @@ export function makeClouds(): THREE.Mesh {
         if (vP.x < -153.0 || vP.x > ${EAST + 3}.0 || vP.y < -153.0 || vP.y > ${SOUTH + 3}.0) discard;
         vec2 q = vP - vec2(uTime * 2.1, uTime * 0.9);
         float n = cn(q / 46.0) * 0.72 + cn(q / 17.0 + 7.0) * 0.28;
-        float k = smoothstep(0.60, 0.80, n); if (k <= 0.0) discard;
+        float k = smoothstep(0.64, 0.68, n); if (k <= 0.0) discard;
         vec2 g = fract(mat2(0.866, -0.5, 0.5, 0.866) * vP / 0.72) - 0.5; float d = length(g) * 1.4142, aa = fwidth(d) + 0.02;
-        gl_FragColor = vec4(${glCol(0x4a3c86)}, smoothstep(d - aa, d + aa, k * 0.8) * 0.2);
+        gl_FragColor = vec4(${glCol(0x4a3c86)}, smoothstep(d - aa, d + aa, k * 1.2) * 0.09);
         #include <colorspace_fragment>
       }`,
   });
@@ -129,7 +129,7 @@ export class Birds {
   }
   update(dt: number, px: number, pz: number): void {
     this.clock += dt; this.t -= dt;
-    if (this.t < 0) { this.t = 24 + Math.random() * 16; this.h = -0.9 + Math.random() * 0.7 + (Math.random() < 0.5 ? Math.PI : 0); this.x = px - Math.sin(this.h) * 75 + (Math.random() - 0.5) * 24; this.z = pz - Math.cos(this.h) * 75; this.mesh.visible = true; }
+    if (this.t < 0) { this.t = 70 + Math.random() * 40; this.h = -0.9 + Math.random() * 0.7 + (Math.random() < 0.5 ? Math.PI : 0); this.x = px - Math.sin(this.h) * 75 + (Math.random() < 0.5 ? -1 : 1) * (22 + Math.random() * 10); /* beside the lane, not over it */ this.z = pz - Math.cos(this.h) * 75; this.mesh.visible = true; }
     if (!this.mesh.visible) return;
     const s = Math.sin(this.h), c = Math.cos(this.h); this.x += s * 11.5 * dt; this.z += c * 11.5 * dt;
     if (Math.abs(this.x - px) > 120 || Math.abs(this.z - pz) > 120) { this.mesh.visible = false; return; }
