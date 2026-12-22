@@ -266,6 +266,7 @@ export class ShiftWriter {
     const v = await this.client.call(req, this.runAc.signal, undefined, (x) => { stamp = x; });
     if (!v) return null;
     const d = checkDebrief(v, kinds);
+    if (stamp && d.headline) this.ledger.record('title', d.headline, 'this shift', debriefFacts(req, null), stamp);
     if (stamp && d.dispatch) this.ledger.record('dispatch', d.dispatch, 'Sijjy Support', debriefFacts(req, null), stamp);
     if (stamp) for (const g of d.grudges) this.ledger.record('grudge', g.line, this.nameOf(g.kind), debriefFacts(req, g.kind), stamp);
     return d.headline || d.dispatch || d.grudges.length ? d : null;
@@ -313,7 +314,7 @@ export class ShiftWriter {
       }
       return d;
     };
-    const first = keep(blend(this.finalDone ?? this.warm)), said = (d: Debrief): string[] => [d.dispatch, ...d.grudges.map((g) => g.line)];
+    const first = keep(blend(this.finalDone ?? this.warm)), said = (d: Debrief): string[] => [d.headline, d.dispatch, ...d.grudges.map((g) => g.line)];
     for (const t of said(first)) if (this.ledger.find(t)) this.ledger.use(t, 'the shift report', asked); else this.ledger.local();
     this.count(first.source === 'live');
     if (!this.finalDone) {

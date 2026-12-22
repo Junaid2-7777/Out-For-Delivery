@@ -1,7 +1,8 @@
 /** The things worth coming back for: loyalty card, shift goals and the garage. */
 import type { Store } from '../save/store';
 import { turntable } from '../render/photo';
-import { UNLOCKS, STAMPS, type CardState, type Livery, type Unlock } from '../play/progress';
+import { sheetCanvas } from './sheet';
+import { UNLOCKS, STAMPS, cardState, type CardState, type Livery, type Unlock } from '../play/progress';
 import type { LiveGoal } from '../play/progress-goals';
 import { TOY_ART, stars } from './art';
 import { sMarkSmall } from './brand';
@@ -44,9 +45,10 @@ const tin = (l: Livery): string => `<svg class="can" viewBox="0 0 100 96" aria-h
 export function garagePanel(store: Store, changed: () => void, back: () => void): { root: HTMLElement; rows: HTMLElement[][] } {
   const d = store.data, shelf = (list: readonly Unlock[]) => `<div class="shelf">${list.map((u) => `<button tabindex="-1" class="tin ${u.kind}${u.at <= d.lifetime ? '' : ' locked'}" data-id="${u.id}" aria-label="${prizeName(u)}">${u.kind === 'paint' ? tin(u.livery) : `<i class="toy" style="background:${TOY_ART[u.toy].plate}">${TOY_ART[u.toy].art}</i>`}<small>${u.at <= d.lifetime ? u.name.replace(/ and .*/, '') : `Rs ${money(u.at)}`}</small></button>`).join('')}</div>`;
   const paints = UNLOCKS.filter((u) => u.kind === 'paint'), pockets = UNLOCKS.filter((u) => u.kind === 'pocket'), worn = () => d.paint || 'pink';
-  const root = el(`<div class="shop"><div class="sh-toy"><h2>Garage</h2><p>Rs ${money(d.lifetime)} earned so far. Bad shifts count too.</p><div class="sh-stage"></div><div class="sh-tag"></div></div>
+  const root = el(`<div class="shop"><div class="sh-toy"><h2>Garage</h2><div class="loyal">${loyaltyCard(cardState(d.lifetime), 0, `<span>Rs ${money(d.lifetime)} earned</span>`)}</div><div class="sh-stage"></div><div class="sh-tag"></div></div>
     <div class="sh-wall"><h3>Paint</h3>${shelf(paints.slice(0, 4))}${shelf(paints.slice(4))}<h3>Toys</h3>${shelf(pockets)}<button tabindex="-1" data-k="back" class="big small sh-done">Done</button></div></div>`);
   const tins = [...root.querySelectorAll<HTMLElement>('.tin')], done = root.querySelector<HTMLElement>('[data-k=back]')!, tag = root.querySelector<HTMLElement>('.sh-tag')!, all = [...paints, ...pockets];
+  root.prepend(sheetCanvas({ slab: '#ffae1f', ground: '#9fd8b8', dots: '#6fbf9b' }, 0.5, 0.4, 0.05));
   let look: Unlock = all.find((u) => u.id === worn())!, said = '';
   root.querySelector('.sh-stage')!.append(turntable(() => (look.kind === 'paint' ? look.id : worn()), worn, isCalm()));
   const paint = () => {

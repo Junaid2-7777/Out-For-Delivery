@@ -1,15 +1,22 @@
 /* The proof sheet: the back of every line the AI wrote. */
-.f-ai:empty { display: none; } .f-ai .pf-strip { width: 100%; } .f-ai { margin-top: 1.1rem; }
+
 .pf-reg { width: 1em; height: 1em; flex: none; }
-.ofd .pf-mark { position: relative; display: inline-flex; align-items: center; gap: .25rem; vertical-align: middle; margin-left: .45rem; padding: .2rem .4rem .12rem; font: 700 .95rem/1 Khand, sans-serif; color: var(--pink); border: 2px solid; border-radius: 3px; background: var(--paper); transition: transform .16s var(--spring); }
+.ofd .pf-mark { position: relative; display: inline-flex; align-items: center; gap: .25rem; vertical-align: middle; margin-left: .5rem; padding: .22rem .45rem .1rem; font: 700 1rem/1 Khand, sans-serif; color: var(--ink); box-shadow: inset 0 0 0 2px var(--pink); background: var(--paper); transition: transform .16s var(--spring); } .pf-mark .pf-reg { color: var(--pink); }
 .ofd .pf-mark .pf-reg { margin-top: -.12rem; transition: transform .3s var(--spring); }
 .pf-mark::before { content: ''; position: absolute; inset: -.7rem -.6rem; } /* room for a thumb */
-.ofd .fin .review .pf-mark, .ofd .fold .review .pf-mark { position: absolute; right: 1.1rem; top: .8rem; }
+.ofd .fin .review .pf-mark, .ofd .fold .review .pf-mark { position: absolute; right: .8rem; top: .7rem; }
 .pf-mark:hover { transform: rotate(-3deg) scale(1.08); } .pf-mark:hover .pf-reg { transform: rotate(90deg); }
 
-.ofd .pf-strip { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .1rem .95rem; padding: .5rem .8rem .35rem; font-size: 1.1rem; line-height: 1.1; background: var(--paper); color: var(--ink); border-left: .4rem solid var(--pink); clip-path: var(--torn); }
-.pf-strip .pf-reg { color: var(--pink); width: 1.25rem; height: 1.25rem; margin-top: -.15rem; } .pf-strip b { font: 700 1.3em/1 'Passion One', sans-serif; }
-.pf-strip em { color: var(--mute); } .pf-strip:hover em { color: var(--pink); } .ofd .pf-strip kbd { font-size: .85rem; border-bottom-width: 3px; margin-left: .2rem; } .coarse .pf-strip kbd { display: none; }
+.ofd .pf-strip { position: relative; display: flex; align-items: center; gap: .9rem; height: 4.4rem; padding: 0 0 0 1.3rem; background: var(--paper); color: var(--ink); white-space: nowrap; }
+.pf-strip > .pf-reg { color: var(--pink); width: 2.1rem; height: 2.1rem; transition: transform .4s var(--spring); } .pf-strip:hover > .pf-reg, .pf-strip.on > .pf-reg { transform: rotate(90deg); }
+.pf-sum { display: block; padding-right: .5rem; } .pf-sum > span { display: block; font-size: 1.45rem; line-height: 1; padding-top: .2rem; } .pf-strip b { font: 700 1.15em/1 'Passion One', sans-serif; } .pf-sum small { display: block; font-size: 1.1rem; line-height: 1; color: var(--mute); margin-top: .3rem; }
+.pf-strip em { align-self: stretch; display: flex; align-items: center; gap: .7rem; padding: .2rem 1.6rem 0 1.3rem; font-size: 1.35rem; font-weight: 700; background: var(--ink); color: var(--cream); box-shadow: inset .5rem 0 0 var(--pink); padding-left: 1.7rem; } .pf-strip.on em, .pf-strip:hover em { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: .3em; } .ofd .pf-strip kbd { font-size: 1rem; margin-top: -.2rem; } .coarse .pf-strip kbd { display: none; }
+/* the short explanation: words light up on the page, threads run down, the facts stand in for the count */
+.pf-tags { position: absolute; right: 0; top: 0; bottom: 0; width: max-content; min-width: 100%; max-width: 45rem; padding: 0 1.6rem; display: flex; justify-content: flex-end; align-items: center; gap: .6rem; background: var(--paper); } .pf-tags small { font-size: 1.2rem; color: var(--mute); margin-right: .1rem; } .pf-tags i { font: 700 1.2rem/1 Khand, sans-serif; padding: .5rem .7rem .3rem; box-shadow: inset 0 0 0 3px var(--t); background: var(--cream); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pf-lit { position: relative; display: inline-block; white-space: nowrap; box-shadow: inset 0 -.16em 0 var(--t); }
+.pf-run { position: absolute !important; inset: 0; width: 100%; height: 100%; z-index: 8; pointer-events: none; fill: none; stroke-width: 4; stroke-linecap: round; }
+
+
 
 .pf-notice { pointer-events: auto; position: relative; width: max-content; max-width: 19rem; padding: .5rem .9rem .55rem; background: var(--paper); clip-path: var(--torn); transform: rotate(-1deg); }
 .pf-notice small { display: flex; align-items: center; font-size: 1rem; color: var(--mute); } .pf-notice p { font: 400 1.25rem/1.2 Kalam, cursive; margin-top: .15rem; text-wrap: balance; }
@@ -41,12 +48,12 @@
 .pf footer { display: flex; align-items: center; gap: 1rem; margin-top: .9rem; font: 500 .95rem/1 'DM Mono', monospace; color: var(--mute); } .pf footer .big { margin-left: auto; }
 .pf-inks { display: flex; } .pf-inks u { width: .9rem; height: .9rem; background: var(--ink); } .pf-inks u:nth-child(1) { background: var(--pink); } .pf-inks u:nth-child(2) { background: #1fa3a3; } .pf-inks u:nth-child(3) { background: var(--marigold); }
 
-@media (orientation: portrait) { .fin .f-ai { order: 4; margin-top: 0; } }
+@media (max-width: 1000px), (max-height: 500px) { .ofd .pf-strip { flex-wrap: wrap; height: auto; gap: .5rem .7rem; padding: .8rem 0 0 1rem; box-shadow: inset 0 0 0 3px var(--ink); white-space: normal; } .pf-sum { flex: 1; } .pf-strip em { width: calc(100% + 1rem); margin-left: -1rem; justify-content: center; min-height: 2.8rem; font-size: 1.25rem; } .pf-tags { width: auto; min-width: 0; max-width: none; justify-content: flex-start; left: 3px; right: 3px; top: 3px; bottom: 3.1rem; flex-wrap: wrap; gap: .3rem .4rem; padding: .3rem .6rem 0; align-content: center; } .pf-tags i { font-size: 1.05rem; padding: .35rem .5rem .2rem; } }
 @media (max-width: 700px) and (orientation: portrait) {
   .pf-sheet { padding: 1rem 1rem 1.4rem; } .pf header { flex-wrap: wrap; gap: .4rem; } .pf header span { order: 3; width: 100%; padding: 0; } .pf h2 { font-size: 1.6rem; } .pf nav button { width: 2.6rem; height: 2.6rem; }
   .pf-said { padding: 1rem 0 2.4rem; } .pf-said p { font-size: 2.05rem; } .pf-front p { font-size: 1.9rem; }
   .pf ul { grid-template-columns: 1fr 1fr; gap: .55rem; } .pf li { padding: .5rem .55rem .35rem; font-size: 1.05rem; } .pf-when { font-size: 1.05rem; } .pf-when b { font-size: 1.5rem; } .pf-inks { display: none; }
-  .ofd .pf-strip { font-size: 1rem; gap: .05rem .7rem; }
+ 
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .pf-card { width: min(50rem, 96vw); } .pf-sheet { padding: .6rem 1.2rem .9rem; } .pf header { padding-bottom: .25rem; } .pf h2 { font-size: 1.4rem; }

@@ -6,7 +6,7 @@
 import type { ChaserKind, Condition, OrderOutcome, Trait, ZoneId } from '../types';
 import type { AiRequest, DebriefReq, ReviewKey, ReviewsReq } from './schema';
 
-export type LineKind = 'order' | 'review' | 'grudge' | 'dispatch' | 'notice';
+export type LineKind = 'order' | 'review' | 'grudge' | 'dispatch' | 'notice' | 'title';
 /** One thing the model was told. `words` are the only words that may be tied to it. `detail` is what the game measured behind it. */
 export interface Fact { label: string; detail?: string; words: string[] }
 /** Times are performance.now() values taken in this browser. */
