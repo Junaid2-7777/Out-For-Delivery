@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GameCtx } from '../types';
 import { CFG } from '../game/config';
 import { clamp, damp } from '../game/math';
+import { VIEW, across, downward, turnTo, turnView } from '../game/view';
 import { impact } from './impact';
 
 const C = CFG.camera;
@@ -18,7 +19,7 @@ export const trail = (at: number, was: number, to: number, k: number): number =>
 /** A framed view for the introduction: metres away, radians below the horizon and round the rider, and how far to slide the picture right and up. */
 export interface Shot { dist: number; pitch: number; yaw: number; side: number; lift: number }
 
-/** Follow camera with look-ahead, speed zoom and trauma shake. */
+/** Follow camera that turns with the rider, so the way ahead is always up the screen. Look-ahead, speed zoom and trauma shake. */
 export class ChaseCamera {
   readonly cam = new THREE.PerspectiveCamera(C.fov, 1, 4, 260);
   /** ground point the camera looks at */
@@ -33,6 +34,9 @@ export class ChaseCamera {
   /** the street behind the menu fills the whole picture: no sliding */
   plain = false;
   private pitch: number = C.pitch; private yaw = 0;
+  /** how far the picture is turned to put the rider's way ahead at the top, and how fast it is turning */
+  private turn = 0; private turnV = 0;
+  /** screen axes: x across, z down */
   private lookX = 0; private lookZ = 0; private aimX = 0; private aimZ = 0;
   private dist: number = C.distance;
   private t = 0;
@@ -43,7 +47,8 @@ export class ChaseCamera {
 
   snap(ctx: GameCtx): void {
     this.lookX = this.lookZ = 0; this.trauma = this.air = 0; this.kickX = this.kickZ = 0;
-    this.lookZ = C.southBias; this.focus.set(ctx.player.x, 0, ctx.player.z + C.southBias); this.aimX = this.focus.x; this.aimZ = this.focus.z;
+    this.turn = turnTo(0, ctx.player.h + Math.PI); this.turnV = 0; turnView(this.turn);
+    this.lookZ = C.southBias; this.focus.set(ctx.player.x + VIEW.sin * C.southBias, 0, ctx.player.z + VIEW.cos * C.southBias); this.aimX = this.focus.x; this.aimZ = this.focus.z;
     this.pitch = C.pitch; this.yaw = 0;
     // Out of the introduction or the title the camera drops the last few metres into place.
     this.dist = this.shot && !ctx.settings.reducedMotion ? 27 : C.distance; this.shot = null;
@@ -54,10 +59,18 @@ export class ChaseCamera {
     if (impact.holding && !this.shot) return; // a held frame holds the camera too; the shake waits behind it
     this.t += dt;
     const p = ctx.player, calm = ctx.settings.reducedMotion;
+    // Turn with the bars, softly at both ends. A scooter sliding on its side after the last hit is not steering, so the picture stays put.
+    if (dt > 0 && p.alive) {
+      const w = C.turnRate, step = Math.min(dt, 0.05); // a critically damped spring: no overshoot, no snap
+      for (let left = Math.min(dt, 0.25); left > 1e-6; left -= step) { const h = Math.min(left, step), off = turnTo(this.turn, p.h + Math.PI); this.turnV += (off * w * w - 2 * w * this.turnV) * h / (1 + w * h) ** 2; this.turn += this.turnV * h; }
+      this.turn = turnTo(0, this.turn);
+    }
+    turnView(this.turn);
     // Half where it is going, half where it points: the view starts to turn as the bars do.
     const sp = p.forward * 0.5, lx = p.vx * 0.5 + Math.sin(p.h) * sp, lz = p.vz * 0.5 + Math.cos(p.h) * sp;
     // The tilt shows less ground below the middle of the frame than above it, so sit a little low and lead harder going south.
-    let tx = lx * C.lookAhead, tz = lz * (lz > 0 ? C.lookSouth : C.lookAhead) + C.southBias;
+    const la = across(lx, lz), ld = downward(lx, lz);
+    let tx = la * C.lookAhead, tz = ld * (ld > 0 ? C.lookSouth : C.lookAhead) + C.southBias;
     // Lean toward company, fading in with closeness so a change of nearest chaser never jumps the frame.
     let near = 0, px = 0, pz = 0, sum = 0;
     for (const c of ctx.chasers) {
@@ -69,17 +82,18 @@ export class ChaseCamera {
       const m = C.threatPull * near / sum;
       // Never lean back so far that the road ahead leaves the frame: company behind counts for a quarter.
       const v = Math.hypot(p.vx, p.vz), back = v > 6 ? Math.min(0, (px * p.vx + pz * p.vz) / v) * 0.75 : 0;
-      tx += (px - (v > 6 ? (p.vx / v) * back : 0)) * m; tz += (pz - (v > 6 ? (p.vz / v) * back : 0)) * m;
+      const wx = (px - (v > 6 ? (p.vx / v) * back : 0)) * m, wz = (pz - (v > 6 ? (p.vz / v) * back : 0)) * m;
+      tx += across(wx, wz); tz += downward(wx, wz);
     }
     // Look-ahead and lean together stop short of pushing the rider under the HUD.
     tz = clamp(tz, -13, 14);
     // Nor, on a narrow screen, off the side: keep the rider within about half of the half width.
     const side = this.cam.aspect * this.dist * fit(this.cam.aspect) * 0.17; tx = clamp(tx, -side, side);
     // After doubling back the old look-ahead points the wrong way, so drop it quickly.
-    const k = damp(C.lookSmooth * (this.lookX * p.vx + (this.lookZ - C.southBias) * p.vz < 0 ? 2.2 : 1), dt);
+    const k = damp(C.lookSmooth * (this.lookX * across(p.vx, p.vz) + (this.lookZ - C.southBias) * downward(p.vx, p.vz) < 0 ? 2.2 : 1), dt);
     this.lookX += (tx - this.lookX) * k; this.lookZ += (tz - this.lookZ) * k;
     const cut = this.shot, own = cut ? 0.25 : 1; // a framed shot stays on the rider
-    const ax = x + this.lookX * own, az = z + this.lookZ * own;
+    const gx = this.lookX * own, gz = this.lookZ * own, ax = x + gx * VIEW.cos + gz * VIEW.sin, az = z - gx * VIEW.sin + gz * VIEW.cos;
     if (dt > 0) {
       this.focus.x = trail(this.focus.x, this.aimX, ax, C.smooth * 2 * dt); this.focus.z = trail(this.focus.z, this.aimZ, az, C.smooth * 2 * dt);
       this.aimX = ax; this.aimZ = az;
@@ -100,8 +114,8 @@ export class ChaseCamera {
     const n = (o: number) => Math.sin(this.t * 41 + o) * 0.6 + Math.sin(this.t * 67 + o * 2.3) * 0.4;
     const sx = n(0) * s * CFG.feel.shakeMax + this.kickX, sz = n(9) * s * CFG.feel.shakeMax + this.kickZ;
 
-    const flat = Math.cos(this.pitch) * d;
-    this.cam.position.set(this.focus.x + sx + Math.sin(this.yaw) * flat, Math.sin(this.pitch) * d, this.focus.z + Math.cos(this.yaw) * flat + sz);
+    const flat = Math.cos(this.pitch) * d, yaw = this.turn + this.yaw;
+    this.cam.position.set(this.focus.x + sx + Math.sin(yaw) * flat, Math.sin(this.pitch) * d, this.focus.z + Math.cos(yaw) * flat + sz);
     this.cam.up.set(0, 1, 0);
     this.cam.lookAt(this.focus.x + sx, 0, this.focus.z + sz);
     if (!calm) this.cam.rotateZ(n(4) * s * CFG.feel.shakeRoll);

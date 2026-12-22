@@ -50,6 +50,7 @@ export const CFG = {
     lookAhead: 0.62, // seconds of velocity
     lookSouth: 0.78, // riding down the screen, where the frame is shorter
     southBias: 1.5, // metres
+    turnRate: 7, // how briskly the picture turns to keep the way ahead at the top
     lookSmooth: 3.2,
     smooth: 5.5,
     speedZoom: 7,
