@@ -54,8 +54,8 @@ within 40.
 
 | Action | Keyboard | Notes |
 |---|---|---|
-| Steer | `A` / `D` or arrow keys | Input ramps over 80 ms to stop twitchy weaving |
-| Drift | `Space` (hold) | Handbrake: grip drops, the back slides out, turn rate rises |
+| Steer | `A` / `D` or arrow keys | Wide, calm bends. Input ramps over 140 ms, so a tap is a nudge |
+| Drift | `Space` (hold) | For sharp corners: grip drops, the back slides out, turn rate nearly triples |
 | Brake | `S` or down arrow | Optional. Needed only for cash orders and tight lanes |
 | Horn | `Q` or `H` | Scatters dogs and pedestrians for a moment, and raises heat |
 | Use pickup | `E` | Fires the held active upgrade, if any |
@@ -64,7 +64,12 @@ within 40.
 
 The scooter **accelerates on its own**. This is the Pako model. It makes the
 game playable with one hand on the first keypress, and it suits digital keys
-better than a throttle. Gamepad and touch controls are stretch goals.
+better than a throttle.
+On a phone the left thumb steers from wherever it lands: 6 px of still centre,
+56 px to full lock, gentle near the middle, and the centre closes in when the
+thumb turns back so a reversal never waits. While the drift button is held the
+same thumb counts for more (full lock at 38 px). A gamepad stick is shaped the
+same way.
 
 ## Handling
 
@@ -73,21 +78,29 @@ The scooter is a point with a heading and a velocity.
 1. Split velocity into a forward part and a sideways part along the heading.
 2. Each step, shrink the sideways part by a grip factor. High grip feels
    planted; low grip slides.
-3. Holding drift lowers grip and raises turn rate. Releasing it restores grip
-   over a quarter of a second, which is what makes a drift "catch".
-4. Steering is scaled by speed so the scooter cannot spin on the spot.
+3. Holding drift lowers grip and raises turn rate at once. Releasing it restores
+   grip over a quarter of a second, which is what makes a drift "catch", and the
+   turn rate eases down over 0.18 s, so the nose never snaps.
+4. Plain steering is wide and gets wider with speed; sharp corners belong to the
+   drift. The bend is 3 m in radius at 6 m/s, 5 m at 10, 8 m at 14, 12 m at 18
+   and 20 m at 26 (nitro). A street is 12 m between walls, so a junction can
+   still be swept without a drift, with about half a second to choose the moment
+   at full speed and more after a touch of brake. On nitro it wants the drift.
+   At 18 m/s a right-angle turn takes 15 m of road plain and 9 m in a drift.
+   Near a standstill steering is as quick as it ever was, to get off a wall.
+   A drift held too long is held back before the nose can spin round.
 5. Sliding bleeds speed, so a drift is a trade: tighter line, slower exit.
 
 | Value | Start at |
 |---|---|
-| Top speed | about 16 m/s (58 km/h); 21 m/s with nitro |
-| Engine acceleration | 22 m/s² |
-| Turn rate, normal / drifting | 3.2 / 4.2 rad/s |
-| Grip, normal / drifting | 8 / 2 (sideways velocity multiplied by `exp(-grip * dt)`) |
+| Top speed | 18 m/s (65 km/h); 26 m/s with nitro |
+| Engine acceleration | 20 m/s² |
+| Turn rate, normal / drifting | 2.1 rad/s up to 6 m/s, 1.5 at 18, 1.3 at 26 / 4.3 rad/s |
+| Grip, normal / drifting | 9 / 2.6 (sideways velocity multiplied by `exp(-grip * dt)`) |
 | Grip recovery after a drift | 0.25 s |
 | Sideways speed that counts as a skid | 3 m/s (marks, smoke, sound) |
 | Body lean | up to 24 degrees into the turn |
-| Drift release | a slide held 0.3 s kicks +4 m/s for 0.45 s; 0.75 s kicks +6.5 m/s for 0.7 s |
+| Drift release | a slide held 0.22 s kicks +4 m/s for 0.45 s; 0.6 s kicks +6.5 m/s for 0.7 s |
 
 Walls and vehicles deflect, they never trap. The nose is led along whatever it
 points into, on the side of the held key (or the more open side), and 40% of a
@@ -262,8 +275,8 @@ differ, and each has a built-in weakness.
   nearby police wobble and the scooter leaps away. The second time is the end.
 - **Way out:** the kick at the end of a held drift knocks 40% or 70% off the
   ring and leaves him spinning.
-- **Weakness:** he reacts a fraction late and turns no tighter than you, so a
-  sharp drift through traffic puts a car between you.
+- **Weakness:** he turns tighter than plain steering but not than a
+  drift, and he reacts a fraction late, so a sharp drift through traffic puts a car between you.
 
 ### The angry uncle
 
@@ -271,7 +284,8 @@ differ, and each has a built-in weakness.
 - **Trigger:** heat 3.
 - **Effect:** a ram is a heavy hit to the scooter and usually ruins the
   order.
-- **Weakness:** a wide turning circle and long braking. He cannot follow you
+- **Weakness:** he is slow to react, brakes late and turns far wider than a
+  drift. He cannot follow you
   into the market lane without wrecking himself.
 
 ### The rival rider
@@ -284,7 +298,8 @@ differ, and each has a built-in weakness.
   have twelve seconds to touch him and take it back, which adds 0.5 to the
   multiplier, or the order is lost. He flees at about four fifths of your speed,
   and the pointer leads to him.
-- **Weakness:** he handles exactly like you, so he can be out-drifted, and a
+- **Weakness:** he turns tighter than plain steering but not than a drift, so
+  he can be out-drifted, and a
   stolen order makes him the one being chased.
 
 ### Shared behaviour
@@ -496,7 +511,7 @@ Enter or tapping while the city is still loading counts as Start.
 
 **Lessons.** There is no tutorial level. `src/ui/lesson.ts` waits for the moment
 a control helps, asks for one thing, and ends with a tick: steer at the first
-bend, hold drift in a corner, let go for the kick, squeeze past traffic, honk at
+bend, hold drift in a sharp corner, let go for the kick, squeeze past traffic, honk at
 dogs that are close, ride into the ring, use an upgrade once it is charged. The
 brake is taught only on a cash order near the drop. One lesson shows at a time;
 one that is ignored steps aside for a while. What has been learned is kept in

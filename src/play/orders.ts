@@ -91,7 +91,7 @@ export class Orders implements System {
   /** Where the rider should be heading. While the bag is stolen, that is the thief. */
   target(ctx: GameCtx): Spot | null {
     const o = ctx.run.order;
-    if (o && o.stolenBy !== null) for (const c of ctx.chasers) if (c.id === o.stolenBy) { this.thief.x = c.x; this.thief.z = c.z; return this.thief; }
+    if (o && o.stolenBy !== null) for (let i = 0; i < ctx.chasers.length; i++) { const c = ctx.chasers[i]; if (c.id === o.stolenBy) { this.thief.x = c.x; this.thief.z = c.z; return this.thief; } }
     return o ? (o.phase === 'toPickup' ? o.pickup : o.drop) : null;
   }
 

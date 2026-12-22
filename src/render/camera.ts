@@ -10,6 +10,13 @@ const C = CFG.camera;
 /** Metres a second the look-ahead may fall back at most; the hardest braking only brushes it, a crash would go far past it. */
 const RETREAT = 14;
 
+/** The window, measured only when it changes: asking the browser every frame makes it bring all styles up to date first. */
+export const PANE = { w: 1, h: 1 };
+if (typeof window !== 'undefined') {
+  const measure = (): void => { PANE.w = window.innerWidth; PANE.h = window.innerHeight; };
+  measure(); for (const k of ['resize', 'orientationchange'] as const) window.addEventListener(k, measure);
+}
+
 /** How much farther back a narrow window has to stand to keep a useful width of street. */
 export const fit = (aspect: number): number => clamp(1.5 / aspect, 1, 2);
 
@@ -136,7 +143,7 @@ export class ChaseCamera {
     const up = this.shot ? this.shot.lift : this.lift; want = this.shot ? this.shot.side : want;
     if (Math.abs(this.shiftNow - want) < 0.001 && !want && Math.abs(this.liftNow - up) < 0.001 && !up) { if (this.cam.view?.enabled) this.cam.clearViewOffset(); this.shiftNow = this.liftNow = 0; return; }
     this.shiftNow += (want - this.shiftNow) * damp(4, dt); this.liftNow += (up - this.liftNow) * damp(4, dt);
-    const w = window.innerWidth, h = window.innerHeight;
+    const { w, h } = PANE;
     this.cam.setViewOffset(w, h, -w * this.shiftNow, h * this.liftNow, w, h);
   }
 

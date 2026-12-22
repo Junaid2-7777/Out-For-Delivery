@@ -10,17 +10,20 @@ export const CFG = {
     accel: 20,
     brake: 34,
     drag: 0.9,
-    turn: 3.0,
-    driftTurn: 4.3,
+    turn: [[6, 2.1], [18, 1.5], [26, 1.3]], // rad/s of plain steering by speed: wide, calm bends that open up the faster it goes
+    driftTurn: 4.3, // sharp corners belong to the drift
+    spinGuard: [1.0, 1.5, 0.75], // radians the nose may lead the slide before it is held back, where that is strongest, and by how much
+    driftEase: 0.18, // seconds the nose takes to calm down once the drift is let go
     grip: 9,
-    driftGrip: 1.9,
+    driftGrip: 2.6,
     gripRecover: 0.25,
     slideBleed: [0.35, 0.55], // forward speed lost per (sideways m/s) per second while sliding: straight bars, full lock
     skidAt: 3,
     leanMax: 0.42,
-    steerRamp: 0.08,
+    steerRamp: 0.14, // seconds to full lock: a tap is a nudge
+    driftRamp: 0.07, // a drift bites at once
     steerRelease: 0.05, // letting go or reversing is quicker than leaning in
-    pivot: 0.4, // least steering authority: enough to turn away from a wall at a standstill
+    pivot: 0.57, // least steering authority: enough to turn away from a wall at a standstill
     steerFullAt: 6, // m/s at which steering reaches full authority
     wallBounce: 0.3,
     wallKeep: 0.9,
@@ -35,7 +38,7 @@ export const CFG = {
     kickMin: 2.6, // least and most upward speed a kicker gives
     kickMax: 7.4,
     hp: 3,
-    boostAt: [0.3, 0.75], // seconds of slide that charge each tier
+    boostAt: [0.22, 0.6], // seconds of slide that charge each tier
     boostAdd: [4, 6.5],
     boostTime: [0.45, 0.7],
     heavyHit: 18.5, // closing speed that costs a segment against walls: only a boosted, square hit

@@ -2,6 +2,9 @@ import type { Controls } from '../actors/scooter';
 
 export type Action = 'restart' | 'pause' | 'use' | 'left' | 'right' | 'up' | 'down' | 'back' | 'confirm' | 'one' | 'two' | 'three' | 'any' | 'mute' | 'title' | 'map' | 'proof' | 'skip';
 
+/** Stick to steering: still in the middle, gentle near it, and livelier while drifting. */
+export const padSteer = (ax: number, drift: boolean): number => Math.sign(ax) * Math.min(1, Math.max(0, Math.abs(ax) - 0.15) / 0.8) ** (drift ? 0.85 : 1.4) || 0;
+
 /** Keyboard first, gamepad when present, touch zones written by the mobile UI. */
 export class Input {
   readonly controls: Controls = { steer: 0, drift: false, brake: false, horn: false, use: false };
@@ -43,8 +46,8 @@ export class Input {
     const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard');
     if (pad) {
       const ax = pad.axes[0] ?? 0;
-      if (Math.abs(ax) > 0.15) steer += ax;
       const b = pad.buttons.map((k) => k.pressed);
+      steer += padSteer(ax, !!(b[0] || b[7]));
       steer += (b[15] ? 1 : 0) - (b[14] ? 1 : 0);
       drift ||= !!(b[0] || b[7]); brake ||= !!(b[6] || b[1]); horn ||= !!b[2]; use ||= !!(b[3] || b[5]);
       const edge = (i: number, a: Action) => { if (b[i] && !this.padPrev[i]) { this.fire('any'); this.fire(a); } };

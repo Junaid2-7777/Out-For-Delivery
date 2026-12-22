@@ -7,6 +7,13 @@ export interface Controls { steer: number; drift: boolean; brake: boolean; horn:
 
 const S = CFG.scooter;
 
+/** How fast the nose comes round without the drift, rad/s. The faster the ride, the wider the bend. */
+export function plainTurn(speed: number): number {
+  const [slow, ride, fast] = S.turn;
+  return speed < ride[0] ? slow[1] + (ride[1] - slow[1]) * clamp((speed - slow[0]) / (ride[0] - slow[0]), 0, 1)
+    : ride[1] + (fast[1] - ride[1]) * clamp((speed - ride[0]) / (fast[0] - ride[0]), 0, 1);
+}
+
 /** The player's scooter: a point with a heading and a velocity, split into forward and sideways grip. */
 export class Scooter implements Body {
   x = 0; z = 0; h = Math.PI; y = 0; vx = 0; vz = 0; vy = 0;
@@ -37,6 +44,8 @@ export class Scooter implements Body {
   alive = true;
   grounded = true;
   private gripT = 0;
+  /** 1 while drifting, easing to 0 after: how much of the drift's sharp steering is in the bars */
+  private bite = 0;
   /** in the air off a kicker rather than a speed breaker: floats longer and lands softer */
   private kicked = false; private airT = 0;
   /** seconds left after a big landing in which a wall is only a bump: nobody can steer out of that in time */
@@ -54,7 +63,7 @@ export class Scooter implements Body {
     this.x = this.px = x; this.z = this.pz = z; this.h = this.ph = h;
     this.y = this.py = this.vy = 0;
     this.vx = Math.sin(h) * speed; this.vz = Math.cos(h) * speed;
-    this.steer = this.slip = this.lean = this.nitro = this.invuln = this.slowed = this.driftTime = this.gripT = this.boost = this.boostAdd = this.charge = this.leadT = this.spin = this.landT = 0;
+    this.steer = this.slip = this.lean = this.nitro = this.invuln = this.slowed = this.driftTime = this.gripT = this.bite = this.boost = this.boostAdd = this.charge = this.leadT = this.spin = this.landT = 0;
     this.turnMul = this.ramMul = 1;
     this.drifting = false; this.alive = true; this.grounded = true; this.kicked = false;
     this.dryX = x; this.dryZ = z; this.dryH = h;
@@ -73,7 +82,7 @@ export class Scooter implements Body {
 
     // Steering ramps in so taps on digital keys do not make the scooter weave.
     const target = this.alive ? c.steer : 0;
-    const rate = dt / (target * this.steer <= 0 ? S.steerRelease : S.steerRamp);
+    const rate = dt / (target * this.steer <= 0 ? S.steerRelease : c.drift ? S.driftRamp : S.steerRamp);
     this.steer += clamp(target - this.steer, -rate, rate);
 
     let fx = Math.sin(this.h), fz = Math.cos(this.h);
@@ -94,9 +103,12 @@ export class Scooter implements Body {
 
     // Right is right even while bouncing backwards off a wall.
     const authority = clamp(Math.abs(this.forward) / S.steerFullAt, S.pivot, 1);
-    // A little less steering at top speed keeps straights calm; drifting ignores it.
-    const calm = wantDrift ? 1 : 1 - 0.16 * clamp((this.forward - 10) / 14, 0, 1);
-    const turn = (wantDrift ? S.driftTurn : S.turn) * this.turnMul * calm;
+    // Plain steering is a wide bend and the drift is a sharp one. The drift bites at once and lets go gently, so the nose never snaps.
+    this.bite = wantDrift ? 1 : Math.max(0, this.bite - dt / S.driftEase);
+    const plain = plainTurn(this.speed);
+    let turn = (plain + (S.driftTurn - plain) * this.bite) * this.turnMul;
+    // The nose may only run so far ahead of the slide: a drift held too long keeps circling instead of spinning out.
+    if (wantDrift && this.steer * this.slip < 0 && this.speed > 4) turn *= 1 - S.spinGuard[2] * clamp((Math.atan2(Math.abs(this.slip), this.forward) - S.spinGuard[0]) / (S.spinGuard[1] - S.spinGuard[0]), 0, 1);
     if (!this.alive) { this.h += this.spin * dt; this.spin *= Math.exp(-1.6 * dt); }
     else if (this.grounded) this.h -= this.steer * turn * authority * dt;
     if (this.leadT > 0 && this.alive) {

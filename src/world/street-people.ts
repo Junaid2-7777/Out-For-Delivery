@@ -37,9 +37,8 @@ const FIELD: readonly (readonly [number, number])[] = [[-1, 9.5], [1.2, -20], [0
 export class People {
   readonly list: Person[] = [];
   /** the cricket ball, and whether there is a match on */
-  readonly ball = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, live: false };
+  readonly ball = { x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, live: false };
   match = false; wedding = false;
-  readonly carried: { x: number; y: number; z: number; roll: number }[] = [];
   private runs: Run[] = [];
   private rng = new Rng(5);
   private tick = 0; private slot = 0; private waiting: { job: string | number | null; phase: string | null; door: string | null } = { job: null, phase: null, door: null }; private over = 0; private chaser = 4; private bat = 0; private march = 0;
@@ -65,14 +64,14 @@ export class People {
     for (const [axis, line, from, to] of [['x', 206.6, 137, 162], ['x', 206.6, 166, 198], ['x', 206.6, 213, 262], ['x', 231.5, 138, 188], ['x', 232.5, 219, 238], ['z', 169.5, 208, 239], ['z', 228, 208, 243], ['z', 259.5, 208, 246], ['x', 253.5, -104, -52], ['x', 203, -82, -54], ['z', -28, 206, 230], ['x', 62, 226, 262], ['x', 38, 136, 192]] as const) this.runs.push({ axis, line, from, to, market: true });
     for (let i = 0; i < AMBIENT + CUSTOMERS; i++) {
       this.list.push({
-        id: i, role: i < AMBIENT ? 'walk' : 'customer', state: 'walk', t: 0, x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, h: 0, tilt: 0, roll: 0, legs: 0, armL: 0, armR: 0, headYaw: 0,
+        id: i, role: i < AMBIENT ? 'walk' : 'customer', state: 'walk', t: 0, x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, h: 0, was: new Float64Array(7), tilt: 0, roll: 0, legs: 0, armL: 0, armR: 0, headYaw: 0,
         look: i % 3, tint: SHIRTS[i % SHIRTS.length], shown: false, vy: 0, vx: 0, vz: 0, run: null, dir: 1, pace: 1, phase: i, homeX: 0, homeZ: 0, job: 0, aimH: 0,
       });
     }
   }
 
   reset(ctx: GameCtx): void {
-    this.rng = new Rng(ctx.run.seed ^ 0x3c3c); this.match = this.wedding = false; this.waiting.job = this.waiting.phase = this.waiting.door = null; this.carried.length = 0; this.over = 2; this.ball.live = false;
+    this.rng = new Rng(ctx.run.seed ^ 0x3c3c); this.match = this.wedding = false; this.waiting.job = this.waiting.phase = this.waiting.door = null; this.over = 2; this.ball.live = false;
     for (const p of this.list) {
       p.role = p.id < AMBIENT ? 'walk' : 'customer'; p.state = 'walk'; p.y = p.vy = p.tilt = p.roll = 0; p.shown = false; p.look = this.rng.int(0, 2); p.tint = this.rng.pick(SHIRTS);
       if (p.role === 'walk') this.stroll(ctx, p, true);
@@ -127,12 +126,13 @@ export class People {
   }
 
   private cricket(ctx: GameCtx, dt: number): void {
-    const b = this.ball, t0 = this.over, bowler = this.list[AMBIENT - 2], batter = this.list[AMBIENT - 1];
+    const b = this.ball; b.px = b.x; b.py = b.y; b.pz = b.z;
+    const t0 = this.over, bowler = this.list[AMBIENT - 2], batter = this.list[AMBIENT - 1];
     this.over += dt; this.bat = Math.max(0, this.bat - dt * 3);
     const T = this.over % 9;
     if (T < t0 % 9) { b.live = false; this.chaser = 0; bowler.homeZ = PITCH.z - 20; } // back to his mark
     if (T > 2 && T < 4) bowler.homeZ = PITCH.z - 20 + (T - 2) * 5.5;
-    if (T >= 4 && t0 % 9 < 4) { b.live = true; b.x = bowler.x; b.y = 2; b.z = bowler.z; b.vx = (batter.x - b.x) / 1.05; b.vz = (PITCH.z + 8.8 - b.z) / 1.05; b.vy = 1.4; bowler.t = 0.5; }
+    if (T >= 4 && t0 % 9 < 4) { b.live = true; b.x = b.px = bowler.x; b.y = b.py = 2; b.z = b.pz = bowler.z; b.vx = (batter.x - b.x) / 1.05; b.vz = (PITCH.z + 8.8 - b.z) / 1.05; b.vy = 1.4; bowler.t = 0.5; }
     if (T >= 5.05 && t0 % 9 < 5.05 && b.live) {
       const a = this.rng.range(-1.3, 1.3), v = this.rng.range(9, 15); this.bat = 1;
       b.vx = Math.sin(a) * v; b.vz = -Math.cos(a) * v * (this.rng.chance(0.25) ? -0.4 : 1); b.vy = this.rng.range(3, 9);
@@ -176,13 +176,15 @@ export class People {
   // ------------------------------------------------------------ step
 
   step(ctx: GameCtx, dt: number): void {
-    for (const p of this.list) { p.px = p.x; p.py = p.y; p.pz = p.z; }
+    const { list } = this;
+    for (let i = 0; i < list.length; i++) { const p = list[i]; p.px = p.x; p.py = p.y; p.pz = p.z; const w = p.was; w[0] = p.h; w[1] = p.tilt; w[2] = p.roll; w[3] = p.legs; w[4] = p.armL; w[5] = p.armR; w[6] = p.headYaw; }
     this.tick++; this.customer(ctx);
     if (this.wedding) this.march += dt;
     if (this.match) this.cricket(ctx, dt);
     if (dt !== this.dt) { this.dt = dt; this.k7 = damp(7, dt); this.k9 = damp(9, dt); this.k12 = damp(12, dt); this.k14 = damp(14, dt); this.k30 = damp(30, dt); }
     this.lookout(ctx);
-    for (const p of this.list) {
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
       if (p.role === 'walk' && (this.tick + p.id * 7) % 90 === 0 && (!p.shown || this.spent(ctx, p))) this.stroll(ctx, p, false);
       if (!p.shown) continue;
       if (p.state !== 'dive' && (this.tick + p.id) % 3 === 0) this.watch(p);
@@ -196,8 +198,9 @@ export class People {
   private lookout(ctx: GameCtx): void {
     const pl = ctx.player; this.foeN = 0;
     this.foe(pl.x, pl.z, pl.vx, pl.vz, 0.65);
-    for (const c of ctx.chasers) if (!c.dead) this.foe(c.x, c.z, c.vx, c.vz, c.r);
-    for (const v of ctx.vehicles) if ((v as RailVehicle).loose) this.foe(v.x, v.z, v.vx, v.vz, v.r + v.halfLen * 0.6);
+    const { chasers, vehicles } = ctx;
+    for (let i = 0; i < chasers.length; i++) { const c = chasers[i]; if (!c.dead) this.foe(c.x, c.z, c.vx, c.vz, c.r); }
+    for (let i = 0; i < vehicles.length; i++) { const v = vehicles[i] as RailVehicle; if (v.loose) this.foe(v.x, v.z, v.vx, v.vz, v.r + v.halfLen * 0.6); }
   }
   private foe(x: number, z: number, vx: number, vz: number, r: number): void {
     const sp = hyp(vx, vz); if (sp < 2.2) return;
@@ -252,7 +255,7 @@ export class People {
       case 'idle': armR = Math.sin(T) * 0.06; break;
       case 'field': speed = this.stand(p, dt, pl.x, pl.z); if (p.role === 'guest') { const beat = Math.sin(ctx.time * 7 + p.job); roll = beat * 0.12; armL = p.job % 3 === 1 ? -2.6 + beat * 0.4 : -0.3; armR = p.job % 4 === 0 ? -1.5 : beat * 0.5 - 1.2; p.y = Math.max(p.y, Math.abs(beat) * 0.09); }
         else if (p.job === 0) { armL = armR = -0.6 - this.bat * 1.9; tilt = 0.22; } else if (p.job === 1 && p.t > 0) { p.t -= dt; armR = -3 + (0.5 - p.t) * 5; } else if (speed < 0.5) { tilt = 0.16; armL = armR = -0.45; } break;
-      case 'walk': speed = this.saunter(p, dt); break;
+      case 'walk': this.saunter(p, dt); speed = this.went; break;
     }
     if (p.state !== 'dive' && (p.y > 0 || p.vy > 0)) { p.vy -= GRAVITY * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; } }
     if (p.off) return; // far outside the picture: where they are matters, how they stand does not
@@ -263,8 +266,9 @@ export class People {
     const dx = pl.x - p.x, dz = pl.z - p.z, look = dx * dx + dz * dz < 150 ? clamp(angleDelta(p.h, Math.atan2(dx, dz)), -1.1, 1.1) : Math.sin(T * 0.6) * 0.4;
     p.headYaw += (look - p.headYaw) * this.k7;
     // Last word on never being hit: slip aside at arm's length.
+    if (dx * dx + dz * dz > 1.01 || p.y >= 1.1) return;
     const d = hyp(dx, dz), min = 1.0;
-    if (d < min && p.y < 1.1) { const q = (min - d) / (d || 1); if (!this.move(p, -dx * q, -dz * q)) { p.y = Math.max(p.y, 0.7); if (p.state !== 'dive') { p.state = 'dive'; p.t = 0; p.vx = p.vz = 0; p.vy = 6.5; } } }
+    if (d < min) { const q = (min - d) / (d || 1); if (!this.move(p, -dx * q, -dz * q)) { p.y = Math.max(p.y, 0.7); if (p.state !== 'dive') { p.state = 'dive'; p.t = 0; p.vx = p.vz = 0; p.vy = 6.5; } } }
   }
 
   /** Moves unless a building is in the way. */
@@ -275,12 +279,16 @@ export class People {
     return ok;
   }
 
-  private walkTo(p: Person, x: number, z: number, pace: number, dt: number): number {
-    const dx = x - p.x, dz = z - p.z, d = hyp(dx, dz);
-    if (d < 0.12) return 0;
-    const s = Math.min(pace, d / dt);
-    this.move(p, (dx / d) * s * dt, (dz / d) * s * dt); p.aimH = Math.atan2(dx, dz);
-    return s;
+  private walkTo(p: Person, x: number, z: number, pace: number, dt: number): number { this.toX = x; this.toZ = z; this.walk(p, pace, dt); return this.went; }
+  /** Where walk() is bound, and the speed it managed. Fields, because two dozen people walk on every step and numbers passed between functions are garbage. */
+  private toX = 0.5; private toZ = 0.5; private went = 0.5;
+  private walk(p: Person, pace: number, dt: number): void {
+    const dx = this.toX - p.x, dz = this.toZ - p.z, d = hyp(dx, dz);
+    if (d < 0.12) { this.went = 0; return; }
+    const s = Math.min(pace, d / dt), mx = (dx / d) * s * dt, mz = (dz / d) * s * dt;
+    if (this.map.tileAt(p.x + mx, p.z) >= 0) p.x += mx;
+    if (this.map.tileAt(p.x, p.z + mz) >= 0) p.z += mz;
+    p.aimH = Math.atan2(dx, dz); this.went = s;
   }
 
   private stand(p: Person, dt: number, px: number, pz: number): number {
@@ -293,12 +301,13 @@ export class People {
     return s;
   }
 
-  private saunter(p: Person, dt: number): number {
-    const r = p.run; if (!r) return 0;
+  private saunter(p: Person, dt: number): void {
+    const r = p.run; if (!r) { this.went = 0; return; }
     const a = r.axis === 'x' ? p.x : p.z, line = r.axis === 'x' ? p.homeZ : p.homeX;
     if ((a > r.to - 0.3 && p.dir > 0) || (a < r.from + 0.3 && p.dir < 0)) p.dir = -p.dir;
     // Aim a few steps ahead on the line, so anyone knocked off it wanders back.
     const t = clamp(a + p.dir * 2.5, r.from, r.to);
-    return this.walkTo(p, r.axis === 'x' ? t : line, r.axis === 'x' ? line : t, p.pace, dt);
+    if (r.axis === 'x') { this.toX = t; this.toZ = line; } else { this.toX = line; this.toZ = t; }
+    this.walk(p, p.pace, dt);
   }
 }

@@ -92,6 +92,9 @@ export class UI {
     this.menu = new Menu(store, { choose: (m) => this.begin(m), open: (t) => this.openTab(t), blip: (kind) => ctx.bus.emit('uiBlip', { kind }), honk: () => actions.honk() });
     this.menu.root.addEventListener('pointerdown', () => { if (this.booting) this.queue(); });
     this.base.insertBefore(this.menu.root, this.layer); this.menu.layout(innerWidth, innerHeight);
+    // Whether the truck stands in the way of the ride, kept as a class: asking the whole tree with :has() is paid for on every change below it.
+    const gate = this.menu.root, gated = () => { this.base.classList.toggle('gated', !gate.hidden); this.base.classList.toggle('parting', gate.classList.contains('leaving')); };
+    new MutationObserver(gated).observe(gate, { attributes: true, attributeFilter: ['hidden', 'class'] }); gated();
     this.base.append(this.atlas.root, this.intro.root);
     this.atlas.warm(ctx.map);
     this.nav = new Nav((kind) => ctx.bus.emit('uiBlip', { kind }));

@@ -9,7 +9,8 @@ import { ActorViews } from './render/views';
 import { Fx } from './render/fx';
 import { Night } from './render/night';
 import { Toys } from './render/toys';
-import { toyFor } from './play/progress';
+import { liveryFor, toyFor } from './play/progress';
+import { rehearsePrint, rehearseScene, rehearseTurn } from './render/rehearse';
 import { District } from './render/district';
 import { RedLight } from './render/redlight';
 import { Markers } from './render/markers';
@@ -18,6 +19,7 @@ import { hasWebGL2, showNotice } from './render/notice';
 import { SPECS } from './world/traffic';
 import { GameAudio } from './audio/audio';
 import { UI } from './ui/ui';
+import { LAST, RIDE, printSwatches } from './ui/swatches';
 import { COLOURS } from './game/config';
 import type { Debrief, ModeId } from './types';
 import { clamp, damp } from './game/math';
@@ -34,12 +36,15 @@ function proofHud(): () => void {
 }
 
 async function boot(): Promise<void> {
-  if (!hasWebGL2()) { showNotice('This press needs WebGL 2', 'Out for Delivery draws its city with your graphics chip, and this browser is not letting it. Turn on hardware acceleration in the browser settings, or open the game in a recent Chrome, Edge, Firefox or Safari.', 'Try again'); return; }
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
   const params = new URLSearchParams(location.search);
   const game = new Game(), { ctx } = game, input = new Input(), rig = new ChaseCamera();
-  const stage = new Stage(canvas, rig.cam), district = new District(), red = new RedLight(ctx.map.spawn, rig.cam), calm = () => ctx.settings.reducedMotion;
-  const audio = new GameAudio(ctx);
+  // Asking a second canvas first whether WebGL 2 works costs a fifth of a second, so it is only asked once the real one has failed.
+  let stage: Stage;
+  try { stage = new Stage(canvas, rig.cam); } catch (e) { if (hasWebGL2()) throw e; showNotice('This press needs WebGL 2', 'Out for Delivery draws its city with your graphics chip, and this browser is not letting it. Turn on hardware acceleration in the browser settings, or open the game in a recent Chrome, Edge, Firefox or Safari.', 'Try again'); return; }
+  stage.renderer.debug.checkShaderErrors = import.meta.env.DEV; // each check waits for the graphics process to catch up, three times a program
+  rehearsePrint(stage);
+  const district = new District(), red = new RedLight(ctx.map.spawn, rig.cam), calm = () => ctx.settings.reducedMotion;
   let started = 0;
   const start = (mode: ModeId) => { audio.unlock(); game.start(mode); fx.reset(); markers.reset(); rig.snap(ctx); district.reset(); stage.setHeat(Math.floor(ctx.run.heat)); ui.showHud(); if (red.active) audio.signalGo(); if (red.active && !calm() && !game.autopilot) red.leave(started++ > 0); else { red.cut(rig.cam); stage.wipe(calm()); } };
   const title = () => { game.attract(); fx.reset(); markers.reset(); rig.snap(ctx); stage.setHeat(1); ui.showTitle(); stage.wipe(ctx.settings.reducedMotion); wait(); };
@@ -53,12 +58,19 @@ async function boot(): Promise<void> {
   });
   ui.rig = rig; ui.attachProof(game.writer.ledger);
 
+  // The driver has nothing to do yet and the browser mixes its inks on another thread than the page, so they are ready by the time the city is.
+  const paper = document.querySelector<HTMLElement>('#ui .ofd')!, inks = printSwatches(paper, RIDE, async () => { for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); }); // the loader itself goes first
   ui.loading(0.1);
-  await loadModels();
+  const kit = loadModels(), audio = new GameAudio(ctx); // opening the sound device holds the page up, so let the models travel meanwhile
+  await kit;
   ui.loading(0.6);
-  const night = new Night(ctx.map), city = await City.build(ctx.map, (k) => ui.loading(0.6 + 0.25 * k)), views = new ActorViews(), fx = new Fx(ctx), markers = new Markers(ctx), toys = new Toys();
+  // Everything small first, so that the driver can build its programs while the city is being laid out.
+  const night = new Night(ctx.map), views = new ActorViews(), fx = new Fx(ctx), markers = new Markers(ctx), toys = new Toys();
   game.street.build(ctx);
-  stage.scene.add(city.group, views.group, fx.group, markers.group, toys.group, game.street.group, red.group);
+  stage.scene.add(views.group, fx.group, markers.group, toys.group, game.street.group, red.group);
+  rehearseScene(stage, rig.cam); const turn = rehearseTurn(stage.renderer, rig.cam);
+  const city = await City.build(ctx.map, (k) => ui.loading(0.6 + 0.25 * k));
+  stage.scene.add(city.group);
   ui.loading(0.85);
 
   game.onOffer = (c) => (game.autopilot ? game.pick(c[0]) : ui.showPicker(c));
@@ -82,7 +94,7 @@ async function boot(): Promise<void> {
     if (a === 'pause' && (ph === 'playing' || ph === 'paused')) pause(ph === 'playing');
     if (a === 'map' && (ph === 'playing' || ph === 'paused')) ui.openMap();
   });
-  window.addEventListener('resize', () => stage.resize());
+  window.addEventListener('resize', () => stage.resize()); stage.resize(); // and once now, in case the phone was turned while the city was being built
   const away = () => { if (ctx.run.phase === 'playing' && !params.has('auto')) pause(true); };
   document.addEventListener('visibilitychange', () => { audio.sleep(document.hidden); if (document.hidden) away(); });
   window.addEventListener('blur', away);
@@ -108,7 +120,9 @@ async function boot(): Promise<void> {
   const ppos = new THREE.Vector3();
   const inked = proofHud();
   await warmUp(stage, rig.cam, Object.fromEntries(Object.entries(SPECS).map(([k, v]) => [k, v.colours])), (k) => { if (k < 1) ui.loading(0.85 + 0.15 * k); });
+  await Promise.race([inks, new Promise((ok) => setTimeout(ok, 1500))]); // a tab nobody is looking at prints nothing, and need not wait
   inked();
+  const own = game.store.data; turn(liveryFor(own.paint, own.lifetime));
   // Only now, so the warm-up has drawn everything the shot hides.
   red.dress({ rider: views.player.root, traffic: views.group, town: city.group, clear: [game.street.group, markers.group, fx.group] });
   stage.onLost = () => pause(true);
@@ -152,6 +166,8 @@ async function boot(): Promise<void> {
     if (sheet < 0.6) stage.render(rig.focus, ppos, real, clock);
   };
   requestAnimationFrame(tick);
+  // The last page's own inks are mixed while the menu waits, and never during a ride.
+  void printSwatches(paper, LAST, async () => { do await new Promise((ok) => setTimeout(ok, 350)); while (!red.active || red.leaving); });
   if (import.meta.env.DEV) Object.assign(window, { __game: game, __stage: stage, __cam: rig, __input: input, __city: city, __red: red, __start: start, THREE });
 }
 

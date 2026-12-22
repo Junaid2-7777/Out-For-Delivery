@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { EffectComposer, EffectPass, RenderPass, SMAAEffect } from 'postprocessing';
 import { COLOURS } from '../game/config';
-import { makeRig, type RigKind } from './models';
 import { hideNotice, showNotice } from './notice';
 import { impact } from './impact';
 import { afterDraw } from './photo';
@@ -20,6 +19,9 @@ const ROUND = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8),
 const HEAT_INK = [[0.47, 0.36, 0.72], [0.47, 0.36, 0.72], [0.52, 0.33, 0.66], [0.6, 0.29, 0.6], [0.66, 0.26, 0.48], [0.74, 0.21, 0.38]].map((c) => new THREE.Color(...(c as [number, number, number])));
 /** Seconds: the wave crossing the view, the wipe opening, and a punch snapping in, holding and letting go. */
 const WAVE = 0.6, WIPE = 0.26, PUNCH = [0.04, 0.16, 0.28] as const;
+
+/** None of what the smoothing reads has mip levels. Asking for the level spares Direct3D the screen derivatives, which make it run branches it could skip. */
+const FLAT_LOOKUP = '#undef texture2D\n#define texture2D(map, at) textureLod(map, at, 0.0)\n';
 
 export type { Tier };
 
@@ -65,11 +67,26 @@ export class Stage {
     this.composer = new EffectComposer(this.renderer, { frameBufferType: half ? THREE.HalfFloatType : THREE.UnsignedByteType, multisampling: 0 });
     // Only the city needs the range above white. What the print pass hands to the smoothing is what the screen shows, in half the memory traffic.
     if (half) { const out = this.composer.outputBuffer.texture; out.type = THREE.UnsignedByteType; out.colorSpace = THREE.SRGBColorSpace; }
-    this.composer.addPass(new RenderPass(this.scene, camera));
+    const town = new RenderPass(this.scene, camera), smooth = new SMAAEffect();
+    town.clear = false; // three clears for the background colour anyway, and a tiled phone GPU pays for each time
+    this.composer.addPass(town);
     this.composer.addPass(new EffectPass(camera, this.print));
-    this.composer.addPass((this.smaa = new EffectPass(camera, new SMAAEffect())));
+    this.composer.addPass((this.smaa = new EffectPass(camera, smooth)));
+    for (const m of [smooth.edgeDetectionMaterial, smooth.weightsMaterial, this.smaa.fullscreenMaterial as THREE.ShaderMaterial]) m.fragmentShader = FLAT_LOOKUP + m.fragmentShader;
+    this.oneDepth();
     this.guard(canvas);
     this.use(this.auto.step);
+  }
+
+  /**
+   * The composer copies the whole depth buffer every frame, in case a pass writes to the one it reads. Here only the city writes depth
+   * and only the print reads it, from the other buffer, so it reads the original: no copy, and two full-size depth textures fewer.
+   */
+  private oneDepth(): void {
+    const c = this.composer as unknown as { inputBuffer: THREE.WebGLRenderTarget; outputBuffer: THREE.WebGLRenderTarget; depthRenderTarget: THREE.WebGLRenderTarget; blitDepthBuffer: () => void; passes: { setDepthTexture(t: THREE.Texture | null): void }[] };
+    const out = c.outputBuffer; out.depthTexture?.dispose(); out.depthTexture = null; out.depthBuffer = false;
+    c.blitDepthBuffer = () => {}; c.depthRenderTarget.setSize = () => {}; c.depthRenderTarget.dispose();
+    for (const p of c.passes) p.setDepthTexture(c.inputBuffer.depthTexture);
   }
 
   /** three restores itself once the browser hands the context back; until then, say so instead of freezing. */
@@ -81,29 +98,6 @@ export class Stage {
       late = window.setTimeout(() => showNotice('The press jammed', 'Your graphics chip has not come back. A reload will fix it, and your best scores are safe.', 'Reload'), 6000);
     });
     canvas.addEventListener('webglcontextrestored', () => { clearTimeout(late); hideNotice(); this.sun.shadow.needsUpdate = true; this.use(this.step, true); });
-  }
-
-  /**
-   * Draws one of everything behind the loader. Programs, shadow programs and vertex buffers are only truly built
-   * at the first draw, so without this the first dog, the first wreck and the first bus each cost a visible stutter.
-   */
-  warm(tints: Partial<Record<RigKind, readonly number[]>>): void {
-    const cast = new THREE.Group(), back: (() => void)[] = [];
-    for (const k of ['cop', 'rival', 'uncle', 'dog', 'cow', 'train'] as const) cast.add(makeRig(k).root);
-    for (const [k, list] of Object.entries(tints)) for (const c of list) cast.add(makeRig(k as RigKind, c).root);
-    for (let i = 0; i < 5; i++) cast.add(makeRig('dog').root); // every coat
-    this.scene.add(cast);
-    this.scene.traverse((o) => {
-      const m = o as THREE.InstancedMesh, { visible, frustumCulled } = o, count = m.count;
-      o.visible = true; o.frustumCulled = false; if (m.isInstancedMesh && !count) m.count = 1;
-      back.push(() => { o.visible = visible; o.frustumCulled = frustumCulled; if (m.isInstancedMesh) m.count = count; });
-    });
-    PRINT.uBlowBy.value.z = impact.u.uBlow.value = 1; // the first big hit must not be the first time its branch runs
-    this.composer.render(0);
-    const gl = this.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); // wait for the driver
-    PRINT.uBlowBy.value.z = impact.u.uBlow.value = 0;
-    for (const f of back) f();
-    this.scene.remove(cast);
   }
 
   setTier(t: Tier): void { this.tier = t; this.use(this.steps.findIndex((s) => s.name === t)); }

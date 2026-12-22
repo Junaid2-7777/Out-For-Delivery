@@ -55,11 +55,14 @@ src/
     toys.ts            prizes worn on the scooter: kite, rangoli tyres, nodding dog, ribbons
   ui/
     hud.ts             order card, heat, earnings, bars, arrows
+    live.ts            per-frame writes: flags, bars, running figures, tab places
     callout.ts         meetings, flame words, lost segments, banners, places
     summary.ts         shift summary, reviews, grudges
     menu.ts            title, mode select, settings
   audio/
-    engine.ts          engine, skid, impacts, horn, siren
+    audio.ts           engine, skid, siren, buses, who hears what and when
+    sfx.ts, takes.ts   every effect in its versions, and the pack they are dealt from
+    city.ts            what each district sounds like by day and by night
   ai/
     client.ts          queue, timeout, validation, fallback
     schema.ts          request and response shapes, fixed lists
@@ -83,7 +86,9 @@ the cow and the train).
 - Fixed simulation step at **120 Hz**, with an accumulator.
 - Frame time is clamped to 0.25 s so a stalled tab cannot explode the
   simulation.
-- Rendering interpolates between the previous and current state.
+- Rendering interpolates between the previous and current state. That goes for
+  limbs, flying furniture, carried umbrellas and the cricket gear too: at uneven
+  frame times, anything drawn straight from the last step shakes.
 - Hit-stop and slow motion scale the simulation's time, not the renderer's.
 
 ## Physics
@@ -171,7 +176,14 @@ post:        one EffectPass: bloom (mipmap blur, intensity 0.6, threshold 0.9),
 - **Shader branches:** no `fwidth` and no plain `texture2D` inside an optional
   effect. Either one makes Direct3D run the branch on every frame; removing them
   took the idle print effects from 3 to 5 ms down to about 1 ms.
-- **Warm-up:** `Stage.warm()` draws one of everything behind the loader.
+- **Warm-up:** `warmUp()` (`render/warm.ts`) draws one of everything behind the loader. Shader programs are asked for as early as their parts exist (`render/rehearse.ts`), so the driver builds them while the city is laid out. The browser's own paint programs are warmed too: `ui/swatches.ts` prints each kind of paint once, all but clear, the ride's behind the loader and the last page's while the menu waits. A new kind of paint in the HUD (a gradient on a tilted box, a shape cut by a tilted window) needs a patch there, or its first use stops a frame for up to 0.2 s.
+- **One depth buffer:** the print pass reads the depth the city was drawn with.
+  The composer's own copy of it, made every frame, is switched off
+  (`Stage.oneDepth()`). With the smoothing reading at mip level 0 and the cloud
+  noise coming from a lookup, GPU time in fixed
+  views fell by 12 to 18% on the integrated Radeon, with the same picture.
+- **Sun materials:** plain, skinned and instanced meshes each have their own
+  shadow material (`sunMaterial()`), so three.js never looks a program up in play.
 - **Lost GPU or no WebGL 2:** `render/notice.ts` says so in plain words. After a
   lost context the run pauses and the picture comes back by itself.
 

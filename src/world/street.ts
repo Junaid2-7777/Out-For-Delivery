@@ -8,7 +8,7 @@ import { inkMaterial } from '../render/print';
 import { collideBodies } from './collide';
 import { HALF_H, SOUTH, colX, rowZ } from './map';
 import { Crowd, sendFirst } from './street-crowd';
-import { AMBIENT, CUSTOMERS, People } from './street-people';
+import { AMBIENT, CUSTOMERS, People, type Person } from './street-people';
 import { Furniture } from './street-props';
 import { HAZARDS } from './traffic-lanes';
 import type { RailVehicle } from './traffic';
@@ -95,7 +95,7 @@ export class StreetLife implements System {
         ctx.bus.emit('impact', { x: hit.x, z: hit.z, strength: hit.speed, with: 'cow', nx: hit.nx, nz: hit.nz, heavy: hit.speed > CFG.scooter.heavyHit });
       }
     }
-    for (const k of ctx.chasers) if (!k.dead && Math.abs(k.x - c.x) < 3 && Math.abs(k.z - c.z) < 3) collideBodies(k, c, 0.3);
+    for (let i = 0; i < ctx.chasers.length; i++) { const k = ctx.chasers[i]; if (Math.abs(k.x - c.x) < 3 && Math.abs(k.z - c.z) < 3 && !k.dead) collideBodies(k, c, 0.3); }
     c.vx = c.vz = 0;
   }
 
@@ -112,9 +112,9 @@ export class StreetLife implements System {
   /** Once per rendered frame. */
   update(ctx: GameCtx, dt: number): void {
     if (!this.crowd || !this.people) return;
-    const p = ctx.player, cx = p.x + p.vx * CFG.camera.lookAhead, cz = p.z + p.vz * CFG.camera.lookAhead, held = this.people.carried;
+    const p = ctx.player, cx = p.x + p.vx * CFG.camera.lookAhead, cz = p.z + p.vz * CFG.camera.lookAhead, { held } = this;
     held.length = 0;
-    if (this.people.wedding) for (const g of this.people.list) if (g.role === 'guest' && g.job % 4 === 0 && g.state === 'field') held.push({ x: g.x + 0.35, y: 0.55 + g.y, z: g.z, roll: g.roll * 0.8 });
+    if (this.people.wedding) for (const g of this.people.list) if (g.role === 'guest' && g.job % 4 === 0 && g.state === 'field') held.push(g);
     this.furniture!.draw(cx, cz, held); this.crowd.draw(this.people.list, cx, cz);
     const c = this.cowRig!.root; c.position.set(this.cow.x, 0, this.cow.z); c.rotation.y = this.cow.h;
     const mx = this.cow.x - cx, mz = this.cow.z - cz; c.visible = Math.abs(across(mx, mz)) < 60 && Math.abs(downward(mx, mz)) < 50 * FRAME.tall;
@@ -139,16 +139,18 @@ export class StreetLife implements System {
     return n + 1;
   }
   private v3 = new THREE.Vector3(); private at = { x: 0, y: 0, z: 0 };
+  /** the wedding guests who carry an umbrella */
+  private held: Person[] = [];
 
   /** Brake lamps, indicators and horn marks for every vehicle in shot: one draw call. */
   private light(ctx: GameCtx, cx: number, cz: number): void {
     let n = 0;
     const flash = (ctx.time * 2.6) % 1 < 0.55, ink = this.lampInk, at = this.at, a = FRAME.mix;
-    for (const v of ctx.vehicles as RailVehicle[]) {
-      if (!v.brake && !v.blink && v.honk <= 0) continue;
+    for (let i = 0; i < ctx.vehicles.length; i++) {
+      const v = ctx.vehicles[i] as RailVehicle; if (!v.brake && !v.blink && v.honk <= 0) continue;
       const down = downward(v.x - cx, v.z - cz);
       if (Math.abs(across(v.x - cx, v.z - cz)) > 60 || down > 32 * FRAME.tall || down < -48 * FRAME.tall) continue;
-      const [rear, front, half, up] = LAMPS[v.kind], h = lerpAngle(v.ph, v.h, a), fx = Math.sin(h), fz = Math.cos(h), two = half > 0.2;
+      const lamp = LAMPS[v.kind], rear = lamp[0], front = lamp[1], half = lamp[2], up = lamp[3], h = lerpAngle(v.ph, v.h, a), fx = Math.sin(h), fz = Math.cos(h), two = half > 0.2;
       at.x = lerp(v.px, v.x, a); at.y = lerp(v.py, v.y, a); at.z = lerp(v.pz, v.z, a); // bolted to the body as it is drawn
       if (v.brake && v.kind !== 'cyclist') for (let s = two ? -1 : 1; s <= 1; s += 2) n = this.box(n, at, fx, fz, rear, two ? s * half : 0, up, two ? 0.34 : 0.22, 0.2, 0.12, ink.red);
       if (v.blink && flash && v.kind !== 'cyclist') for (let s = -1; s <= 1; s += 2) {
@@ -160,8 +162,13 @@ export class StreetLife implements System {
     }
     const b = this.people!.ball;
     if (this.people!.match) {
-      if (b.live) n = this.box(n, b, 0, 1, 0, 0, 0.1, 0.24, 0.24, 0.24, ink.ball);
-      const bat = this.people!.list[AMBIENT - 1]; if (bat.state === 'field') n = this.box(n, bat, Math.sin(bat.h), Math.cos(bat.h), 0.55, -0.2, 0.75 - bat.armR * 0.12, 0.16, 0.16, 1.0, ink.cream, bat.armR * 0.7);
+      at.x = lerp(b.px, b.x, a); at.y = lerp(b.py, b.y, a); at.z = lerp(b.pz, b.z, a);
+      if (b.live) n = this.box(n, at, 0, 1, 0, 0, 0.1, 0.24, 0.24, 0.24, ink.ball);
+      const bat = this.people!.list[AMBIENT - 1]; if (bat.state === 'field') { // in the batter's hands, as he is drawn
+        const h = lerpAngle(bat.was[0], bat.h, a), arm = lerp(bat.was[5], bat.armR, a);
+        at.x = lerp(bat.px, bat.x, a); at.y = lerp(bat.py, bat.y, a); at.z = lerp(bat.pz, bat.z, a);
+        n = this.box(n, at, Math.sin(h), Math.cos(h), 0.55, -0.2, 0.75 - arm * 0.12, 0.16, 0.16, 1.0, ink.cream, arm * 0.7);
+      }
     }
     const l = this.lamps!; l.count = n; l.visible = n > 0; if (n) { sendFirst(l.instanceMatrix, n); sendFirst(l.instanceColor!, n); }
   }

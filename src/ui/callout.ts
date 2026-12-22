@@ -3,7 +3,8 @@ import type { ActiveOrder, ChaserKind, GameCtx, RunState } from '../types';
 import type { Store } from '../save/store';
 import { clamp } from '../game/math';
 import { KIND_COLOUR, PORTRAIT } from './art';
-import { OUT, el, isCalm, num, play } from './dom';
+import { OUT, el, isCalm, play } from './dom';
+import { bar, digits, flag } from './live';
 import { HEAT_WORDS, KIND_LINE, KIND_WORDS, esc, money } from './words';
 
 export const SLAM = 'cubic-bezier(.2,1.5,.35,1)';
@@ -76,7 +77,7 @@ export class Callouts {
   small = false;
   private news: Lane; private side: Lane;
   private met = new Set<ChaserKind>(); private lines = new Map<ChaserKind, string>();
-  private top = 0; private until = 0; private total = 1; private special = '';
+  private top = 0; private until = 0; private total = 1; private special = ''; private pays = (n: number): string => `${n} s, Rs ${this.prize}`; private prize = '';
 
   constructor(private ctx: GameCtx, private store: Store, private riding: () => boolean) {
     this.news = new Lane(this.notices, { transform: 'translateY(-60%) scale(.9)' }, true);
@@ -134,7 +135,7 @@ export class Callouts {
   private lateShift(kind: ChaserKind, name: string, call: string, seconds: number, reward: number): void {
     this.special = name; this.total = Math.max(1, seconds); this.until = this.ctx.run.time + seconds;
     const [i, b, s] = this.late.children as unknown as HTMLElement[];
-    i.innerHTML = PORTRAIT[kind]; i.style.background = KIND_COLOUR[kind]; b.textContent = name; s.dataset.pay = money(reward); this.late.hidden = false;
+    i.innerHTML = PORTRAIT[kind]; i.style.background = KIND_COLOUR[kind]; b.textContent = name; this.prize = money(reward); this.late.hidden = false; digits(s, -1, () => '');
     const rest = call.startsWith(name) ? call.slice(name.length).replace(/^[\s!:.,]+/, '') : call;
     this.side.push({ prio: 3, hold: 2.4, ttl: 4, enter: (n) => this.slide(n), make: () => this.plate(kind, `${name}!`, `Survive ${Math.round(seconds)} s for <mark>Rs ${money(reward)}</mark>`, rest ? `<em>${esc(rest)}</em>` : '') });
   }
@@ -144,8 +145,8 @@ export class Callouts {
     this.news.step(dt, quiet || mum || (this.small && this.side.busy)); this.side.step(dt, quiet);
     if (this.until) {
       const left = Math.max(0, this.until - this.ctx.run.time);
-      num(this.late.children[2], Math.ceil(left), (n) => `${n} s, Rs ${(this.late.children[2] as HTMLElement).dataset.pay}`);
-      num(this.late.children[3], Math.ceil(left * 4), () => ''); (this.late.children[3] as HTMLElement).style.transform = `scaleX(${(left / this.total).toFixed(2)})`;
+      digits(this.late.children[2], Math.ceil(left), this.pays); bar(this.late.children[3] as HTMLElement, '--v', left / this.total, 400);
+      flag(this.late, 'under', !!this.notices.firstElementChild);
     }
   }
   hush(): void { this.news.hush(1); }

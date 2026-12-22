@@ -38,6 +38,24 @@ export function withCoarse(g: THREE.BufferGeometry, cell: number): THREE.BufferG
   return out;
 }
 
+const inSun = new Map<string, THREE.MeshDepthMaterial>();
+/**
+ * three draws every shadow with one material, and looks its program up again whenever a plain, a skinned and an instanced mesh take turns.
+ * One each and nothing is looked up. The colour of a shadow map is never read, so none is written.
+ */
+export function sunMaterial(kind: 'plain' | 'skinned' | 'many' | 'inked'): THREE.MeshDepthMaterial {
+  let m = inSun.get(kind); if (!m) { inSun.set(kind, (m = new THREE.MeshDepthMaterial())); m.colorWrite = false; }
+  return m;
+}
+/** Gives everything in a scene that throws a shadow, and has no way of its own to, the material for its kind. */
+export function dressForSun(scene: THREE.Object3D): void {
+  scene.traverse((o) => {
+    const m = o as THREE.InstancedMesh; if (!m.isMesh || !m.castShadow) return;
+    if (m.customDepthMaterial) { m.customDepthMaterial.colorWrite = false; return; }
+    m.customDepthMaterial = sunMaterial((o as THREE.SkinnedMesh).isSkinnedMesh ? 'skinned' : m.isInstancedMesh ? (m.instanceColor ? 'inked' : 'many') : 'plain');
+  });
+}
+
 /** The camera sees the first `full` vertices, the sun sees the `cast` ones after them. */
 export function castCoarse(mesh: THREE.Mesh, full: number, cast: number): void {
   mesh.geometry.setDrawRange(0, full);

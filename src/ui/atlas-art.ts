@@ -97,7 +97,8 @@ export class Pen {
   dots(colour: string, cover: number, pitch = 2.3): CanvasPattern {
     const id = `${colour} ${cover} ${pitch}`, had = this.made.get(id); if (had) return had;
     const n = Math.max(4, Math.round(pitch * this.k)), t = document.createElement('canvas'); t.width = t.height = n;
-    const q = t.getContext('2d')!; q.fillStyle = colour; q.beginPath();
+    const q = t.getContext('2d', { willReadFrequently: true })!; q.fillStyle = colour; // kept off the graphics card: the sheet is not on it either, and every fill would wait for a copy
+    q.beginPath();
     for (const [x, y] of [[0, 0], [n, 0], [0, n], [n, n], [n / 2, n / 2]]) { q.moveTo(x, y); q.arc(x, y, n * cover * 0.5, 0, 7); }
     q.fill();
     const p = this.g.createPattern(t, 'repeat')!; p.setTransform(new DOMMatrix().scale(1 / this.k)); this.made.set(id, p); return p;
@@ -427,9 +428,10 @@ function legend(p: Pen, sh: Sheet): void {
 }
 
 /** One key mark, centred, about 2r tall. Shared by the legend and the live layer. */
+const cut = new Map<string, Path2D>(); // each outline is parsed once
 export function mark(g: G2, kind: string, r: number): void {
   g.save(); g.scale(r, r); g.lineJoin = g.lineCap = 'round'; g.strokeStyle = C.ink; g.lineWidth = 0.22;
-  const line = (d: string, fill: string | null, w = 0.22, c = C.ink) => { const q = new Path2D(d); if (fill) { g.fillStyle = fill; g.fill(q); } if (w) { g.lineWidth = w; g.strokeStyle = c; g.stroke(q); } };
+  const line = (d: string, fill: string | null, w = 0.22, c = C.ink) => { let q = cut.get(d); if (!q) cut.set(d, (q = new Path2D(d))); if (fill) { g.fillStyle = fill; g.fill(q); } if (w) { g.lineWidth = w; g.strokeStyle = c; g.stroke(q); } };
   if (kind === 'you') { line('M0 -1.150L.95 .95L0 .5L-.95 .95Z', C.pink, 0.55, C.cream); line('M0 -1.150L.95 .95L0 .5L-.95 .95Z', C.pink, 0.2); }
   else if (kind === 'up') { line('M-.95 -.300H.95L.75 1H-.75Z', C.marigold); line('M-.5 -.300V-.600a.5 .5 0 0 1 1 0V-.300', null, 0.26); line('M-.42 .22H.42', null, 0.2, C.cream); }
   else if (kind === 'drop') { line('M-.9 -.150L0 -1L.9 -.150V.95H-.9Z', C.mint); line('M-.25 .95V.25H.25V.95', C.ink, 0); }

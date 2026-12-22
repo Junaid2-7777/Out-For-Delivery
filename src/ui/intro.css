@@ -55,7 +55,7 @@
 .calm .lesson *, .calm .lesson *::after { animation: none; }
 .teaching .hud .pop { bottom: 6.4rem; } 
 .coarse .lesson { bottom: calc(15.5rem + env(safe-area-inset-bottom, 0px)); }
-@media (max-width: 700px) { .lesson, .coarse .lesson { bottom: calc(11.4rem + env(safe-area-inset-bottom, 0px)); font-size: 1.35rem; gap: .6rem; padding: .6rem 1rem .5rem .7rem; } .lesson small { font-size: 1.05rem; } .ls-thumb { width: 4.4rem; } .ls-tick { width: 3.2rem; right: -.4rem; } .teaching .hud .pop { bottom: calc(16.2rem + env(safe-area-inset-bottom, 0px)) !important; } .ofd:has(.held:not([hidden])) .lesson { bottom: calc(14.8rem + env(safe-area-inset-bottom, 0px)); } }
+@media (max-width: 700px) { .lesson, .coarse .lesson { bottom: calc(11.4rem + env(safe-area-inset-bottom, 0px)); font-size: 1.35rem; gap: .6rem; padding: .6rem 1rem .5rem .7rem; } .lesson small { font-size: 1.05rem; } .ls-thumb { width: 4.4rem; } .ls-tick { width: 3.2rem; right: -.4rem; } .teaching .hud .pop { bottom: calc(16.2rem + env(safe-area-inset-bottom, 0px)) !important; } .ofd.kitted .lesson { bottom: calc(14.8rem + env(safe-area-inset-bottom, 0px)); } }
 @media (min-width: 501px) and (max-height: 500px) { .lesson, .coarse .lesson { bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); left: 46%; font-size: 1.35rem; padding: .5rem 1rem .4rem .7rem; } .ls-thumb { width: 4.4rem; } .teaching .hud .pop { bottom: calc(5rem + env(safe-area-inset-bottom, 0px)) !important; } }
 
 @media (max-width: 700px), (max-height: 500px) { .teaching .hud .place { visibility: hidden; } }

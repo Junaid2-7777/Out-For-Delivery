@@ -6,8 +6,8 @@
  .free:not(.port) .hd-ev { top: 0; }
 
 /* the late-shift clock hangs under the heat bars; a line of news covers it for a moment */
-.late-chip { left: 50%; top: calc(var(--p) * 27); transform: translateX(-50%); display: flex; align-items: center; gap: calc(var(--p) * 8); background: var(--paper); height: calc(var(--p) * 34); padding: 0 calc(var(--p) * 12) calc(var(--p) * 3) 0; white-space: nowrap; overflow: hidden; } .late-chip i { align-self: stretch; margin-bottom: calc(var(--p) * -3); width: calc(var(--p) * 36); padding: 2px 3px 0; } .late-chip svg { width: 100%; } .late-chip b { font: 700 max(16px, calc(var(--p) * 20))/1 'Passion One', sans-serif; padding-top: .15em; } .late-chip span { font: 600 max(15px, calc(var(--p) * 18))/1 Khand, sans-serif; padding-top: .2em; } .late-chip u { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--p) * 4); background: var(--red); transform-origin: 0 0; }
-.hud:has(.hd-say) .late-chip { opacity: 0; } .land .late-chip { top: 24px; left: var(--hx); } .port .late-chip { left: calc(var(--p) * 36); top: calc(var(--p) * 142 + var(--st)); transform: none; }
+.late-chip { left: 50%; top: calc(var(--p) * 27); transform: translateX(-50%); display: flex; align-items: center; gap: calc(var(--p) * 8); background: var(--paper); height: calc(var(--p) * 34); padding: 0 calc(var(--p) * 12) calc(var(--p) * 3) 0; white-space: nowrap; overflow: hidden; } .late-chip > i { align-self: stretch; margin-bottom: calc(var(--p) * -3); width: calc(var(--p) * 36); padding: 2px 3px 0; } .late-chip svg { width: 100%; } .late-chip b { font: 700 max(16px, calc(var(--p) * 20))/1 'Passion One', sans-serif; padding-top: .15em; } .late-chip span { font: 600 max(15px, calc(var(--p) * 18))/1 Khand, sans-serif; padding-top: .2em; } .late-chip .dg { width: .46em; } .late-chip u { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--p) * 4); background: var(--red); transform: scaleX(var(--v, 1)); transform-origin: 0 0; }
+.hud .late-chip.under { opacity: 0; } .land .late-chip { top: 24px; left: var(--hx); } .port .late-chip { left: calc(var(--p) * 36); top: calc(var(--p) * 142 + var(--st)); transform: none; }
 
 /* arrival plates */
 .strips { right: 0; top: 27%; z-index: 2; } .strips > * { transform-origin: 100% 50%; }
@@ -17,7 +17,7 @@
 .port .strips { top: calc(var(--p) * 188 + var(--st)); } .land .strips { right: auto; left: var(--sl); top: 104px; } .land .strips > * { transform-origin: 0 50%; }
 :is(.port, .land) .hd-arr { min-height: 60px; padding-right: 26px; } .port .hd-arr { padding-right: calc(var(--p) * 26); } :is(.port, .land) .hd-face { width: 72px; margin: -16px 6px 0 0; } :is(.port, .land) .hd-who b { font-size: 22px; } :is(.port, .land) .hd-who.long b { font-size: 18px; } :is(.port, .land) .hd-who > span { font-size: 16px; } :is(.port, .land) .hd-who em { display: none; }
 .land .hd-arr { flex-direction: row-reverse; padding: 0 0 0 14px; } .land .hd-arr::before, .land .hd-arr::after { inset: 0 18px 0 -40px; } .land .hd-arr::after { transform: translate(7px, 7px) skewX(-9deg); } .land .hd-face { margin: -16px 0 0 8px; }
-.land:has(.strips:not(:empty)) .hd-note { opacity: 0; }
+.land .hd-note.aside { opacity: 0; }
 
 /* shift goals, once, at the start */
 .hud .goals { width: calc(var(--p) * 300); } .hud .goals::before { display: none; } .hud .goals .paper-in { clip-path: none; padding-bottom: 8px; } .hud .goals header { font-size: max(15px, calc(var(--p) * 18)); padding: .35em .8em .12em; margin-bottom: 4px; } .hud .goal-ln { font-size: max(15px, calc(var(--p) * 18)); padding: .28em .8em .08em; gap: .5em; } :is(.port, .land) .goals { width: 214px; } :is(.port, .land) .goals .goal-ln b { display: none; }

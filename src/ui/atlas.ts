@@ -7,7 +7,8 @@ import type { Action } from '../game/input';
 import { VIEW, across, downward, turnTo } from '../game/view';
 import { C, FOLDS, MINI_PAD, layoutSheet, lettered, mark, paintMini, paintSheet, roadName, type G2, type Sheet } from './atlas-art';
 import { KIND_COLOUR } from './art';
-import { el, flag, isCalm } from './dom';
+import { el, isCalm } from './dom';
+import { flag } from './live';
 
 const MINI_HZ = 24, MINI_VIEW = 158; // metres across the scrap
 const OPEN = 0.72, SHUT = 0.24;
@@ -30,6 +31,8 @@ export class Atlas {
   private cv = this.root.firstElementChild as HTMLCanvasElement; private g = this.cv.getContext('2d')!;
   private map: WorldMap | null = null; private sheet: Sheet | null = null; private print: HTMLCanvasElement | null = null; private k = 5; private job: Generator<void> | null = null; private jobId = 0; private names: Name[] = []; private printed: number[][] = [];
   private ctx: GameCtx | null = null; private path: number[] = []; private onClose: (() => void) | null = null; private snap = document.createElement('canvas');
+  /** a map that lies still is drawn once: the city and its street names, the marks, and the labels. The walking route and the pins move between them. */
+  private laid: HTMLCanvasElement[] = []; private atS = 0; private atX = 0; private atY = 0; private boxes: number[][] = []; private ground = 0;
   private s = 1; private ox = 0; private oy = 0; private fit = 1; private t = 0; private closing = false; private last = 0; private w = 1; private h = 1; private dpr = 1;
   private ptr = new Map<number, { x: number; y: number }>();
 
@@ -90,7 +93,7 @@ export class Atlas {
   }
 
   resize(): void {
-    this.mw = 0;
+    this.mw = 0; this.lift();
     if (this.isOpen && this.ctx) { this.warm(this.ctx.map); while (this.job && !this.job.next().done); this.job = null; this.home(); this.shoot(); this.frame(); }
   }
 
@@ -99,11 +102,12 @@ export class Atlas {
   update(ctx: GameCtx, route: FlowField, dt: number): void {
     if (this.map !== ctx.map) this.warm(ctx.map);
     this.mt += dt; if (ctx.run.phase === 'playing') this.rode = performance.now();
+    if (this.mw < 0) return; // no scrap on this screen: hud.css hides it under thumbs and on phones
     // While the picture turns the scrap turns with it on every frame, or its edge would visibly step.
     if ((this.mt < 1 / MINI_HZ && Math.abs(turnTo(this.faced, VIEW.yaw)) < 0.012) || this.isOpen || !this.plate) return;
     const gone = Math.max(this.mt, 0); this.mt = clamp(this.mt - 1 / MINI_HZ, 0, 1 / MINI_HZ); this.faced = VIEW.yaw;
     if (!this.mw) this.cutScrap();
-    if (!this.mw) return;
+    if (this.mw <= 0) return;
     const g = this.mg, W = this.mw, k = W / MINI_VIEW, p = ctx.player, half = W / 2, q = this.plateK, v = MINI_VIEW, busy = this.drawMini(ctx, route, g, W, k, half, p.x, p.z, q, v);
     this.near = busy ? 2.2 : Math.max(0, this.near - (gone - this.mt)); flag(this.mini, 'quiet', this.near <= 0);
   }
@@ -141,12 +145,14 @@ export class Atlas {
 
   /** Tears the scrap: left half of the strip is the hole, right half the paper and its dotted shadow. */
   private cutScrap(): void {
-    const css = this.mini.clientWidth; if (!css) return;
+    const css = this.mini.clientWidth; if (!css) { this.mw = -1; return; }
     const W = Math.round(css * Math.min(2, devicePixelRatio || 1)); this.mw = W; this.mc.width = this.mc.height = W;
     const c = document.createElement('canvas'); c.width = W * 2; c.height = W; const g = c.getContext('2d')!; this.rim = c;
     const tear = (inset: number, rough: number, seed: number) => { const q = new Path2D(), n = 15, a = W * inset, L = W * 0.96 - a * 2; let i = seed; const j = () => (Math.sin(++i * 91.7) * 0.5 + Math.sin(i * 37.1) * 0.5) * W * rough;
       for (let e = 0; e < 4; e++) for (let t = 0; t < n; t++) { const u = a + (t / n) * L, o = e === 0 || e === 3 ? j() * 0.35 : j(), [x, y] = e === 0 ? [u, a + o] : e === 1 ? [a + L + o, u] : e === 2 ? [a + L - (u - a), a + L + o] : [a + o, a + L - (u - a)]; if (e + t) q.lineTo(x, y); else q.moveTo(x, y); } q.closePath(); return q; };
-    g.fill(tear(0.055, 0.004, 3)); g.translate(W, 0);
+    // The folded corners are cut here, once, and not by a clip-path the browser would mask again on every frame.
+    const fold = () => { g.beginPath(); g.moveTo(W * 0.22, 0); g.lineTo(W, 0); g.lineTo(W, W); g.lineTo(0, W); g.lineTo(0, W * 0.22); g.closePath(); g.clip(); };
+    g.save(); fold(); g.fill(tear(0.055, 0.004, 3)); g.restore(); g.translate(W, 0); fold();
     const paper = tear(0.018, 0.016, 5); g.save(); g.translate(W * 0.03, W * 0.03); g.clip(paper); g.fillStyle = C.ink; g.beginPath(); const s = W / 38; for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) { g.moveTo((x + (y % 2) / 2) * s, y * s * 0.8); g.arc((x + (y % 2) / 2) * s, y * s * 0.8, s * 0.36, 0, 7); } g.fill(); g.restore();
     g.fillStyle = C.paper; g.fill(paper); g.strokeStyle = C.ink; g.lineWidth = W * 0.014; g.stroke(tear(0.05, 0.004, 3));
   }
@@ -204,7 +210,7 @@ export class Atlas {
   private loop = (now: number): void => {
     if (!this.isOpen) return;
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now; this.t += this.closing ? -dt : dt;
-    if (this.closing && this.t <= 0) { this.isOpen = false; this.root.hidden = true; this.root.style.opacity = ''; const f = this.onClose; this.onClose = null; f?.(); return; }
+    if (this.closing && this.t <= 0) { this.isOpen = false; this.root.hidden = true; this.lift(); this.snap.width = this.snap.height = 0; this.root.style.opacity = ''; const f = this.onClose; this.onClose = null; f?.(); return; }
     if (!this.closing && this.t > OPEN) this.root.classList.add('ready');
     this.frame(); requestAnimationFrame(this.loop);
   };
@@ -214,17 +220,30 @@ export class Atlas {
   private sheetTo(g: G2): void { const sh = this.sheet!, s = this.s; g.imageSmoothingQuality = 'high'; if (this.print) g.drawImage(this.print, this.ox + sh.x * s, this.oy + sh.z * s, sh.w * s, sh.h * s); }
 
   private frame(): void {
-    const { g, w, h, dpr } = this, sh = this.sheet!, s = this.s; let x = this.ox + sh.x * s, y = this.oy + sh.z * s; const sw = sh.w * s, hh = sh.h * s, still = isCalm();
+    const { g, w, h, dpr } = this, sh = this.sheet!, s = this.s; const x = this.ox + sh.x * s, y = this.oy + sh.z * s, sw = sh.w * s, hh = sh.h * s, still = isCalm();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!still && (this.closing || this.t < OPEN)) {
       g.clearRect(0, 0, w, h); const f = this.closing ? this.t / SHUT : this.t / OPEN; this.root.style.background = 'transparent'; g.fillStyle = C.ink; g.globalAlpha = clamp(f * 3, 0, 1); g.fillRect(0, 0, w, h); g.globalAlpha = 1;
       this.folded(g, x, y, sw, hh, f); return;
     }
     if (still) this.root.style.opacity = String(clamp(this.closing ? this.t / SHUT : this.t / 0.16, 0, 1));
-    this.root.style.background = ''; g.clearRect(0, 0, w, h);
-    g.fillStyle = '#120b2e'; g.fillRect(x + 7, y + 8, sw, hh); this.sheetTo(g);
-    this.live(g, still ? 9 : this.t - OPEN);
+    const t = still ? 9 : this.t - OPEN, held = this.atS === s && this.atX === this.ox && this.atY === this.oy; this.atS = s; this.atX = this.ox; this.atY = this.oy;
+    if (this.laid.length && !held) this.lift();
+    if (this.laid.length && still) return; // nothing on it moves
+    if (!this.laid.length && held && !this.closing && t > 1.1) this.lay();
+    this.root.style.background = '';
+    if (this.laid.length) {
+      const [under, marks, labels] = this.laid, blit = (c: HTMLCanvasElement) => { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(c, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0); };
+      g.clearRect(0, 0, w, h); blit(under); this.way(g, t); blit(marks); this.pins(g, t); blit(labels); return;
+    }
+    this.table(g); this.way(g, t); this.marks(g, t); this.pins(g, t); this.labels(g, t);
   }
+  private lay(): void {
+    const page = (f: (g: G2) => void) => { const c = document.createElement('canvas'); c.width = this.cv.width; c.height = this.cv.height; const g = c.getContext('2d')!; g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.lineJoin = g.lineCap = 'round'; f(g); return c; };
+    const under = page((g) => this.table(g)), marks = page((g) => this.marks(g, 9)); this.pins(null, 9); this.laid = [under, marks, page((g) => this.labels(g, 9))];
+  }
+  private lift(): void { for (const c of this.laid) c.width = c.height = 0; this.laid.length = 0; }
+
 
   /** Two rows of panels: the strip opens like a concertina, then the lower half drops down. */
   private folded(g: G2, x: number, y: number, sw: number, hh: number, f: number): void {
@@ -244,53 +263,82 @@ export class Atlas {
     g.restore();
   }
 
-  /** Everything that belongs to this run. `t` counts from the moment the sheet lies flat. */
-  private live(g: G2, t: number): void {
-    const ctx = this.ctx!, { map, player: p, run } = ctx, s = this.s, X = (x: number) => this.ox + x * s, Y = (z: number) => this.oy + z * s, u = clamp(Math.min(this.w, this.h) / 900, 0.72, 1.3) * clamp(s / this.fit, 1, 1.5) ** 0.6, pop = (d: number) => (t > d ? ease((t - d) / 0.24) : 0), goal = target(ctx), boxes: number[][] = this.printed.map((b) => [X(b[0]), Y(b[1]), X(b[2]), Y(b[3])]);
-    g.lineJoin = g.lineCap = 'round';
-    const ground = boxes.length, hit = (a: number, b: number, w: number, h: number, from: number) => boxes.some((q, i) => i >= from && a < q[2] && a + w > q[0] && b < q[3] && b + h > q[1]), claim = (a: number, b: number, w: number, h: number) => boxes.push([a, b, a + w, b + h]);
-    const say = (l: Label, must = false): void => {
-      const f = l.tone === 'plain' ? Math.max(11, 14.5 * u) : 19 * u;
-      g.font = `${l.tone === 'plain' ? 600 : 700} ${f}px ${l.tone === 'plain' ? 'Khand' : '"Passion One"'}, sans-serif`; g.textAlign = 'left'; const w = g.measureText(l.text).width + f * 0.7, h = f * 1.16, cx = X(l.x), cy = Y(l.z);
-      if (cx < -w || cx > this.w + w || cy < -40 || cy > this.h + 40) return;
-      const spots = l.tone === 'plain' ? [[l.r, -h / 2], [-l.r - w, -h / 2], [-w / 2, l.r], [-w / 2, -l.r - h]] : [[-w / 2, -l.r - h], [-w / 2, l.r], [l.r + 14 * u, -h / 2], [-l.r - 14 * u - w, -h / 2]];
-      const at = spots.find(([a, b]) => !hit(cx + a, cy + b, w, h, must ? ground : 0) && cx + a > 4 && cx + a + w < this.w - 4 && cy + b > 4) ?? (must ? spots[0] : null); if (!at) return;
-      const a = clamp(cx + at[0], 4, this.w - w - 4), b = cy + at[1]; claim(a, b, w, h);
-      if (l.tone === 'plain') { g.strokeStyle = C.paper; g.lineWidth = f * 0.36; g.strokeText(l.text, a + f * 0.35, b + f * 0.86); g.fillStyle = C.ink; g.fillText(l.text, a + f * 0.35, b + f * 0.86); return; }
-      g.fillStyle = C.ink; g.fillRect(a + 2.5 * u, b + 3 * u, w, h); g.fillStyle = l.tone === 'goal' ? C.pink : C.violet; g.fillRect(a, b, w, h);
-      g.fillStyle = C.cream; g.fillText(l.text, a + f * 0.35, b + f * 0.86);
-    };
-    // street names sit on the tarmac
+  // Everything that belongs to this run, from the paper up. `t` counts from the moment the sheet lies flat.
+
+  private X(x: number): number { return this.ox + x * this.s; }
+  private Y(z: number): number { return this.oy + z * this.s; }
+  private get unit(): number { return clamp(Math.min(this.w, this.h) / 900, 0.72, 1.3) * clamp(this.s / this.fit, 1, 1.5) ** 0.6; }
+  private hit(a: number, b: number, w: number, h: number, from: number): boolean { const all = this.boxes; for (let i = from; i < all.length; i++) { const q = all[i]; if (a < q[2] && a + w > q[0] && b < q[3] && b + h > q[1]) return true; } return false; }
+  private claim(a: number, b: number, w: number, h: number): void { if (!this.laid.length) this.boxes.push([a, b, a + w, b + h]); }
+  private put(g: G2, x: number, z: number, kind: string, r: number, k: number): void { if (k <= 0) return; g.save(); g.translate(this.X(x), this.Y(z)); mark(g, kind, r * k); g.restore(); this.claim(this.X(x) - r, this.Y(z) - r, r * 2, r * 2); }
+
+  /** The city on the table, with the street names on its tarmac. */
+  private table(g: G2): void {
+    const { w, h, s } = this, sh = this.sheet!; g.clearRect(0, 0, w, h);
+    g.fillStyle = '#120b2e'; g.fillRect(this.X(sh.x) + 7, this.Y(sh.z) + 8, sh.w * s, sh.h * s); this.sheetTo(g);
+    g.lineJoin = g.lineCap = 'round'; this.boxes = this.printed.map((b) => [this.X(b[0]), this.Y(b[1]), this.X(b[2]), this.Y(b[3])]); this.ground = this.boxes.length;
     if (s * TILE >= 13) for (const n of this.names) {
-      const f = clamp(s * TILE * (n.main ? 0.72 : 0.56), 10.5, 30); g.save(); g.translate(X(n.x), Y(n.z)); if (n.up) g.rotate(-Math.PI / 2); g.font = `${n.main ? 700 : 600} ${f}px Khand, sans-serif`; g.textAlign = 'center'; const w = g.measureText(n.text).width;
+      const f = clamp(s * TILE * (n.main ? 0.72 : 0.56), 10.5, 30), x = this.X(n.x), y = this.Y(n.z); g.save(); g.translate(x, y); if (n.up) g.rotate(-Math.PI / 2); g.font = `${n.main ? 700 : 600} ${f}px Khand, sans-serif`; g.textAlign = 'center'; const w = g.measureText(n.text).width;
       g.strokeStyle = n.main ? C.main : C.road; g.lineWidth = f * 0.34; g.strokeText(n.text, 0, f * 0.33); g.fillStyle = C.ink; g.fillText(n.text, 0, f * 0.33); g.restore();
-      if (n.up) claim(X(n.x) - f / 2, Y(n.z) - w / 2, f, w); else claim(X(n.x) - w / 2, Y(n.z) - f / 2, w, f);
+      if (n.up) this.claim(x - f / 2, y - w / 2, f, w); else this.claim(x - w / 2, y - f / 2, w, f);
     }
-    // the way there: an inked dash that draws itself, then keeps walking
-    if (this.path.length >= 4) {
-      let len = 0; for (let i = 2; i < this.path.length; i += 2) len += Math.hypot(this.path[i] - this.path[i - 2], this.path[i + 1] - this.path[i - 1]); len *= s;
-      const seen = clamp(t / 0.55, 0, 1) * len, d = 15 * u, ends = [seen, len + 99];
-      g.setLineDash(ends); this.stroke(g, this.path, X, Y, 12 * u, C.cream, 5 * s); this.stroke(g, this.path, X, Y, 9 * u, C.ink, 5 * s);
-      if (seen >= len) { g.setLineDash([d, d * 0.72]); g.lineDashOffset = isCalm() ? 0 : -((t * 16 * u) % (d * 1.72)); } this.stroke(g, this.path, X, Y, 5.4 * u, C.pink, 5 * s); g.setLineDash([]); g.lineDashOffset = 0;
-    }
-    const done = new Map<string, number>(); for (const r of run.results) if (r.delivered) done.set(r.drop.id, (done.get(r.drop.id) ?? 0) + 1);
-    const put = (x: number, z: number, kind: string, r: number, k: number, lift = 0) => { if (k <= 0) return; g.save(); g.translate(X(x), Y(z) - lift); mark(g, kind, r * k); g.restore(); claim(X(x) - r, Y(z) - r - lift, r * 2, r * 2); };
-    const spots: { q: Spot; up: boolean }[] = [...map.pickups.map((q) => ({ q, up: true })), ...map.drops.map((q) => ({ q, up: false }))], small = 7.2 * u;
-    const goalAt = goal ? [goal.x, goal.z] : [1e9, 1e9], isGoal = (q: Spot) => Math.hypot(q.x - goalAt[0], q.z - goalAt[1]) < 1;
-    spots.forEach(({ q, up }) => { if (!isGoal(q)) put(q.x, q.z, up ? 'up' : 'drop', small, 1); });
-    spots.forEach(({ q }, i) => { if (done.has(q.id)) put(q.x + 3, q.z - 3, 'done', 15 * u, pop(0.25 + (i % 9) * 0.05)); });
-    for (const c of ctx.chasers) if (hunting(c)) foe(g, c.kind, X(c.x), Y(c.z), 11 * u);
-    const [yx, yy] = [X(p.x), Y(p.z)], beat = isCalm() ? 0 : (t * 0.8) % 1; claim(yx - 14 * u, yy - 14 * u, 28 * u, 28 * u);
-    if (beat) { g.strokeStyle = C.pink; g.lineWidth = 3.4 * u * (1 - beat); g.beginPath(); g.arc(yx, yy, (13 + beat * 26) * u, 0, 7); g.stroke(); }
-    g.save(); g.translate(yx, yy); g.rotate(Math.PI - p.h); mark(g, 'you', 15 * u * Math.max(0, pop(0.05))); g.restore();
-    if (goal && pop(0.45)) { const bob = isCalm() ? 0 : Math.abs(Math.sin(t * 3.2)) * 5 * u; pin(g, X(goal.x), Y(goal.z) - bob, 17 * u * pop(0.45), goal.up ? 'up' : 'drop'); claim(X(goal.x) - 18 * u, Y(goal.z) - 48 * u, 36 * u, 50 * u); say({ x: goal.x, z: goal.z - (45 * u) / s, text: goal.name, tone: 'goal', r: 8 * u }, true); }
-    if (t > 0.1) say({ x: p.x, z: p.z, text: 'You', tone: 'you', r: 19 * u }, true);
-    if (t > 0.15) for (const { q, up } of spots) if (!isGoal(q)) say({ x: q.x, z: q.z, text: done.get(q.id)! > 1 ? `${q.name} x${done.get(q.id)}` : q.name, tone: 'plain', r: small + 3 + (up ? 1 : 0) });
+  }
+
+  /** The way there: an inked dash that draws itself, then keeps walking. */
+  private way(g: G2, t: number): void {
+    if (this.path.length < 4) return;
+    const s = this.s, u = this.unit, X = (x: number) => this.X(x), Y = (z: number) => this.Y(z); g.lineJoin = g.lineCap = 'round';
+    let len = 0; for (let i = 2; i < this.path.length; i += 2) len += Math.hypot(this.path[i] - this.path[i - 2], this.path[i + 1] - this.path[i - 1]); len *= s;
+    const seen = clamp(t / 0.55, 0, 1) * len, d = 15 * u, ends = [seen, len + 99];
+    g.setLineDash(ends); this.stroke(g, this.path, X, Y, 12 * u, C.cream, 5 * s); this.stroke(g, this.path, X, Y, 9 * u, C.ink, 5 * s);
+    if (seen >= len) { g.setLineDash([d, d * 0.72]); g.lineDashOffset = isCalm() ? 0 : -((t * 16 * u) % (d * 1.72)); } this.stroke(g, this.path, X, Y, 5.4 * u, C.pink, 5 * s); g.setLineDash([]); g.lineDashOffset = 0;
+  }
+
+  private doors(): { q: Spot; up: boolean }[] { const map = this.ctx!.map; return [...map.pickups.map((q) => ({ q, up: true })), ...map.drops.map((q) => ({ q, up: false }))]; }
+  private dropped(): Map<string, number> { const done = new Map<string, number>(); for (const r of this.ctx!.run.results) if (r.delivered) done.set(r.drop.id, (done.get(r.drop.id) ?? 0) + 1); return done; }
+  private isGoal(q: Spot): boolean { const goal = target(this.ctx!); return !!goal && Math.hypot(q.x - goal.x, q.z - goal.z) < 1; }
+
+  /** Doors, today's drops and whoever is about. */
+  private marks(g: G2, t: number): void {
+    const u = this.unit, spots = this.doors(), done = this.dropped(); g.lineJoin = g.lineCap = 'round';
+    for (const { q, up } of spots) if (!this.isGoal(q)) this.put(g, q.x, q.z, up ? 'up' : 'drop', 7.2 * u, 1);
+    spots.forEach(({ q }, i) => { if (done.has(q.id)) this.put(g, q.x + 3, q.z - 3, 'done', 15 * u, pop(t, 0.25 + (i % 9) * 0.05)); });
+    for (const c of this.ctx!.chasers) if (hunting(c)) foe(g, c.kind, this.X(c.x), this.Y(c.z), 11 * u);
+  }
+
+  /** You and where you are going, the two marks that never hold still. Without a page to draw on they only claim their room. */
+  private pins(g: G2 | null, t: number): void {
+    const { player: p } = this.ctx!, u = this.unit, goal = target(this.ctx!), x = this.X(p.x), y = this.Y(p.z), beat = isCalm() ? 0 : (t * 0.8) % 1; this.claim(x - 14 * u, y - 14 * u, 28 * u, 28 * u);
+    if (goal && pop(t, 0.45)) this.claim(this.X(goal.x) - 18 * u, this.Y(goal.z) - 48 * u, 36 * u, 50 * u);
+    if (!g) return;
+    if (beat) { g.strokeStyle = C.pink; g.lineWidth = 3.4 * u * (1 - beat); g.beginPath(); g.arc(x, y, (13 + beat * 26) * u, 0, 7); g.stroke(); }
+    g.save(); g.translate(x, y); g.rotate(Math.PI - p.h); mark(g, 'you', 15 * u * Math.max(0, pop(t, 0.05))); g.restore();
+    if (goal && pop(t, 0.45)) { const bob = isCalm() ? 0 : Math.abs(Math.sin(t * 3.2)) * 5 * u; pin(g, this.X(goal.x), this.Y(goal.z) - bob, 17 * u * pop(t, 0.45), goal.up ? 'up' : 'drop'); }
+  }
+
+  /** The two that matter first, then every door that still finds room. */
+  private labels(g: G2, t: number): void {
+    const p = this.ctx!.player, u = this.unit, goal = target(this.ctx!), done = this.dropped();
+    if (goal && pop(t, 0.45)) this.say(g, { x: goal.x, z: goal.z - (45 * u) / this.s, text: goal.name, tone: 'goal', r: 8 * u }, true);
+    if (t > 0.1) this.say(g, { x: p.x, z: p.z, text: 'You', tone: 'you', r: 19 * u }, true);
+    if (t > 0.15) for (const { q, up } of this.doors()) if (!this.isGoal(q)) this.say(g, { x: q.x, z: q.z, text: done.get(q.id)! > 1 ? `${q.name} x${done.get(q.id)}` : q.name, tone: 'plain', r: 7.2 * u + 3 + (up ? 1 : 0) });
+  }
+  private say(g: G2, l: Label, must = false): void {
+    const u = this.unit, f = l.tone === 'plain' ? Math.max(11, 14.5 * u) : 19 * u, cx = this.X(l.x), cy = this.Y(l.z);
+    g.font = `${l.tone === 'plain' ? 600 : 700} ${f}px ${l.tone === 'plain' ? 'Khand' : '"Passion One"'}, sans-serif`; g.textAlign = 'left'; const w = g.measureText(l.text).width + f * 0.7, h = f * 1.16;
+    if (cx < -w || cx > this.w + w || cy < -40 || cy > this.h + 40) return;
+    const spots = l.tone === 'plain' ? [[l.r, -h / 2], [-l.r - w, -h / 2], [-w / 2, l.r], [-w / 2, -l.r - h]] : [[-w / 2, -l.r - h], [-w / 2, l.r], [l.r + 14 * u, -h / 2], [-l.r - 14 * u - w, -h / 2]];
+    const at = spots.find(([a, b]) => !this.hit(cx + a, cy + b, w, h, must ? this.ground : 0) && cx + a > 4 && cx + a + w < this.w - 4 && cy + b > 4) ?? (must ? spots[0] : null); if (!at) return;
+    const a = clamp(cx + at[0], 4, this.w - w - 4), b = cy + at[1]; this.claim(a, b, w, h);
+    if (l.tone === 'plain') { g.strokeStyle = C.paper; g.lineWidth = f * 0.36; g.strokeText(l.text, a + f * 0.35, b + f * 0.86); g.fillStyle = C.ink; g.fillText(l.text, a + f * 0.35, b + f * 0.86); return; }
+    g.fillStyle = C.ink; g.fillRect(a + 2.5 * u, b + 3 * u, w, h); g.fillStyle = l.tone === 'goal' ? C.pink : C.violet; g.fillRect(a, b, w, h);
+    g.fillStyle = C.cream; g.fillText(l.text, a + f * 0.35, b + f * 0.86);
   }
 }
 
 // ---------------------------------------------------------------- helpers
 
+const pop = (t: number, d: number): number => (t > d ? ease((t - d) / 0.24) : 0);
 const hunting = (c: Chaser): boolean => !c.dead && c.state !== 'sleep' && c.state !== 'wrecked' && c.state !== 'return';
 
 function target(ctx: GameCtx): { x: number; z: number; name: string; up: boolean; thief: boolean } | null {
@@ -337,10 +385,11 @@ function roadNames(map: WorldMap): Name[] {
   return out;
 }
 
+const DROP = new Path2D('M0 0Q-.25 -.75 -.75 -1.150A1.050 1.050 0 1 1 .75 -1.150Q.25 -.75 0 0Z');
 /** A pin whose point is at (x, y), with the pick-up bag or the drop-off door in its head. */
 function pin(g: G2, x: number, y: number, r: number, kind: string): void {
   if (r <= 0) return;
-  g.save(); g.translate(x, y); g.scale(r, r); const q = new Path2D('M0 0Q-.25 -.75 -.75 -1.150A1.050 1.050 0 1 1 .75 -1.150Q.25 -.75 0 0Z');
+  g.save(); g.translate(x, y); g.scale(r, r); const q = DROP;
   g.lineJoin = 'round'; g.strokeStyle = C.cream; g.lineWidth = 0.5; g.stroke(q); g.fillStyle = C.pink; g.fill(q); g.strokeStyle = C.ink; g.lineWidth = 0.16; g.stroke(q); g.beginPath(); g.arc(0, -1.87, 0.74, 0, 7); g.fillStyle = C.cream; g.fill(); g.translate(0, -1.85); mark(g, kind, 0.46); g.restore();
 }
 

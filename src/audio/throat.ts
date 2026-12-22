@@ -30,26 +30,28 @@ const THROAT: Record<Who, Throat> = {
 };
 
 const y = (c: Syl['c'], v: Shape, len: number, p0: number, p1: number, o: Partial<Syl> = {}): Syl => ({ c, v, len, p0, p1, ...o });
-/** Two or three takes of each line; a take is never heard twice in a row. */
+/** Several takes of each line; a take is never heard twice in a row. */
 export const LINES: Partial<Record<`${Who}-${Line}`, Syl[][]>> = {
-  'cop-go': [[y('b', 'a', 0.13, 3, 4), y('d', 'o', 0.1, 1, 1), y('b', 'a', 0.34, 6, 0, { v2: 'o', g: 1.1 })], [y('h', 'o', 0.12, 2, 4), y('h', 'o', 0.12, 4, 5), y('d', 'a', 0.12, 2, 2), y('g', 'a', 0.3, 5, -2)], [y('w', 'a', 0.18, 0, 5), y('b', 'e', 0.1, 4, 4), y('b', 'e', 0.1, 4, 4), y('d', 'u', 0.26, 3, -1)]],
+  'cop-go': [[y('b', 'a', 0.13, 3, 4), y('d', 'o', 0.1, 1, 1), y('b', 'a', 0.34, 6, 0, { v2: 'o', g: 1.1 })], [y('h', 'o', 0.12, 2, 4), y('h', 'o', 0.12, 4, 5), y('d', 'a', 0.12, 2, 2), y('g', 'a', 0.3, 5, -2)], [y('w', 'a', 0.18, 0, 5), y('b', 'e', 0.1, 4, 4), y('b', 'e', 0.1, 4, 4), y('d', 'u', 0.26, 3, -1)], [y('', 'e', 0.2, 3, 7, { v2: 'i' }), y('b', 'o', 0.1, 6, 6), y('d', 'a', 0.38, 4, -3)], [y('g', 'a', 0.1, 6, 6), y('g', 'a', 0.1, 6, 6), y('m', 'o', 0.16, 3, 4), y('b', 'a', 0.24, 7, 2)]],
   'cop-win': [[y('', 'a', 0.16, 1, 4), y('h', 'a', 0.42, 7, 2, { g: 1.1 })], [y('h', 'm', 0.2, 0, 0), y('b', 'a', 0.1, 4, 4), y('d', 'a', 0.36, 5, -3)]],
-  'cop-ouch': [[y('w', 'o', 0.36, 9, -4, { v2: 'u' })], [y('', 'a', 0.12, 6, 8), y('y', 'a', 0.34, 8, -5, { v2: 'o' })]],
-  'uncle-go': [[y('b', 'a', 0.1, 2, 3), y('g', 'a', 0.1, 4, 5), y('b', 'a', 0.1, 5, 6), y('d', 'o', 0.1, 7, 7), y('b', 'a', 0.32, 10, 2, { g: 1.15 })], [y('', 'o', 0.24, 3, 8, { v2: 'e' }), y('d', 'a', 0.1, 7, 7), y('g', 'o', 0.1, 7, 6), y('m', 'a', 0.3, 9, 1)], [y('m', 'e', 0.09, 3, 3), y('b', 'e', 0.09, 4, 4), y('m', 'e', 0.09, 5, 5), y('b', 'e', 0.09, 6, 6), y('w', 'a', 0.36, 9, 3)]],
-  'uncle-near': [[y('', 'e', 0.3, 5, 9, { v2: 'i' })], [y('h', 'a', 0.14, 7, 9), y('y', 'o', 0.24, 9, 3)]],
-  'uncle-ouch': [[y('', 'a', 0.16, 8, 6), y('y', 'o', 0.42, 7, -5, { v2: 'u' })], [y('b', 'u', 0.12, 4, 4), y('w', 'a', 0.38, 8, -6, { v2: 'u' })]],
-  'rival-go': [[y('h', 'e', 0.09, 7, 6), y('h', 'e', 0.09, 5, 4), y('h', 'e', 0.09, 3, 2), y('h', 'e', 0.14, 1, -1, { gap: 0.05 })], [y('y', 'u', 0.16, 2, 9), y('h', 'u', 0.24, 10, 4, { v2: 'o' })], [y('m', 'm', 0.14, 0, 0), y('h', 'a', 0.1, 5, 5), y('h', 'a', 0.2, 3, 1, { v2: 'e' })]],
-  'rival-near': [[y('', 'u', 0.26, 2, 9, { v2: 'i' })], [y('d', 'i', 0.08, 5, 5), y('d', 'u', 0.18, 8, 4)]],
+  'cop-ouch': [[y('w', 'o', 0.36, 9, -4, { v2: 'u' })], [y('', 'a', 0.12, 6, 8), y('y', 'a', 0.34, 8, -5, { v2: 'o' })], [y('h', 'e', 0.14, 9, 7), y('m', 'o', 0.4, 6, -6, { v2: 'u' })]],
+  'uncle-go': [[y('b', 'a', 0.1, 2, 3), y('g', 'a', 0.1, 4, 5), y('b', 'a', 0.1, 5, 6), y('d', 'o', 0.1, 7, 7), y('b', 'a', 0.32, 10, 2, { g: 1.15 })], [y('', 'o', 0.24, 3, 8, { v2: 'e' }), y('d', 'a', 0.1, 7, 7), y('g', 'o', 0.1, 7, 6), y('m', 'a', 0.3, 9, 1)], [y('m', 'e', 0.09, 3, 3), y('b', 'e', 0.09, 4, 4), y('m', 'e', 0.09, 5, 5), y('b', 'e', 0.09, 6, 6), y('w', 'a', 0.36, 9, 3)], [y('h', 'a', 0.26, 8, 3, { v2: 'o' }), y('d', 'e', 0.09, 6, 7), y('b', 'a', 0.09, 8, 8), y('d', 'a', 0.26, 9, 0)], [y('d', 'u', 0.1, 1, 2), y('d', 'u', 0.1, 3, 4), y('g', 'e', 0.12, 6, 7), y('h', 'a', 0.4, 11, 4, { v2: 'a', g: 1.1 })]],
+  'uncle-near': [[y('', 'e', 0.3, 5, 9, { v2: 'i' })], [y('h', 'a', 0.14, 7, 9), y('y', 'o', 0.24, 9, 3)], [y('b', 'a', 0.08, 6, 6), y('d', 'a', 0.08, 8, 8), y('b', 'e', 0.2, 10, 5)], [y('', 'o', 0.36, 9, 4, { v2: 'a' })]],
+  'uncle-ouch': [[y('', 'a', 0.16, 8, 6), y('y', 'o', 0.42, 7, -5, { v2: 'u' })], [y('b', 'u', 0.12, 4, 4), y('w', 'a', 0.38, 8, -6, { v2: 'u' })], [y('', 'e', 0.1, 9, 9), y('', 'e', 0.1, 8, 7), y('y', 'a', 0.4, 6, -5, { v2: 'x' })]],
+  'rival-go': [[y('h', 'e', 0.09, 7, 6), y('h', 'e', 0.09, 5, 4), y('h', 'e', 0.09, 3, 2), y('h', 'e', 0.14, 1, -1, { gap: 0.05 })], [y('y', 'u', 0.16, 2, 9), y('h', 'u', 0.24, 10, 4, { v2: 'o' })], [y('m', 'm', 0.14, 0, 0), y('h', 'a', 0.1, 5, 5), y('h', 'a', 0.2, 3, 1, { v2: 'e' })], [y('w', 'i', 0.1, 4, 8), y('y', 'a', 0.12, 7, 7), y('b', 'a', 0.28, 5, 9, { v2: 'e' })], [y('', 'o', 0.13, 6, 3), y('h', 'o', 0.13, 6, 3), y('d', 'i', 0.22, 8, 11)]],
+  'rival-near': [[y('', 'u', 0.26, 2, 9, { v2: 'i' })], [y('d', 'i', 0.08, 5, 5), y('d', 'u', 0.18, 8, 4)], [y('h', 'a', 0.08, 6, 6), y('h', 'a', 0.2, 9, 5)]],
   'rival-ouch': [[y('', 'e', 0.3, 10, -2, { v2: 'u' })], [y('w', 'a', 0.1, 6, 8), y('h', 'a', 0.1, 8, 7), y('w', 'a', 0.26, 6, -4)]],
   // sung in the band's key: A up to D and back, the way a cart is heard before it is seen
-  'chai-go': [[y('', 'a', 0.34, 0, 0, { v2: 'i' }), y('y', 'a', 0.5, 5, 5, { v2: 'o' }), y('', 'o', 0.3, 1, 0)], [y('g', 'a', 0.18, 5, 5), y('m', 'a', 0.18, 5, 5), y('g', 'a', 0.6, 6, 0, { v2: 'x' })]],
-  'glad-win': [[y('', 'o', 0.1, 0, 3), y('w', 'a', 0.13, 4, 7), y('w', 'i', 0.32, 9, 12, { v2: 'i', g: 1.05 })], [y('y', 'a', 0.13, 5, 7), y('y', 'a', 0.13, 7, 9), y('y', 'e', 0.3, 12, 7)], [y('m', 'm', 0.26, 2, 5), y('m', 'a', 0.34, 9, 4)]],
+  'chai-go': [[y('', 'a', 0.34, 0, 0, { v2: 'i' }), y('y', 'a', 0.5, 5, 5, { v2: 'o' }), y('', 'o', 0.3, 1, 0)], [y('g', 'a', 0.18, 5, 5), y('m', 'a', 0.18, 5, 5), y('g', 'a', 0.6, 6, 0, { v2: 'x' })], [y('m', 'a', 0.16, 0, 0), y('', 'a', 0.3, 5, 5, { v2: 'e' }), y('d', 'o', 0.16, 6, 6), y('y', 'a', 0.5, 5, 0)], [y('h', 'e', 0.4, 0, 5, { v2: 'i' }), y('w', 'a', 0.5, 8, 5, { v2: 'o' })]],
+  'glad-win': [[y('', 'o', 0.1, 0, 3), y('w', 'a', 0.13, 4, 7), y('w', 'i', 0.32, 9, 12, { v2: 'i', g: 1.05 })], [y('y', 'a', 0.13, 5, 7), y('y', 'a', 0.13, 7, 9), y('y', 'e', 0.3, 12, 7)], [y('m', 'm', 0.26, 2, 5), y('m', 'a', 0.34, 9, 4)], [y('h', 'a', 0.1, 6, 6), y('h', 'a', 0.1, 8, 8), y('y', 'e', 0.34, 10, 12, { v2: 'i' })], [y('', 'u', 0.3, 4, 11, { v2: 'a' }), y('d', 'i', 0.14, 9, 7)], [y('d', 'a', 0.1, 4, 4), y('d', 'i', 0.1, 7, 7), y('d', 'u', 0.1, 9, 9), y('w', 'a', 0.28, 12, 9)]],
   'glad-go': [[y('h', 'a', 0.12, 4, 6), y('y', 'o', 0.22, 7, 5)]],
-  'cross-win': [[y('b', 'a', 0.1, 4, 4), y('b', 'a', 0.1, 6, 6), y('b', 'a', 0.1, 8, 8), y('g', 'a', 0.36, 11, 0, { g: 1.1 })], [y('', 'e', 0.3, 3, 9), y('d', 'o', 0.1, 8, 8), y('d', 'o', 0.32, 7, -2)], [y('h', 'm', 0.2, -2, -3), y('b', 'u', 0.1, 4, 5), y('b', 'a', 0.34, 8, -1)]],
-  'crowd-win': [[y('', 'a', 0.9, 0, 5, { v2: 'e' })]],
+  'cross-win': [[y('b', 'a', 0.1, 4, 4), y('b', 'a', 0.1, 6, 6), y('b', 'a', 0.1, 8, 8), y('g', 'a', 0.36, 11, 0, { g: 1.1 })], [y('', 'e', 0.3, 3, 9), y('d', 'o', 0.1, 8, 8), y('d', 'o', 0.32, 7, -2)], [y('h', 'm', 0.2, -2, -3), y('b', 'u', 0.1, 4, 5), y('b', 'a', 0.34, 8, -1)], [y('', 'a', 0.14, 9, 8), y('m', 'e', 0.12, 4, 4), y('g', 'o', 0.4, 6, -4, { v2: 'u' })], [y('d', 'e', 0.09, 5, 5), y('d', 'e', 0.09, 5, 5), y('d', 'e', 0.09, 5, 5), y('h', 'm', 0.3, 2, -4)]],
+  'crowd-win': [[y('', 'a', 0.9, 0, 5, { v2: 'e' })], [y('h', 'o', 0.35, 0, 4), y('y', 'a', 0.6, 6, 2, { v2: 'o' })], [y('', 'o', 0.8, 5, -1, { v2: 'u' })]],
 };
 /** dogs by size: small and shrill to big and slow */
 export const DOGS = [1.55, 1.2, 0.95, 0.68];
+/** ways of barking and of growling that every size of dog has */
+export const BARKS = 5, GROWLS = 3;
 
 const COPIES = 1.6; // level of a voice before its throat shapes it
 /** A noise that is the same every time, so a take never changes between visits. */
@@ -90,21 +92,44 @@ export function speak(th: Throat, line: readonly Syl[], seed = 1, tune = 0): Flo
   return out;
 }
 
+const b0 = { gap: 0.001 };
+/** a plain woof, a yap, a rolled one, a long complaint, a huff */
+const BARK: Syl[][] = [
+  [y('', 'u', 0.035, -3, 5, { v2: 'a', ...b0 }), y('', 'a', 0.07, 7, 2, { v2: 'o', g: 1.2, ...b0 }), y('', 'o', 0.045, 0, -7, { v2: 'u', g: 0.5 })],
+  [y('', 'e', 0.02, 4, 10, { ...b0 }), y('', 'a', 0.045, 12, 6, { v2: 'e', g: 1.2 })],
+  [y('', 'm', 0.13, -9, -7, { g: 0.7, ...b0 }), y('', 'o', 0.03, -2, 5, { v2: 'a', ...b0 }), y('', 'a', 0.08, 6, 0, { v2: 'o', g: 1.2 })],
+  [y('', 'u', 0.04, 0, 6, { v2: 'a', ...b0 }), y('', 'a', 0.13, 8, 5, { v2: 'e', g: 1.1, ...b0 }), y('', 'e', 0.1, 4, -5, { v2: 'u', g: 0.6 })],
+  [y('h', 'o', 0.09, -6, -4, { ...b0 }), y('', 'u', 0.12, -3, -9, { g: 0.8 })],
+];
 /** One bark, or a howl that lands on a note of the key. */
-export function woof(size: number, howl: boolean, seed: number): Float32Array<ArrayBuffer> {
-  const th = { ...THROAT.dog, f0: howl ? midi(62) : 235 * size, size: howl ? 1.1 : 0.72 + size * 0.42, rough: howl ? 0.08 : 0.55, breath: howl ? 0.12 : 0.3, vib: howl ? 0.4 : 0 };
-  return speak(th, howl ? [y('w', 'u', 0.3, 0, 12, { v2: 'o' }), y('', 'o', 0.62, 12, 11.6), y('', 'o', 0.36, 11.6, 5, { v2: 'u' })] : [y('', 'u', 0.035, -3, 5, { v2: 'a', gap: 0.001 }), y('', 'a', 0.07, 7, 2, { v2: 'o', g: 1.2, gap: 0.001 }), y('', 'o', 0.045, 0, -7, { v2: 'u', g: 0.5 })], seed);
+export function woof(size: number, howl: boolean, seed: number, kind = 0): Float32Array<ArrayBuffer> {
+  const th = { ...THROAT.dog, f0: howl ? midi(62) : 235 * size, size: howl ? 1.1 : 0.72 + size * 0.42, rough: howl ? 0.08 : kind === 1 ? 0.3 : 0.55, breath: howl ? 0.12 : kind === 4 ? 0.7 : 0.3, vib: howl ? 0.4 : 0 };
+  return speak(th, howl ? [[y('w', 'u', 0.3, 0, 12, { v2: 'o' }), y('', 'o', 0.62, 12, 11.6), y('', 'o', 0.36, 11.6, 5, { v2: 'u' })], [y('w', 'o', 0.18, 4, 9, { v2: 'u' }), y('', 'u', 0.4, 9, 8.6), y('', 'o', 0.6, 12, 2, { v2: 'u' })]][kind % 2] : BARK[kind], seed);
+}
+/** A growl for as long as a breath lasts: held back, building up, or breaking off in a snarl. */
+export function growl(size: number, seed: number, kind: number): Float32Array<ArrayBuffer> {
+  const d = speak({ f0: 62 + 30 * size, size: 0.62 + size * 0.36, rough: 0.7, breath: 0.35, tilt: 0.6 }, [
+    [y('', 'm', 0.5, 0, 1, { v2: 'o', g: 0.8, ...b0 }), y('', 'o', 0.45, 1, -2, { v2: 'u' })],
+    [y('', 'm', 0.4, -3, 0, { g: 0.45, ...b0 }), y('', 'o', 0.5, 0, 4, { v2: 'x', ...b0 }), y('', 'x', 0.3, 5, 6, { v2: 'e', g: 1.2 })],
+    [y('', 'u', 0.35, 0, 2, { v2: 'o', ...b0 }), y('', 'x', 0.16, 4, 7, { v2: 'a', g: 1.3, gap: 0.05 }), y('', 'o', 0.35, 1, -3, { v2: 'm', g: 0.7 })],
+  ][kind], seed), rate = 21 + kind * 4 + size * 3; // the throat flutters, faster in a small dog
+  for (let i = 0, ph = 0; i < d.length; i++) { ph += (rate * (1 + 0.12 * Math.sin(i / 2900))) / SR; d[i] *= 0.62 + 0.38 * Math.sin(ph * 6.2832); }
+  return d;
 }
 
-/** Everybody's lines, as a list of small jobs, then six seconds of a busy lane that loops. */
+/** Everybody's lines, as a list of small jobs, then two busy lanes of different lengths, which loop together without lining up again for minutes. */
 export function jobs(give: (key: string, d: Float32Array<ArrayBuffer>) => void): (() => void)[] {
-  const out: (() => void)[] = [], len = SR * 6, mur = new Float32Array(len), r = dice(4), shapes: Shape[] = ['a', 'o', 'e', 'x', 'u', 'i'], cs: Syl['c'][] = ['b', 'd', 'g', 'm', 'w', 'y', ''];
+  const out: (() => void)[] = [], r = dice(4), shapes: Shape[] = ['a', 'o', 'e', 'x', 'u', 'i'], cs: Syl['c'][] = ['b', 'd', 'g', 'm', 'w', 'y', ''];
   for (const [key, takes] of Object.entries(LINES)) takes!.forEach((l, i) => out.push(() => give(`${key}-${i}`, speak(THROAT[key.split('-')[0] as Who], l, 7 + i * 13))));
-  DOGS.forEach((s, i) => { for (let k = 0; k < 2; k++) out.push(() => give(`bark-${i}-${k}`, woof(s * (1 + k * 0.07), false, 31 + i * 5 + k))); });
-  out.push(() => give('howl-0', woof(1, true, 77)));
-  for (let q = 0; q < 16; q++) out.push(() => { // half-heard haggling; the end wraps round to the start
-    const line = Array.from({ length: 5 + ((r() * 4) | 0) }, () => { const p = r() * 7 - 2; return y(cs[(r() * 7) | 0], shapes[(r() * 6) | 0], 0.08 + r() * 0.12, p, p + r() * 4 - 2); });
-    const b = speak({ f0: 105 + r() * 150, size: 0.9 + r() * 0.3, rough: 0.1, breath: 0.08, tilt: 0.25 }, line, q), at = (r() * len) | 0, g = 0.12 + r() * 0.16; for (let j = 0; j < b.length; j++) mur[(at + j) % len] += b[j] * g;
-  });
-  out.push(() => give('murmur', mur)); return out;
+  DOGS.forEach((s, i) => { for (let k = 0; k < BARKS; k++) out.push(() => give(`bark-${i}-${k}`, woof(s, false, 31 + i * 5 + k, k))); for (let k = 0; k < GROWLS; k++) out.push(() => give(`growl-${i}-${k}`, growl(s, 90 + i * 7 + k, k))); });
+  for (let k = 0; k < 2; k++) out.push(() => give(`howl-${k}`, woof(1, true, 77 + k, k)));
+  for (const [name, seconds, people] of [['murmur2', 7.3, 15], ['murmur', 6.1, 13]] as const) {
+    const len = Math.floor(SR * seconds), mur = new Float32Array(len);
+    for (let q = 0; q < people; q++) out.push(() => { // half-heard haggling; the end wraps round to the start
+      const line = Array.from({ length: 5 + ((r() * 4) | 0) }, () => { const p = r() * 7 - 2; return y(cs[(r() * 7) | 0], shapes[(r() * 6) | 0], 0.08 + r() * 0.12, p, p + r() * 4 - 2); });
+      const b = speak({ f0: 105 + r() * 150, size: 0.9 + r() * 0.3, rough: 0.1, breath: 0.08, tilt: 0.25 }, line, q), at = (r() * len) | 0, g = 0.12 + r() * 0.16; for (let j = 0; j < b.length; j++) mur[(at + j) % len] += b[j] * g;
+    });
+    out.push(() => give(name, mur));
+  }
+  return out;
 }

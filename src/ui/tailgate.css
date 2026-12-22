@@ -1,6 +1,5 @@
 /* The tailgate once the code is here: lettering on the panels, the idle, the smoke. The truck's own shape and colours are inline in index.html. */
 .tg { font: 600 calc(var(--u) * 24)/1.05 Khand, sans-serif; color: var(--ink); pointer-events: none; touch-action: none; --s1: 34; --s2: 18; --s3: 84; --s4: 24; --s5: 24; --s6: 26; --s7: 38; --s8: 22; }
-.tg:not(.load) .tg-back { opacity: 0; }
 .tg.up .tg-truck { animation: tg-idle 3.2s ease-in-out infinite; } /* an old engine: it turns over, then settles */ @keyframes tg-idle { 0%, 7%, 14%, 21%, 28%, 100% { transform: none; } 3.5% { transform: translateY(calc(var(--u) * 1.4)); } 10.5% { transform: translateY(calc(var(--u) * 1.1)); } 17.5% { transform: translateY(calc(var(--u) * .8)); } 24.5% { transform: translateY(calc(var(--u) * .4)); } }
 .tg.gone :is(button) { pointer-events: none; }
 

@@ -46,7 +46,7 @@ export class Tailgate {
     if (!this.raf) { this.was = performance.now(); this.raf = requestAnimationFrame(this.step); }
   }
   private step = (now: number): void => {
-    const dt = Math.min(0.05, (now - this.was) / 1000); this.was = now;
+    const dt = Math.max(0, Math.min(0.05, (now - this.was) / 1000)); this.was = now; // a late first frame is stamped before the report that asked for it
     // creeps a little past the last report, so a long quiet stretch still looks like work
     const to = this.aim < 1 ? Math.min(0.95, this.aim + 0.08) : 1;
     const pace = this.aim >= 1 ? Math.max(0.7, (1 - this.shown) * 4.5) : this.shown < this.aim ? 0.08 + (to - this.shown) * 2.6 : 0.05;
@@ -63,13 +63,14 @@ export class Tailgate {
     if (s === 'green') this.count('GO'); else if (count !== undefined) this.count(count);
   }
 
-  /** The close-up eases back until the whole truck stands in the street. */
+  /** The printed street is wiped off the real one behind the truck; on a phone held upright the close-up eases back instead. */
   async ready(): Promise<void> {
     this.progress(1);
     if (this.shown < 1 && !isCalm()) await new Promise<void>((r) => { this.full = r; setTimeout(r, 900); });
     this.root.classList.add('s1', 's2', 's3', 's4', 's5', 's6', 'up');
     this.root.classList.remove('load'); this.signal('red', 1);
     await new Promise((r) => setTimeout(r, isCalm() ? 0 : 1050));
+    this.back.style.display = 'none'; // done for good: left parked, it would come back when the phone is turned
   }
 
   /** Chosen mode: one wide brush stroke of the new colour across the whole body. */

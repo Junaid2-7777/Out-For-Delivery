@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { pack, type Geo, type Packed } from './city-geo';
+import { sunMaterial } from './models-lod';
 
 /** Metres from the focus (or from where the ride is heading) at which a block is fetched ahead of everything else. */
 const NEAR = 62;
@@ -35,7 +36,7 @@ export class CityStream {
   private make(b: Block): void {
     if (b.made) return;
     const { geometry: g, first } = (b.made = pack(b.parts!)); b.parts = null; this.stats.unpacked--; this.stats.allBytes += b.made.bytes;
-    const mesh = (b.mesh = new THREE.Mesh(g, b.material)); mesh.receiveShadow = true; mesh.castShadow = b.cast && first > 0; mesh.matrixAutoUpdate = false;
+    const mesh = (b.mesh = new THREE.Mesh(g, b.material)); mesh.receiveShadow = true; mesh.castShadow = b.cast && first > 0; mesh.customDepthMaterial = sunMaterial('plain'); mesh.matrixAutoUpdate = false;
     if (first < g.index!.count) { mesh.onBeforeShadow = () => g.setDrawRange(0, first); mesh.onAfterShadow = () => g.setDrawRange(0, Infinity); }
     mesh.onAfterRender = () => { mesh.frustumCulled = true; };
   }

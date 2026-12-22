@@ -12,6 +12,7 @@ import { TOY_ART, UPGRADE_ART, stars } from './art';
 import { sMark } from './brand';
 import { goalLine, loyaltyCard, prizeName } from './cards';
 import { OUT, SPRING, cells, el, isCalm, isCoarse, offResize, onResize, play, refs } from './dom';
+import { digits } from './live';
 import { FACE_PLATE, face, type Mood, type Who } from './faces';
 import { proof } from './proof';
 import { sheetCanvas } from './sheet';
@@ -244,7 +245,7 @@ export class RunShow {
     const t0 = performance.now() + at + 420, ms = isCalm() ? 1 : 760; this.counting = true;
     const tick = (now: number) => {
       if (!this.counting || !fin.isConnected) return;
-      const u = Math.max(0, Math.min(1, (now - t0) / ms)); k.money.innerHTML = cells(money(s.earnings * (1 - (1 - u) ** 3)));
+      const u = Math.max(0, Math.min(1, (now - t0) / ms)); digits(k.money, Math.round(s.earnings * (1 - (1 - u) ** 3)), money);
       if (u < 1) requestAnimationFrame(tick); else { play(k.money, [{ transform: 'scale(1.18) rotate(-2deg)' }, { transform: 'none' }], 240); setTimeout(() => this.finish(false), 900); }
     };
     requestAnimationFrame(tick);

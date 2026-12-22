@@ -13,6 +13,7 @@ import { ChaserNav } from './chaser-nav';
 
 type WreckedBy = 'player' | 'chaser' | 'traffic' | 'wall' | 'item';
 type Solo = Exclude<ChaserKind, 'dogs'>;
+const SOLOS: readonly Solo[] = ['cop', 'uncle', 'rival'];
 
 /** Pacing and rules. Everything a designer would touch for the chase lives here. */
 const D = {
@@ -76,7 +77,7 @@ interface Pack extends PackMind {
   stray: boolean;
 }
 
-interface Tile { x: number; z: number; ch: string; zone: ZoneId; axis: 'x' | 'z' | null }
+interface Tile { x: number; z: number; ch: string; zone: ZoneId; axis: 'x' | 'z' | null; /** a lone chaser may set off from here */ street: boolean }
 
 /** Owns every chaser: heat-driven spawning, pacing, behaviour, collisions, wrecks and the bust ring. */
 export class Director implements System {
@@ -133,7 +134,7 @@ export class Director implements System {
       const wideX = r === 13 || r === 14 || r === 33 || r === 34, wideZ = c === 14 || c === 15;
       const x = colX(c), z = rowZ(r);
       const axis = wideX && wideZ ? null : wideX ? 'x' : wideZ ? 'z' : ew && !ns ? 'x' : ns && !ew ? 'z' : null;
-      this.tiles.push({ x, z, ch, zone: map.zone(x, z), axis });
+      this.tiles.push({ x, z, ch, zone: map.zone(x, z), axis, street: '.=mcoq'.includes(ch) });
     }
     this.packs = map.dogs.map((land, id) => ({
       id, land, name: land.name, tactic: null, line: null, awakeNow: false, present: false, chaseT: 0, lostT: 0, wakeCd: 0, opener: false,
@@ -198,12 +199,13 @@ export class Director implements System {
     if (think) {
       this.packsThink(ctx, tdt, free);
       if (!free) {
-        for (const k of ['cop', 'uncle', 'rival'] as const) { this.cd[k][0] -= tdt; this.cd[k][1] -= tdt; }
+        for (let i = 0; i < SOLOS.length; i++) { const cd = this.cd[SOLOS[i]]; cd[0] -= tdt; cd[1] -= tdt; }
         if (this.tick % 12 === 1) { this.slots(ctx); if (run.phase === 'playing') this.pace(ctx); }
       }
     }
-    for (const a of this.agents) {
-      a.hold();
+    const { agents } = this;
+    for (let i = 0; i < agents.length; i++) {
+      const a = agents[i]; a.hold();
       if (a.dead) continue;
       if (a.state === 'sleep') { a.vx = a.vz = 0; continue; }
       this.clocks(ctx, a, dt);
@@ -220,11 +222,11 @@ export class Director implements System {
     this.contacts(ctx, free);
     if (!free && run.phase === 'playing') this.misses(ctx, dt);
     if (!free) this.bust(ctx, dt);
-    for (let i = this.agents.length - 1; i >= 0; i--) {
-      const a = this.agents[i];
+    for (let i = agents.length - 1; i >= 0; i--) {
+      const a = agents[i];
       if (!a.dead) continue;
       if (a.nav && a.kind !== 'dogs') this.navPool.push(a.nav);
-      this.agents.splice(i, 1);
+      agents.splice(i, 1);
     }
   }
 
@@ -398,8 +400,10 @@ export class Director implements System {
     if (!k?.stray || k.present || !this.room(ctx, D.strays)) return;
     const s = Math.max(1, p.speed), ux = p.vx / s, uz = p.vz / s, field = this.sense!.fields.open; field.aim(p.x, p.z);
     let best: Tile | null = null, bs = 1e9;
-    for (const t of this.tiles) {
-      const dx = t.x - p.x, dz = t.z - p.z, d = hyp(dx, dz);
+    for (let i = 0; i < this.tiles.length; i++) {
+      const t = this.tiles[i], dx = t.x - p.x, dz = t.z - p.z;
+      if (dx > 62 || dx < -62 || dz > 62 || dz < -62) continue;
+      const d = hyp(dx, dz);
       if (d < 26 || d > 62 || t.ch === 's' || this.inView(ctx, t.x, t.z)) continue;
       const score = field.dist[ctx.map.tileAt(t.x, t.z)] * 4 - (dx * ux + dz * uz) * 0.9 + ctx.rng.range(0, 14);
       if (score < bs && this.clearOf(ctx, t.x, t.z)) { bs = score; best = t; }
@@ -417,8 +421,9 @@ export class Director implements System {
   /** A charge or a leap that only just misses is a close call like any other. */
   private misses(ctx: GameCtx, dt: number): void {
     const p = ctx.player; this.missT -= dt;
-    for (const a of this.agents) {
-      if (a.dead || a.kind === 'cop' || a.kind === 'rival') continue;
+    const { agents } = this;
+    for (let i = 0; i < agents.length; i++) {
+      const a = agents[i]; if (a.dead || a.kind === 'cop' || a.kind === 'rival') continue;
       const going = a.kind === 'dogs' ? a.pouncing : a.phase === 'ram';
       if (going) { a.missD = Math.min(a.missD, hyp(a.x - p.x, a.z - p.z)); a.missHp = Math.max(a.missHp, a.hitCd, a.biteCd > 1.2 ? 1 : 0); continue; }
       const d = a.missD, touched = a.missHp > 0; a.missD = 1e9; a.missHp = 0;
@@ -482,12 +487,12 @@ export class Director implements System {
     }
     const smelly = run.order?.phase === 'toDrop' && run.order.spec.traits.includes('smelly');
     const reach = run.time < D.openAt ? 0 : D.wakeRange + (smelly ? 12 : 0) + (run.heat >= 3 ? 7 : 0);
-    for (const k of this.packs) {
-      if (!k.present) continue;
+    for (let j = 0; j < this.packs.length; j++) {
+      const k = this.packs[j]; if (!k.present) continue;
       k.wakeCd -= dt;
       let n = 0, x = 0, z = 0, vx = 0, vz = 0, near = 1e9, sees = false;
-      for (const a of this.agents) {
-        if (a.packId !== k.id || a.dead) continue;
+      for (let i = 0; i < this.agents.length; i++) {
+        const a = this.agents[i]; if (a.packId !== k.id || a.dead) continue;
         const d = hyp(a.x - p.x, a.z - p.z);
         if (a.state === 'sleep') {
           if (!free && !k.awakeNow && k.wakeCd <= 0 && p.speed > D.wakeSpeed && d < reach && run.phase === 'playing') { this.wake(ctx, k, false); break; }
@@ -547,8 +552,8 @@ export class Director implements System {
     }
     // Whoever is standing by the bone is dinner.
     let prey: Agent | null = null;
-    for (const it of ctx.items) {
-      if (it.kind !== 'bone') continue;
+    for (let i = 0; i < ctx.items.length; i++) {
+      const it = ctx.items[i]; if (it.kind !== 'bone') continue;
       let bd = hyp(p.x - it.x, p.z - it.z) + 4;
       for (const c of this.agents) if (c.kind !== 'dogs' && !c.dead) { const cd = hyp(c.x - it.x, c.z - it.z); if (cd < Math.min(bd, 30)) { bd = cd; prey = c; } }
     }
@@ -574,16 +579,17 @@ export class Director implements System {
     const three = overtime(ctx) > 0.4;
     let k3 = 0, s3 = 1e9, k1 = 0, s1 = 1e9, k2 = 0, s2 = 1e9, sectors = 0, far: Agent | null = null, fd = 0;
     const offer = (key: number, score: number) => { if (score < s1) { s3 = s2; k3 = k2; s2 = s1; k2 = k1; s1 = score; k1 = key; } else if (score < s2) { s3 = s2; k3 = k2; s2 = score; k2 = key; } else if (score < s3) { s3 = score; k3 = key; } };
-    for (const a of this.agents) {
-      if (!a.active || a.parked) continue;
+    const { agents, packs } = this;
+    for (let i = 0; i < agents.length; i++) {
+      const a = agents[i]; if (!a.active || a.parked) continue;
       const dx = a.x - p.x, dz = a.z - p.z, d = hyp(dx, dz);
       if (d < 12) { sectors |= 1 << Math.floor(((Math.atan2(dx, dz) + Math.PI) / (Math.PI * 2)) * 7.999); if (d > fd) { fd = d; far = a; } }
       if (a.kind === 'dogs' || a.phase === 'flee' || a.phase === 'leave') continue;
       offer(a.id, d - (a.pressing ? 4 : 0) - (a.kind === 'uncle' && a.cool <= 0 ? 6 : 0) - (a.kind === 'rival' && toDrop ? 8 : 0));
     }
-    for (const k of this.packs) if (k.awakeNow && k.awake > 0) offer(-1 - k.id, k.near - (k.pressing ? 4 : 0));
-    for (const k of this.packs) k.pressing = k1 === -1 - k.id || k2 === -1 - k.id || (three && k3 === -1 - k.id);
-    for (const a of this.agents) if (a.kind !== 'dogs') a.pressing = a.id === k1 || a.id === k2 || (three && a.id === k3);
+    for (let i = 0; i < packs.length; i++) { const k = packs[i]; if (k.awakeNow && k.awake > 0) offer(-1 - k.id, k.near - (k.pressing ? 4 : 0)); }
+    for (let i = 0; i < packs.length; i++) { const k = packs[i]; k.pressing = k1 === -1 - k.id || k2 === -1 - k.id || (three && k3 === -1 - k.id); }
+    for (let i = 0; i < agents.length; i++) { const a = agents[i]; if (a.kind !== 'dogs') a.pressing = a.id === k1 || a.id === k2 || (three && a.id === k3); }
     let free = 0; for (let i = 0; i < 8; i++) if (!(sectors & (1 << i))) free++;
     if (free < 2 && far) far.ease = 1;
   }
@@ -682,10 +688,12 @@ export class Director implements System {
     // A lone rival sets off from near the customer, so he is there first.
     const door = kind === 'rival' && !lead && slot === 0 ? ctx.run.order?.drop : null;
     let best: Tile | null = null, bs = 1e9;
-    for (const t of this.tiles) {
-      const d = hyp(t.x - p.x, t.z - p.z);
-      if (d < D.spawnMin || d > (zone || door ? 170 : D.spawnMax) || this.inView(ctx, t.x, t.z)) continue;
-      if (zone ? t.zone !== zone : !'.=mcoq'.includes(t.ch)) continue;
+    const far = zone || door ? 170 : D.spawnMax;
+    for (let i = 0; i < this.tiles.length; i++) {
+      const t = this.tiles[i], ex = t.x - p.x, ez = t.z - p.z;
+      if (ex > far || ex < -far || ez > far || ez < -far) continue; // most of the city, for the price of a glance
+      const d = hyp(ex, ez);
+      if (d < D.spawnMin || d > far || (zone ? t.zone !== zone : !t.street) || this.inView(ctx, t.x, t.z)) continue;
       // Short ways in, real roads first, never twice the same corner.
       const score = lead ? hyp(t.x - lead.x, t.z - lead.z) : door ? Math.abs(hyp(t.x - door.x, t.z - door.z) - 25) : zone ? d : field.dist[ctx.map.tileAt(t.x, t.z)] * 5 + (t.ch === 'm' || t.ch === 'c' ? 30 : 0) + ctx.rng.range(0, 40)
         - ((t.x - p.x) * p.vx + (t.z - p.z) * p.vz) / Math.max(6, p.speed) * 0.7; // ahead beats behind
@@ -743,7 +751,7 @@ export class Director implements System {
   // ------------------------------------------------------------ contact
 
   private oil(ctx: GameCtx, a: Agent): void {
-    if (a.oilCd > 0 || a.parked || a.speed < 4) return;
+    if (!ctx.items.length || a.oilCd > 0 || a.parked || a.speed < 4) return;
     for (const it of ctx.items) {
       if (it.kind !== 'oil') continue;
       const dx = it.x - a.x, dz = it.z - a.z, r = it.r + a.r * 0.6;
@@ -787,17 +795,17 @@ export class Director implements System {
   }
 
   private contacts(ctx: GameCtx, free: boolean): void {
-    const { agents } = this, p = ctx.player, n = agents.length;
+    const { agents } = this, { vehicles } = ctx, p = ctx.player, n = agents.length;
     for (let i = 0; i < n; i++) {
       const a = agents[i];
       if (a.dead) continue;
       const ahl = a.spec.halfLen, dx = p.x - a.x, dz = p.z - a.z, pr = ahl + a.r + p.r + 0.4;
       if (dx * dx + dz * dz < pr * pr) this.meetPlayer(ctx, a, free);
       if (a.state === 'sleep') continue;
-      const ax = Math.sin(a.h) * ahl, az = Math.cos(a.h) * ahl, ac = ahl > 0 ? 2 : 1;
+      const ax = ahl > 0 ? Math.sin(a.h) * ahl : 0, az = ahl > 0 ? Math.cos(a.h) * ahl : 0, ac = ahl > 0 ? 2 : 1;
       let shoved = false;
-      for (const v of ctx.vehicles) {
-        const vx = v.x - a.x, vz = v.z - a.z, rr = ahl + a.r + v.halfLen + v.r;
+      for (let q = 0; q < vehicles.length; q++) {
+        const v = vehicles[q], vx = v.x - a.x, vz = v.z - a.z, rr = ahl + a.r + v.halfLen + v.r;
         if (vx * vx + vz * vz > rr * rr) continue;
         const bx = Math.sin(v.h) * v.halfLen, bz = Math.cos(v.h) * v.halfLen;
         let hard = 0;
@@ -932,7 +940,8 @@ export class Director implements System {
     const { run, player: p } = ctx;
     if (run.phase !== 'playing') return;
     let held = false;
-    if (p.alive) for (const a of this.agents) {
+    if (p.alive) for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
       if (a.kind === 'cop' && a.state === 'chase' && a.phase !== 'leave' && !a.dead && hyp(a.x - p.x, a.z - p.z) < D.bustRange) { held = true; break; }
     }
     const before = run.bust;

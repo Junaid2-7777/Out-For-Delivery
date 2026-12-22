@@ -3,12 +3,12 @@ import type { GameCtx } from '../types';
 import { propGeometry, type PropKind } from '../render/models';
 import { castCoarse, withCoarse } from '../render/models-lod';
 import { FRAME } from './frame';
-import { across, downward } from '../game/view';
+import { VIEW, across, downward, turnTo } from '../game/view';
 import { printMaterial } from '../render/print';
 import { Rng } from '../game/rng';
-import { clamp, hyp } from '../game/math';
+import { clamp, hyp, lerp } from '../game/math';
 import { COLS, ROWS, colX, rowZ, type WorldMap } from './map';
-import { sendFirst } from './street-crowd';
+import { sendFirst, type Walker } from './street-crowd';
 import type { RailVehicle } from './traffic';
 
 const KINDS = ['crate', 'cone', 'chair', 'drum', 'pot', 'barrier', 'fruitcart', 'umbrella', 'bench'] as const;
@@ -37,6 +37,8 @@ interface Prop {
   vx: number; vy: number; vz: number; wx: number; wy: number; wz: number;
   state: number; fuse: number; stack: number; on: boolean; roadwork: boolean; age: number;
   m: THREE.Matrix4;
+  /** x, y, z and the three turns one step ago, while it flies: it is drawn in between */
+  was: Float64Array;
   /** place in the list, and the tile it is filed under */
   n: number; cell: number;
 }
@@ -69,7 +71,7 @@ export class Furniture {
   // ------------------------------------------------------------ placing
 
   private put(kind: Breakable, x: number, z: number, h: number, y = 0, stack = 0, roadwork = false): void {
-    const p: Prop = { kind, shape: SHAPES[kind], x0: x, y0: y, z0: z, h0: h, x, y, z, rx: 0, ry: h, rz: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, state: REST, fuse: 0, stack, on: !roadwork, roadwork, age: 0, m: new THREE.Matrix4(), n: this.props.length, cell: -1 };
+    const p: Prop = { kind, shape: SHAPES[kind], x0: x, y0: y, z0: z, h0: h, x, y, z, rx: 0, ry: h, rz: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, state: REST, fuse: 0, stack, on: !roadwork, roadwork, age: 0, m: new THREE.Matrix4(), was: new Float64Array(6), n: this.props.length, cell: -1 };
     this.pose(p); this.props.push(p); this.file(p);
   }
 
@@ -149,19 +151,19 @@ export class Furniture {
   private close: Prop[] = []; private look = 0;
 
   reset(roadwork = false): void {
-    this.live.length = 0; this.look = 0;
+    this.live.length = 0; this.look = 0; this.moved = true;
     for (const p of this.props) {
       p.x = p.x0; p.y = p.y0; p.z = p.z0; p.rx = p.rz = 0; p.ry = p.h0; p.vx = p.vy = p.vz = p.wx = p.wy = p.wz = 0; p.state = REST; p.on = !p.roadwork || roadwork; this.pose(p); this.file(p);
     }
   }
-  roadwork(on: boolean): void { for (const p of this.props) if (p.roadwork) p.on = on; }
+  roadwork(on: boolean): void { for (const p of this.props) if (p.roadwork) p.on = on; this.moved = true; }
 
   step(ctx: GameCtx, dt: number): void {
     const pl = ctx.player;
     // Only what the rider could reach before the next look round: a tenth of a second at full nitro is three metres.
     if (this.look-- <= 0) { this.look = 11; this.gather(pl.x, pl.z); }
-    if (pl.y < 1.2) for (const p of this.close) {
-      const dx = p.x - pl.x, dz = p.z - pl.z, rr = p.shape.r + pl.r;
+    if (pl.y < 1.2) for (let i = 0; i < this.close.length; i++) {
+      const p = this.close[i], dx = p.x - pl.x, dz = p.z - pl.z, rr = p.shape.r + pl.r;
       if (dx * dx + dz * dz > rr * rr || !p.on || p.state === FLYING || p.y > 1.2) continue;
       const sp = pl.speed;
       if (sp > 4) {
@@ -175,12 +177,14 @@ export class Furniture {
     }
     // Chasers and sliding vehicles smash things too; a few looks a second is plenty.
     if (++this.beat % 5 === 0) {
-      for (const c of ctx.chasers) if (!c.dead && c.kind !== 'dogs' && c.vx * c.vx + c.vz * c.vz > 16) this.strike(ctx, c.x, c.z, c.r, c.vx, c.vz);
-      for (const v of ctx.vehicles) if ((v as RailVehicle).loose && v.vx * v.vx + v.vz * v.vz > 12) {
+      const { chasers, vehicles } = ctx;
+      for (let i = 0; i < chasers.length; i++) { const c = chasers[i]; if (!c.dead && c.kind !== 'dogs' && c.vx * c.vx + c.vz * c.vz > 16) this.strike(ctx, c.x, c.z, c.r, c.vx, c.vz); }
+      for (let i = 0; i < vehicles.length; i++) { const v = vehicles[i]; if ((v as RailVehicle).loose && v.vx * v.vx + v.vz * v.vz > 12) {
         const ox = Math.sin(v.h) * v.halfLen, oz = Math.cos(v.h) * v.halfLen;
         this.strike(ctx, v.x + ox, v.z + oz, v.r, v.vx, v.vz); this.strike(ctx, v.x - ox, v.z - oz, v.r, v.vx, v.vz);
-      }
+      } }
     }
+    if (this.live.length) this.moved = true;
     for (let i = this.live.length - 1; i >= 0; i--) if (!this.fly(ctx, this.live[i], dt)) { this.live[i] = this.live[this.live.length - 1]; this.live.pop(); }
   }
 
@@ -196,11 +200,15 @@ export class Furniture {
   private strike(ctx: GameCtx, x: number, z: number, r: number, vx: number, vz: number): void {
     const { struck } = this, far = WIDEST + r + 0.15, a = this.cellOf(x - far, z - far), b = this.cellOf(x + far, z + far), wide = (b % COLS) - (a % COLS);
     struck.length = 0;
-    for (let row = a; row <= b; row += COLS) for (let c = row; c <= row + wide; c++) for (const p of this.cells[c]) {
-      if (p.state !== REST || !p.on || p.y > 1.4) continue;
-      const dx = p.x - x, dz = p.z - z, rr = p.shape.r + r + 0.15;
-      if (dx * dx + dz * dz < rr * rr) struck.push(p);
+    for (let row = a; row <= b; row += COLS) for (let c = row; c <= row + wide; c++) {
+      const cell = this.cells[c];
+      for (let i = 0; i < cell.length; i++) {
+        const p = cell[i]; if (p.state !== REST || !p.on || p.y > 1.4) continue;
+        const dx = p.x - x, dz = p.z - z, rr = p.shape.r + r + 0.15;
+        if (dx * dx + dz * dz < rr * rr) struck.push(p);
+      }
     }
+    if (!struck.length) return;
     if (struck.length > 1) struck.sort((p, q) => p.n - q.n);
     for (const p of struck) if (p.state === REST) this.launch(ctx, p, p.x - x, p.z - z, vx, vz, 0.9, true); // one may have set off the next
   }
@@ -209,7 +217,7 @@ export class Furniture {
 
   private slideTo(p: Prop, x: number, z: number): void {
     if (this.map.tileAt(x, z) < 0) return;
-    p.x = x; p.z = z; this.pose(p); this.file(p);
+    p.x = x; p.z = z; this.pose(p); this.file(p); this.moved = true;
   }
 
   private launch(ctx: GameCtx, p: Prop, dx: number, dz: number, vx: number, vz: number, k: number, loud: boolean): void {
@@ -222,7 +230,8 @@ export class Furniture {
     p.wx = fz * spin * r.range(0.7, 1.2); p.wz = -fx * spin * r.range(0.7, 1.2); p.wy = r.range(-6, 6) * f;
     const fresh = p.state === REST || p.state === FUSE;
     if (p.state !== FLYING && !this.live.includes(p)) this.live.push(p);
-    p.state = FLYING; p.age = 0;
+    p.state = FLYING; p.age = 0; this.moved = true;
+    const w = p.was; w[0] = p.x; w[1] = p.y; w[2] = p.z; w[3] = p.rx; w[4] = p.ry; w[5] = p.rz;
     if (!loud || !fresh) return;
     ctx.bus.emit('propBreak', { x: p.x, z: p.z, vx, vz, kind: p.kind });
     if (!p.stack) return;
@@ -239,6 +248,7 @@ export class Furniture {
       return true;
     }
     if (p.state !== FLYING) return false;
+    const w = p.was; w[0] = p.x; w[1] = p.y; w[2] = p.z; w[3] = p.rx; w[4] = p.ry; w[5] = p.rz;
     p.age += dt;
     p.vy -= G * dt;
     const nx = p.x + p.vx * dt, nz = p.z + p.vz * dt;
@@ -258,35 +268,56 @@ export class Furniture {
         if (p.vx * p.vx + p.vz * p.vz < 0.05 && Math.abs(tx - p.rx) + Math.abs(tz - p.rz) < 0.02) { p.state = DEBRIS; this.pose(p); this.file(p); return false; }
       }
     }
-    this.pose(p);
     return true;
   }
 
-  private pose(p: Prop): void {
+  /** back: how far towards the step before, for what is in the air. */
+  private pose(p: Prop, back = 0): void {
     // Turns about its middle; how high the middle sits depends on which way up it is.
-    const { hh, hw } = p.shape, up = Math.abs(Math.cos(p.rx) * Math.cos(p.rz));
-    this.e.set(p.rx, p.ry, p.rz); this.q.setFromEuler(this.e);
+    const w = p.was, rx = lerp(p.rx, w[3], back), ry = lerp(p.ry, w[4], back), rz = lerp(p.rz, w[5], back);
+    const { hh, hw } = p.shape, up = Math.abs(Math.cos(rx) * Math.cos(rz));
+    this.e.set(rx, ry, rz); this.q.setFromEuler(this.e);
     this.c.set(0, -hh, 0).applyQuaternion(this.q);
-    this.p.set(p.x + this.c.x, p.y + hh * up + hw * (1 - up) + this.c.y, p.z + this.c.z);
+    this.p.set(lerp(p.x, w[0], back) + this.c.x, lerp(p.y, w[1], back) + hh * up + hw * (1 - up) + this.c.y, lerp(p.z, w[2], back) + this.c.z);
     p.m.compose(this.p, this.q, this.one);
   }
 
-  /** carried: x, y, z, lean for umbrellas in people's hands. */
-  draw(cx: number, cz: number, carried: readonly { x: number; y: number; z: number; roll: number }[]): void {
-    for (const m of this.meshes.values()) m.count = 0;
-    const tall = FRAME.tall;
-    for (const p of this.props) {
-      if (!p.on) continue;
-      const dx = p.x - cx, dz = p.z - cz, down = downward(dx, dz);
-      if (Math.abs(across(dx, dz)) > 60 || down > 30 * tall || down < -46 * tall) continue;
-      const m = this.meshes.get(p.kind)!; p.m.toArray(m.instanceMatrix.array as Float32Array, m.count++ * 16);
+  /** Something has been knocked, or the drawn set is stale for another reason. */
+  private moved = true;
+  /** Where the picture was, and how it was turned, when the drawn set was last chosen. */
+  private drawnX = 1e9; private drawnZ = 0; private drawnYaw = 0; private drawnTall = 0;
+
+  /**
+   * Furniture stands still, so the set in the picture is chosen with a few metres to spare and only chosen again, and only
+   * sent to the graphics chip again, once the picture has used those up or something has been knocked. `band` carries umbrellas.
+   */
+  draw(cx: number, cz: number, band: readonly Walker[]): void {
+    const { tall } = FRAME, slack = 4, yaw = VIEW.yaw;
+    if (this.moved || this.live.length || tall !== this.drawnTall || hyp(cx - this.drawnX, cz - this.drawnZ) + Math.abs(turnTo(this.drawnYaw, yaw)) * hyp(60, 46 * tall) > slack) {
+      this.moved = false; this.drawnX = cx; this.drawnZ = cz; this.drawnYaw = yaw; this.drawnTall = tall;
+      for (const m of this.meshes.values()) m.count = 0;
+      const { props } = this;
+      for (let i = 0; i < props.length; i++) {
+        const p = props[i]; if (!p.on) continue;
+        const dx = p.x - cx, dz = p.z - cz, down = downward(dx, dz);
+        if (down > 30 * tall + slack || down < -46 * tall - slack || Math.abs(across(dx, dz)) > 60 + slack) continue;
+        if (p.state === FLYING) this.pose(p, 1 - FRAME.mix);
+        const m = this.meshes.get(p.kind)!; p.m.toArray(m.instanceMatrix.array as Float32Array, m.count++ * 16);
+      }
+      this.standing = this.meshes.get('umbrella')!.count;
+      for (const m of this.meshes.values()) if (m.count) sendFirst(m.instanceMatrix, m.count);
     }
-    const u = this.meshes.get('umbrella')!;
-    for (let i = 0; i < carried.length && i < 8; i++) {
-      const c = carried[i]; if (Math.abs(across(c.x - cx, c.z - cz)) > 62) continue;
-      this.held.makeRotationZ(c.roll).setPosition(c.x, c.y, c.z); this.held.toArray(u.instanceMatrix.array as Float32Array, u.count++ * 16);
+    const u = this.meshes.get('umbrella')!; u.count = this.standing;
+    for (let i = 0; i < band.length && u.count < this.standing + 8; i++) {
+      const g = band[i]; if (Math.abs(across(g.x - cx, g.z - cz)) > 62) continue;
+      // Held by somebody who is drawn between two steps, so the shade is too.
+      const dx = g.px - g.x, dz = g.pz - g.z, back = dx * dx + dz * dz > 0.25 ? 0 : 1 - FRAME.mix;
+      this.held.makeRotationZ(lerp(g.roll, g.was[2], back) * 0.8).setPosition(g.x + dx * back + 0.35, 0.55 + lerp(g.y, g.py, back), g.z + dz * back); this.held.toArray(u.instanceMatrix.array as Float32Array, u.count++ * 16);
     }
-    for (const m of this.meshes.values()) { m.visible = m.count > 0; if (m.count) sendFirst(m.instanceMatrix, m.count); }
+    if (u.count > this.standing) sendFirst(u.instanceMatrix, u.count);
+    for (const m of this.meshes.values()) m.visible = m.count > 0;
   }
+  /** umbrellas on the pavement in the drawn set; the ones in people's hands come after them */
+  private standing = 0;
   get count(): number { return this.props.length; }
 }

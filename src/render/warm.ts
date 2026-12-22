@@ -3,6 +3,7 @@ import { impact } from './impact';
 import { makeRig, type RigKind } from './models';
 import { PRINT } from './print';
 import { breathe, pacer } from './breathe';
+import { dressForSun } from './models-lod';
 import type { Stage } from './scene';
 
 /** Never longer than this for the driver to catch up at the end. */
@@ -18,7 +19,7 @@ export async function warmUp(stage: Stage, camera: THREE.Camera, tints: Partial<
   for (const k of ['cop', 'rival', 'uncle', 'dog', 'cow', 'train'] as const) { cast.add(makeRig(k).root); await pause(); }
   for (const [k, list] of Object.entries(tints)) for (const c of list) { cast.add(makeRig(k as RigKind, c).root); await pause(); }
   for (let i = 0; i < 5; i++) cast.add(makeRig('dog').root); // every coat
-  scene.add(cast);
+  scene.add(cast); dressForSun(scene);
 
   // Shadows and lights stay as they are in play, so every batch builds the very programs the ride will ask for.
   await compile(stage, camera);

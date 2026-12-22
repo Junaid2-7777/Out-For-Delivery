@@ -12,14 +12,14 @@ const FOES: [ChaserKind, string, string, string][] = [
 ];
 const k = (...s: string[]): string => s.map((x) => `<kbd>${x}</kbd>`).join('');
 const CONTROLS: [string, string, string, string][] = [
-  ['Steer', k('A', 'D'), 'Slide left thumb', 'Left stick'], ['Drift, let go to kick', k('Space'), 'Drift', 'A or RT'], ['Brake', k('S'), 'Brake', 'B or LT'],
+  ['Steer wide bends', k('A', 'D'), 'Slide left thumb', 'Left stick'], ['Drift sharp corners', k('Space'), 'Drift', 'A or RT'], ['Brake', k('S'), 'Brake', 'B or LT'],
   ['Horn', k('Q'), 'Horn', 'X'], ['Use upgrade', k('E'), 'Round badge', 'Y or RB'], ['City map', k('N'), 'In pause', 'Press right stick'], ['Pause', k('Esc'), 'Top corner', 'Start'], ['Restart', k('R'), 'In pause', 'Back'],
 ];
 
 export function howtoSheet(back: () => void, replay: (() => void) | null): { root: HTMLElement; rows: HTMLElement[][]; box: HTMLElement } {
   const c = isCoarse(), me = (i: number) => (i === (c ? 1 : 0) ? ' class="me"' : i === 2 ? ' class="pad"' : '');
   const fact = (b: string, p: string) => `<div class="hp-fact"><b>${b}</b><p>${p}</p></div>`;
-  const root = pressSheet('howto', 'How to play', `<p class="hp-lead">Follow the pink arrows. Deliver on time. Do not get caught.</p>
+  const root = pressSheet('howto', 'How to play', `<p class="hp-lead">Follow the pink arrows. Hold drift for sharp corners. Deliver on time. Do not get caught.</p>
     <div class="hp-foes">${FOES.map(([id, n, does, beat]) => `<div class="hp-foe" style="--kc:${KIND_COLOUR[id]}"><i>${PORTRAIT[id]}</i><div><b>${n}</b><p>${does}. ${beat}</p></div></div>`).join('')}</div>
     <div class="hp-low"><div><h3>Controls</h3><table class="hp-keys"><tr><th></th><th${me(0)}>Keyboard</th><th${me(1)}>Touch</th><th${me(2)}>Gamepad</th></tr>${CONTROLS.map(([a, ...r]) => `<tr><td>${a}</td>${r.map((x, i) => `<td${me(i)}>${x}</td>`).join('')}</tr>`).join('')}</table></div>
     <div><h3>The rules</h3>

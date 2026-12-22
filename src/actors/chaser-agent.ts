@@ -28,6 +28,8 @@ export const SPECS: Record<ChaserKind, Spec> = {
 export type Phase = 'none' | 'flash' | 'ram' | 'over' | 'pass' | 'slam' | 'flee' | 'leave';
 
 const GRAVITY = 24;
+/** rad/s in the air: half a turn in under an eighth of a second */
+const LEAP_TURN = 26;
 
 /** One chaser: the public Chaser contract plus everything its head needs. */
 export class Agent implements Chaser {
@@ -100,7 +102,7 @@ export class Agent implements Chaser {
   pounce(p: { x: number; z: number; vx: number; vz: number }, closing: number, lift: number): void {
     const dx = p.x - this.x, dz = p.z - this.z, d = hyp(dx, dz) || 1;
     this.vx = p.vx + (dx / d) * closing; this.vz = p.vz + (dz / d) * closing;
-    this.h = Math.atan2(this.vx, this.vz); this.vy = lift; this.w = 0; this.pouncing = true;
+    this.vy = lift; this.w = 0; this.pouncing = true;
   }
 
   /** Moves the body for one fixed step. Steering and throttle chase tx, tz and want. */
@@ -135,6 +137,9 @@ export class Agent implements Chaser {
       const slide = Math.abs(side);
       if (slide > 3) f -= Math.sign(f) * slide * 0.45 * dt;
       this.vx = fx * f + rx * side; this.vz = fz * f + rz * side;
+    } else { // comes round to face the way it leapt, well before it lands
+      const d = angleDelta(this.h, Math.atan2(this.vx, this.vz)), most = LEAP_TURN * dt;
+      this.h += clamp(d, -most, most);
     }
 
     this.x += this.vx * dt; this.z += this.vz * dt;

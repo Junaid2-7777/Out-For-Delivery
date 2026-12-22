@@ -25,6 +25,7 @@ const CAST = Math.hypot(SUN_DIR.x, SUN_DIR.z) / SUN_DIR.y, SPARE = 2;
 /** Where the rider is drawn this frame, between two steps of the simulation. Labels that hang on him follow this, or they shake against him. */
 export const RIDER = new THREE.Vector3();
 
+const FREE = (v: View): void => { v.used = false; };
 const CHASER_RIG: Record<Chaser['kind'], RigKind> = { dogs: 'dog', cop: 'cop', uncle: 'uncle', rival: 'rival' };
 
 /** Matches simulation bodies to rigs, pools them, and interpolates between fixed steps. */
@@ -47,8 +48,8 @@ export class ActorViews {
     r.position.set(lerp(p.px, p.x, a), lerp(p.py, p.y, a), lerp(p.pz, p.z, a));
     r.rotation.y = lerpAngle(p.ph, p.h, a); RIDER.copy(r.position);
     this.wreckT = ctx.run.ended !== 'wrecked' ? 0 : Math.min(1, this.wreckT + dt * 4);
-    Object.assign(this.pose, { speed: p.forward, steer: p.steer, lean: p.lean, slip: p.slip, wreck: this.wreckT, alert: p.nitro > 0 ? 1 : 0 });
-    this.player.update(this.pose, dt);
+    const q = this.pose; q.speed = p.forward; q.steer = p.steer; q.lean = p.lean; q.slip = p.slip; q.wreck = this.wreckT; q.alert = p.nitro > 0 ? 1 : 0;
+    this.player.update(q, dt);
     // Blink through the grace period after a hit.
     r.visible = p.invuln <= 0 || !p.alive || Math.floor(p.invuln * 14) % 2 === 0;
 
@@ -59,17 +60,19 @@ export class ActorViews {
     if (this.framed) this.frame.setFromProjectionMatrix(this.m.multiplyMatrices(this.cam!.projectionMatrix, this.cam!.matrixWorldInverse));
     // Turning sweeps the far edge of the picture along quickest: allow for the last frame's turn again, and for what the turn can gain in this one.
     this.swing = Math.abs(turnTo(this.wasYaw, VIEW.yaw)) + Math.abs(turnTo(VIEW.yaw, p.h + Math.PI)) * (CFG.camera.turnRate * dt) ** 2; this.wasYaw = VIEW.yaw;
-    for (const v of this.views.values()) v.used = false;
+    this.views.forEach(FREE);
     for (const c of ctx.chasers) this.chaser(ctx, c, a, dt);
     for (const v of ctx.vehicles) this.vehicle(v, a, dt);
-    for (const [k, v] of this.views) {
-      if (v.used) continue;
-      v.rig.root.removeFromParent(); // hidden is not enough: three.js still walks every bone of a hidden rig
-      const key = this.keys.get(k)!, list = this.pool.get(key);
-      if (list) list.push(v.rig); else this.pool.set(key, [v.rig]);
-      this.views.delete(k); this.keys.delete(k);
-    }
+    this.views.forEach(this.drop);
   }
+
+  private drop = (v: View, k: object): void => {
+    if (v.used) return;
+    v.rig.root.removeFromParent(); // hidden is not enough: three.js still walks every bone of a hidden rig
+    const key = this.keys.get(k)!, list = this.pool.get(key);
+    if (list) list.push(v.rig); else this.pool.set(key, [v.rig]);
+    this.views.delete(k); this.keys.delete(k);
+  };
 
   /** The warm-up's cast joins the pool, so the first cop, uncle or bus of a ride is one the driver has met. */
   private stock(): void {

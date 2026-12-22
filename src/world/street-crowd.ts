@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FRAME } from './frame';
+import { lerp, lerpAngle } from '../game/math';
 import { across, downward } from '../game/view';
 import { applyPrint } from '../render/print';
 import { castCoarse, coarse } from '../render/models-lod';
@@ -11,6 +12,8 @@ export interface Walker {
   x: number; y: number; z: number; h: number;
   /** where they stood one step ago: they are drawn in between */
   px: number; py: number; pz: number;
+  /** how they stood one step ago: heading, tilt, roll, legs, left arm, right arm, head. A waving arm covers a hand's breadth in a step */
+  was: Float64Array;
   /** pitch about the hips: positive falls forward */
   tilt: number;
   roll: number;
@@ -103,20 +106,20 @@ export class Crowd {
   draw(list: readonly Walker[], cx: number, cz: number): void {
     for (const k of this.meshes) k.mesh.count = 0;
     const tall = FRAME.tall; // an upright phone sees twice as far up the street
-    for (const w of list) {
-      const side = Math.abs(across(w.x - cx, w.z - cz)), down = downward(w.x - cx, w.z - cz);
+    for (let n = 0; n < list.length; n++) {
+      const w = list[n], side = Math.abs(across(w.x - cx, w.z - cz)), down = downward(w.x - cx, w.z - cz);
       w.off = side > 70 || down > 34 * tall + 8 || down < -48 * tall - 8;
       if (!w.shown || side > 62 || down > 34 * tall || down < -48 * tall) continue;
       const k = this.meshes[w.look], i = k.mesh.count++;
-      this.e.set(w.tilt, w.h, w.roll); this.q.setFromEuler(this.e);
       // Between the last two steps, like everything else that moves; nobody covers half a metre in one, so that was a respawn.
-      const dx = w.px - w.x, dz = w.pz - w.z, back = dx * dx + dz * dz > 0.25 ? 0 : 1 - FRAME.mix;
+      const dx = w.px - w.x, dz = w.pz - w.z, back = dx * dx + dz * dz > 0.25 ? 0 : 1 - FRAME.mix, { was } = w;
+      this.e.set(lerp(w.tilt, was[1], back), lerpAngle(w.h, was[0], back), lerp(w.roll, was[2], back)); this.q.setFromEuler(this.e);
       // Turn about the hips, not the soles.
       const lift = 0.85 * SCALE;
       this.hip.set(0, -lift, 0).applyQuaternion(this.q);
       this.p.set(w.x + dx * back + this.hip.x, w.y + (w.py - w.y) * back + lift + this.hip.y, w.z + dz * back + this.hip.z);
       k.mesh.setMatrixAt(i, this.m.compose(this.p, this.q, this.s));
-      k.anim.setXYZW(i, w.legs, w.armL, w.armR, w.headYaw);
+      k.anim.setXYZW(i, lerp(w.legs, was[3], back), lerp(w.armL, was[4], back), lerp(w.armR, was[5], back), lerp(w.headYaw, was[6], back));
       k.ink.setXYZ(i, w.tint.r, w.tint.g, w.tint.b);
     }
     for (const k of this.meshes) { const n = k.mesh.count; k.mesh.visible = n > 0; if (n) { sendFirst(k.mesh.instanceMatrix, n); sendFirst(k.anim, n); sendFirst(k.ink, n); } }

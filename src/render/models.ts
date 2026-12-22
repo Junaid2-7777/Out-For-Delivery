@@ -5,7 +5,7 @@ import { pacer } from './breathe';
 import { readKit } from './models-file';
 import { baseKind, BONES, buildKit, KIT_KEYS, type KitKey } from './models-kit';
 import { buildProp, PROP_KINDS } from './models-props';
-import { castCoarse, coarse } from './models-lod';
+import { castCoarse, coarse, sunMaterial } from './models-lod';
 import { tinted } from './models-sculpt';
 
 export type RigKind = 'player' | 'cop' | 'rival' | 'uncle' | 'dog' | 'car' | 'auto' | 'bus' | 'tempo' | 'cyclist' | 'bike' | 'pedestrian' | 'cow' | 'train';
@@ -174,7 +174,8 @@ abstract class BaseRig implements Rig {
     // The colour is a hair off white so skinned rigs keep a material, and a compiled program, to themselves.
     const mesh = new THREE.SkinnedMesh(geo, printMaterial({ dots: 'none', color: 0xfffffe }));
     mesh.add(first!); mesh.bind(new THREE.Skeleton(bones, inv), new THREE.Matrix4());
-    mesh.boundingSphere = sphere; mesh.castShadow = true; castCoarse(mesh, full, cast);
+    mesh.boundingSphere = sphere; mesh.castShadow = true; mesh.customDepthMaterial = sunMaterial('skinned'); castCoarse(mesh, full, cast);
+    first!.visible = false; // nothing hangs on these bones until spot() does, so neither the camera nor the sun need look through them
     mesh.scale.setScalar(SCALE[kind] ?? 1);
     this.root.add(mesh);
   }
@@ -183,7 +184,7 @@ abstract class BaseRig implements Rig {
   protected spot(bone: string, g: THREE.BufferGeometry, colour: number, at: [number, number, number], opacity = 1): THREE.Mesh {
     const p = BONES[this.kind].find((q) => q[0] === bone)![2], m = new THREE.Mesh(g, inkMaterial(colour, opacity));
     m.position.set(at[0] - p[0], at[1] - p[1], at[2] - p[2]); m.visible = false;
-    this.b[bone].add(m); return m;
+    this.b[bone].add(m); this.b.chassis.visible = true; return m;
   }
 
   update(p: RigPose, dt: number): void {

@@ -1,7 +1,8 @@
 /** Teaching by doing. Each lesson waits for the moment it helps, asks for one thing, and ends with a tick. */
 import type { GameCtx } from '../types';
 import type { FlowField } from '../world/flow';
-import { OUT, SPRING, css, el, flag, isCoarse, play } from './dom';
+import { OUT, SPRING, css, el, isCoarse, play } from './dom';
+import { flag } from './live';
 
 const KEY = 'out-for-delivery-lessons';
 type Id = 'steer' | 'drift' | 'kick' | 'close' | 'horn' | 'drop' | 'brake' | 'use';
@@ -11,7 +12,7 @@ const kbd = (...k: string[]): string => k.map((x) => `<kbd${x.length > 2 ? ' cla
 const btn = (s: string): string => `<span class="ls-btn">${s}</span>`;
 const COPY: Record<Id, (c: boolean) => Copy> = {
   steer: (c) => [c ? '<span class="ls-thumb"></span>' : kbd('A', 'D'), c ? 'Slide to steer' : 'Steer', 'Follow the pink arrows', 'You can steer!'],
-  drift: (c) => [c ? btn('Drift') : kbd('SPACE'), 'Hold to drift', 'Steer into the corner', 'Sliding!'],
+  drift: (c) => [c ? btn('Drift') : kbd('SPACE'), 'Sharp corner? Hold to drift', 'Keep steering into the corner', 'Sliding!'],
   kick: (c) => [c ? btn('Drift') : kbd('SPACE'), 'Now let go', 'The slide kicks you forward', 'Free speed!'],
   close: () => ['', 'Squeeze past traffic', 'Close calls raise your pay', 'Close call! Pay up'],
   horn: (c) => [c ? btn('Horn') : kbd('Q'), 'Honk at the dogs', 'They jump back', 'Good dogs. Mostly'],
@@ -20,7 +21,7 @@ const COPY: Record<Id, (c: boolean) => Copy> = {
   use: (c) => [c ? btn('Tap') : kbd('E'), 'Use your upgrade', 'It refills on its own', 'It refills on its own'],
 };
 /** first match wins, so the urgent ones come first */
-const ORDER: readonly Id[] = ['brake', 'kick', 'steer', 'horn', 'drop', 'drift', 'close', 'use'];
+const ORDER: readonly Id[] = ['brake', 'kick', 'steer', 'drift', 'horn', 'drop', 'close', 'use'];
 /** seconds a lesson may stay up before it steps aside, and rest before the next */
 const STAY = 7, REST = 1.3, TICK = 1.1;
 

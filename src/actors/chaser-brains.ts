@@ -88,8 +88,9 @@ export function dodge(ctx: GameCtx, a: Agent): void {
   const f = a.speed; if (f < 7 || a.phase === 'ram' || a.phase === 'over') return;
   const ux = a.vx / f, uz = a.vz / f, look = f * 0.85 + 3;
   let best = look, swerve = 0;
-  for (const v of ctx.vehicles) {
-    const dx = v.x - a.x, dz = v.z - a.z, along = dx * ux + dz * uz;
+  const { vehicles } = ctx;
+  for (let i = 0; i < vehicles.length; i++) {
+    const v = vehicles[i], dx = v.x - a.x, dz = v.z - a.z, along = dx * ux + dz * uz;
     if (along < 0 || along > best + v.halfLen) continue;
     const lat = -dx * uz + dz * ux, w = a.r + v.r + v.halfLen * Math.abs(Math.sin(v.h) * -uz + Math.cos(v.h) * ux) + 0.45;
     if (Math.abs(lat) > w || v.vx * ux + v.vz * uz > f - 1.5) continue;
@@ -260,8 +261,8 @@ export function dogThink(ctx: GameCtx, a: Agent, s: Sense, d: number, dt: number
 
   // Boids on top: keep apart, keep together, keep in step.
   let sx = 0, sz = 0;
-  for (const m of mates) {
-    if (m === a || m.packId !== a.packId || m.state === 'sleep') continue;
+  for (let i = 0; i < mates.length; i++) {
+    const m = mates[i]; if (m === a || m.packId !== a.packId || m.state === 'sleep') continue;
     const mx = a.x - m.x, mz = a.z - m.z, md = mx * mx + mz * mz;
     if (md < 5.3 && md > 1e-4) { const k = (2.3 - Math.sqrt(md)) / Math.sqrt(md); sx += mx * k; sz += mz * k; }
   }
@@ -284,6 +285,7 @@ export function dogThink(ctx: GameCtx, a: Agent, s: Sense, d: number, dt: number
 
 /** Bait on the ground beats any plan. Returns the item to go for. */
 export function smell(ctx: GameCtx, a: Agent): GroundItem | null {
+  if (!ctx.items.length) return null;
   let best: GroundItem | null = null, bd = 1e9;
   for (const it of ctx.items) {
     const range = it.kind === 'biscuits' ? (a.kind === 'dogs' ? 16 : 0) : it.kind === 'decoy' ? (a.kind === 'uncle' || a.hasOrder ? 0 : 40) : 0;

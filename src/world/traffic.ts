@@ -39,6 +39,10 @@ export interface RailVehicle extends Vehicle {
   hold: number;
   cruise: number; accel: number; want: number;
   lat: number; latWant: number;
+  /** two-wheelers weave: latWant is then the middle of the weave, and this the metres ridden that it follows */
+  sways: boolean; trip: number;
+  /** which way it leans out of the path of an oncoming rider, or 0 */
+  shy: number;
   /** offset from the rail left over from a knock, steered out as it drives */
   ox: number; oz: number; oh: number;
   spin: number;
@@ -53,7 +57,10 @@ export interface RailVehicle extends Vehicle {
   hitAt: number; honkAt: number; blockedByPlayer: boolean;
   gapMin: number; gapRel: number; gapHit: boolean;
   own: Edge;
+  /** sine and cosine of `ah`, the heading they were last worked out for: the others ask for them far more often than it turns */
+  ah: number; sin: number; cos: number;
 }
+function aim(v: RailVehicle): void { if (v.ah !== v.h) { v.ah = v.h; v.sin = Math.sin(v.h); v.cos = Math.cos(v.h); } }
 
 const pose: RailPose = { x: 0, z: 0, h: 0 };
 
@@ -100,9 +107,9 @@ export class Traffic implements System {
     const v: RailVehicle = {
       id: this.ids++, kind, colour: colour ?? this.rng.pick(s.colours), halfLen: s.halfLen, r: s.r, mass: s.mass, speed: 0, shunted: 0, honk: 0, nearMissAt: -99,
       x: 0, z: 0, h: 0, y: 0, vy: 0, vx: 0, vz: 0, px: 0, pz: 0, ph: 0, py: 0,
-      edge: g.lanes[0], s: 0, next: -1, hold: -1, cruise: this.rng.range(s.speed[0], s.speed[1]), accel: s.accel, want: 0, lat: 0, latWant: 0,
+      edge: g.lanes[0], s: 0, next: -1, hold: -1, cruise: this.rng.range(s.speed[0], s.speed[1]), accel: s.accel, want: 0, lat: 0, latWant: 0, sways: false, trip: 0, shy: 0,
       ox: 0, oz: 0, oh: 0, spin: 0, wx: 0, wz: 0, loose: false, wait: 0, idle: 0, ghost: 0, quirk: 'none', quirkT: 0, blink: 0, brake: false, convoy: false,
-      hitAt: -99, honkAt: -99, blockedByPlayer: false, gapMin: 99, gapRel: 0, gapHit: false, own: blankEdge(-1, 'uturn'),
+      hitAt: -99, honkAt: -99, blockedByPlayer: false, gapMin: 99, gapRel: 0, gapHit: false, own: blankEdge(-1, 'uturn'), ah: 0, sin: 0, cos: 1,
     };
     this.settle(ctx, v, first);
     ctx.vehicles.push(v);
@@ -123,7 +130,7 @@ export class Traffic implements System {
 
   /** Finds a clear stretch of lane near the player but out of shot, and parks the vehicle's rail position there. */
   private settle(ctx: GameCtx, v: RailVehicle, first: boolean): boolean {
-    const g = this.graph!, lanes = g.lanes.length, p = ctx.player, rng = this.rng, sp = hyp(p.vx, p.vz) || 1;
+    const g = this.graph!, lanes = g.lanes.length, p = ctx.player, rng = this.rng, list = ctx.vehicles as RailVehicle[], sp = hyp(p.vx, p.vz) || 1, lead = v.halfLen + v.r + 1;
     let bestE: Edge | null = null, bestS = 0, best = -1e9;
     // The city is bigger than the part worth filling: roll again for free when a lane is nowhere near.
     for (let i = 0, n = 0; i < 160 && n < 48; i++) {
@@ -131,27 +138,9 @@ export class Traffic implements System {
       if (Math.abs(g.mx[at] - p.x) > reach || Math.abs(g.mz[at] - p.z) > reach) continue;
       const e = g.lanes[at];
       n++;
-      if (v.kind === 'bus' && !e.main) continue;
-      const lead = v.halfLen + v.r + 1;
-      if (e.len < lead * 2) continue;
+      if ((v.kind === 'bus' && !e.main) || e.len < lead * 2) continue;
       const s = rng.range(lead, e.len - lead);
-      railAt(e, s, pose);
-      const { x, z } = pose, dx = x - p.x, dz = z - p.z, d = hyp(dx, dz);
-      if (first ? d < 13 : !this.hidden(x, z, 3)) continue;
-      const along = (dx * p.vx + dz * p.vz) / sp, side = Math.abs(dx * p.vz - dz * p.vx) / sp;
-      if (d < 31 && along > 0 && side < 7) continue;
-      let clear = true;
-      for (const w of ctx.vehicles as RailVehicle[]) {
-        const wide = 6 + w.halfLen + v.halfLen, ex = w.x - x;
-        if (ex < wide && ex > -wide && w !== v && hyp(ex, w.z - z) < wide) { clear = false; break; }
-      }
-      if (!clear) continue;
-      for (const k of HAZARDS) if (hyp(k.x - x, k.z - z) < 9) { clear = false; break; }
-      if (!clear) continue;
-      // Near, ahead of the player and driving toward the picture is best.
-      const fx = this.fx - x, fz = this.fz - z, fd = hyp(fx, fz) || 1;
-      const toward = (Math.sin(pose.h) * fx + Math.cos(pose.h) * fz) / fd;
-      const score = -Math.max(0, fd - 55) * 0.05 + toward * 1.1 + clamp(along / 60, -1, 1) * 1.5 + rng.next() * 1.2;
+      const score = this.rate(list, v, p, sp, e, s, first);
       if (score > best) { best = score; bestE = e; bestS = s; }
     }
     if (!bestE) {
@@ -163,12 +152,30 @@ export class Traffic implements System {
     v.edge = bestE; v.s = bestS; v.hold = -1;
     v.lat = v.latWant = v.ox = v.oz = v.oh = v.spin = v.y = v.vy = v.py = 0;
     v.loose = false; v.shunted = 0; v.wait = v.idle = v.ghost = 0; v.quirk = 'none'; v.blink = 0; v.gapMin = 99; v.gapHit = false; v.honk = 0;
-    v.speed = v.want = v.cruise * 0.8;
+    v.speed = v.want = v.cruise * 0.8; v.sways = false; v.trip = bestS;
     this.choose(v);
     railAt(bestE, bestS, pose);
     v.x = v.px = v.wx = pose.x; v.z = v.pz = v.wz = pose.z; v.h = v.ph = pose.h;
     v.vx = Math.sin(v.h) * v.speed; v.vz = Math.cos(v.h) * v.speed;
     return true;
+  }
+
+  /** How good a spot is for a vehicle coming back into play; -1e9 when it will not do. */
+  private rate(list: RailVehicle[], v: RailVehicle, p: GameCtx['player'], sp: number, e: Edge, s: number, first: boolean): number {
+    railAt(e, s, pose);
+    const { x, z } = pose, dx = x - p.x, dz = z - p.z, d = hyp(dx, dz);
+    if (first ? d < 13 : !this.hidden(x, z, 3)) return -1e9;
+    const along = (dx * p.vx + dz * p.vz) / sp, side = Math.abs(dx * p.vz - dz * p.vx) / sp;
+    if (d < 31 && along > 0 && side < 7) return -1e9;
+    for (let j = 0; j < list.length; j++) {
+      const w = list[j], wide = 6 + w.halfLen + v.halfLen, ex = w.x - x;
+      if (ex < wide && ex > -wide && w !== v && hyp(ex, w.z - z) < wide) return -1e9;
+    }
+    for (let j = 0; j < HAZARDS.length; j++) if (hyp(HAZARDS[j].x - x, HAZARDS[j].z - z) < 9) return -1e9;
+    // Near, ahead of the player and driving toward the picture is best.
+    const fx = this.fx - x, fz = this.fz - z, fd = hyp(fx, fz) || 1;
+    const toward = (Math.sin(pose.h) * fx + Math.cos(pose.h) * fz) / fd;
+    return -Math.max(0, fd - 55) * 0.05 + toward * 1.1 + clamp(along / 60, -1, 1) * 1.5 + this.rng.next() * 1.2;
   }
 
   private choose(v: RailVehicle): void {
@@ -203,7 +210,7 @@ export class Traffic implements System {
       if (!v.loose) this.ride(ctx, v, dt);
     }
     this.contact(ctx, dt);
-    for (const v of list) { v.wx = v.x; v.wz = v.z; }
+    for (let i = 0; i < list.length; i++) { const v = list[i]; v.wx = v.x; v.wz = v.z; }
     this.redLight(ctx);
     if ((this.quirkIn -= dt) <= 0) { this.quirkIn = this.rng.range(3.5, 7); this.startQuirk(ctx); }
   }
@@ -240,7 +247,7 @@ export class Traffic implements System {
     const away = Math.abs(across(bx, bz)) > 84 || Math.abs(downward(bx, bz)) > 72 * FRAME.tall || behind;
     if (!v.convoy && (v.kind !== 'bus' || v.wait > 14) && (away || v.wait > 14) && this.hidden(v.x, v.z, 2) && this.settle(ctx, v, false)) return;
 
-    const fx = Math.sin(v.h), fz = Math.cos(v.h), lane = v.edge.turn === 'lane';
+    aim(v); const fx = v.sin, fz = v.cos, lane = v.edge.turn === 'lane';
     let cap = v.cruise, red = false, byPlayer = false, blocked = false, queued = false;
 
     if (v.quirkT > 0) v.quirkT -= dt; else if (v.quirk !== 'none') { v.quirk = 'none'; v.blink = 0; }
@@ -265,13 +272,13 @@ export class Traffic implements System {
     }
 
     if (v.ghost > 0) v.ghost -= dt;
-    else for (const w of list) {
-      if (w === v) continue;
+    else for (let i = 0; i < list.length; i++) {
+      const w = list[i]; if (w === v) continue;
       const dx = w.x - v.x, dz = w.z - v.z;
       if (dx * dx + dz * dz > 700) continue;
       const along = dx * fx + dz * fz;
       if (along > 26 || along < -1) continue;
-      const wx = Math.sin(w.h), wz = Math.cos(w.h), dot = fx * wx + fz * wz;
+      aim(w); const dot = fx * w.sin + fz * w.cos;
       let gap = 99, lead = 0;
       const sameLane = w.edge === v.edge && !w.loose;
       if (sameLane) {
@@ -295,7 +302,8 @@ export class Traffic implements System {
 
     // The player, and chasers lying in the road.
     const p = ctx.player;
-    let lat = v.kind === 'bike' || v.kind === 'cyclist' ? 0.7 * Math.sin(v.s * 0.13 + v.id) : 0;
+    let sways = v.kind === 'bike' || v.kind === 'cyclist';
+    const sway = sways ? weave(v) : 0; let lat = sway, shied = false;
     {
       const dx = p.x - v.x, dz = p.z - v.z, along = dx * fx + dz * fz, side = dx * fz - dz * fx; // + is left
       if (along > 0 && along < 24) {
@@ -304,14 +312,17 @@ export class Traffic implements System {
           const c = stopIn(along - hull - p.r - 0.8, pv);
           if (c < cap) { cap = c; byPlayer = true; blocked = true; }
         }
-        if (pv < -4 && Math.abs(side) < 3 && lane) { // coming the wrong way: flinch and lean on the horn
-          lat += side > 0 ? -0.8 : 0.8;
+        // Coming the wrong way: flinch and lean on the horn. The lean turns the nose, which moves the rider across it, so only a clear change of side turns it back, or it dithers.
+        if (pv < -4 && Math.abs(side) < 3 && lane) {
+          if (!v.shy || Math.abs(side) > 1) v.shy = side > 0 ? -1 : 1;
+          lat += 0.8 * v.shy; shied = true;
           this.toot(ctx, v, 2);
         }
       }
     }
-    for (const c of ctx.chasers) {
-      if (c.dead || (c.state !== 'wrecked' && c.state !== 'stunned' && c.state !== 'sleep' && c.state !== 'eating')) continue;
+    if (!shied) v.shy = 0;
+    for (let i = 0; i < ctx.chasers.length; i++) {
+      const c = ctx.chasers[i]; if (c.dead || (c.state !== 'wrecked' && c.state !== 'stunned' && c.state !== 'sleep' && c.state !== 'eating')) continue;
       const dx = c.x - v.x, dz = c.z - v.z, along = dx * fx + dz * fz;
       if (along < 0 || along > 18 || Math.abs(dx * fz - dz * fx) > v.r + c.r + 0.2) continue;
       const k = stopIn(along - hull - c.r - 0.8, 0);
@@ -322,17 +333,17 @@ export class Traffic implements System {
       const h = v.edge.hs[0], lx = Math.cos(h), lz = -Math.sin(h), hx = Math.sin(h), hz = Math.cos(h);
       railAt(v.edge, v.s, pose);
       const rx = pose.x, rz = pose.z;
-      for (const k of HAZARDS) {
-        const dx = k.x - rx, dz = k.z - rz, along = dx * hx + dz * hz;
+      for (let i = 0; i < HAZARDS.length; i++) {
+        const k = HAZARDS[i], dx = k.x - rx, dz = k.z - rz, along = dx * hx + dz * hz;
         if (along < -hull - k.r - 1 || along > 17) continue;
         const side = dx * lx + dz * lz, need = k.r + v.r + 0.4;
-        if (Math.abs(side - lat) < need) lat = side > -0.4 ? side - need : side + need;
+        if (Math.abs(side - lat) < need) { lat = side > -0.4 ? side - need : side + need; sways = false; }
       }
-      if (v.quirk === 'wrong') lat = -v.edge.offset * 2 - 0.6;
+      if (v.quirk === 'wrong') { lat = -v.edge.offset * 2 - 0.6; sways = false; }
       // Round a parked player rather than waiting for ever.
       if (v.blockedByPlayer && v.wait > 2.2 && v.quirk !== 'wrong') { lat -= 2.5; if (v.wait > 3.5) cap = Math.max(cap, 1.6); }
     }
-    v.latWant = lat;
+    v.sways = sways; v.latWant = sways ? lat - sway : lat;
 
     v.want = cap; v.blockedByPlayer = byPlayer || (v.blockedByPlayer && v.wait > 1);
     v.brake = cap < v.speed - 0.8 || v.speed < 0.3;
@@ -360,8 +371,8 @@ export class Traffic implements System {
   private mayEnter(list: RailVehicle[], v: RailVehicle, e: Edge): boolean {
     const g = this.graph!;
     if (!this.room(list, v, e)) return false;
-    for (const w of list) {
-      if (w === v) continue;
+    for (let i = 0; i < list.length; i++) {
+      const w = list[i]; if (w === v) continue;
       if (w.edge === v.edge && w.s > v.s && (w.hold !== w.next || w.speed < 1)) return false; // not our turn yet
       if (w.hold >= 0 && g.clashes(e.id, w.hold)) return false;
       // Someone at their own line has waited longer for ground we would cross, and could go: after them.
@@ -374,8 +385,8 @@ export class Traffic implements System {
   private room(list: RailVehicle[], v: RailVehicle, e: Edge): boolean {
     const g = this.graph!, out = e.next[0], need = v.halfLen * 2 + v.r * 2 + 1.5, short = g.edges[out].len < 30;
     let used = 0;
-    for (const w of list) {
-      if (w === v) continue;
+    for (let i = 0; i < list.length; i++) {
+      const w = list[i]; if (w === v) continue;
       const on = w.edge.id === out;
       if (on && w.s - w.halfLen - w.r < need && w.speed < 2.5) return false;
       // Short links between junctions fill up with whoever is already on the way in.
@@ -386,7 +397,7 @@ export class Traffic implements System {
 
   /** True while somebody is physically on a curve that cuts across the one we want. */
   private crossed(list: RailVehicle[], v: RailVehicle): boolean {
-    for (const w of list) if (w !== v && w.hold >= 0 && w.edge.id === w.hold && this.graph!.clashes(v.next, w.hold)) return true;
+    for (let i = 0; i < list.length; i++) { const w = list[i]; if (w !== v && w.hold >= 0 && w.edge.id === w.hold && this.graph!.clashes(v.next, w.hold)) return true; }
     return false;
   }
 
@@ -396,12 +407,13 @@ export class Traffic implements System {
     v.ox += v.x - v.wx; v.oz += v.z - v.wz;
     const dv = v.want - v.speed;
     v.speed = Math.max(0, v.speed + clamp(dv, -BRAKE * dt, v.accel * dt));
-    v.s += v.speed * dt;
+    v.s += v.speed * dt; v.trip += v.speed * dt;
     while (v.s >= v.edge.len) this.advance(v);
     railAt(v.edge, v.s, pose);
     const move = Math.min(1, v.speed / 4), latStep = 2.4 * move * dt, before = v.lat;
-    v.lat += clamp(v.latWant - v.lat, -latStep, latStep);
-    const off = hyp(v.ox, v.oz);
+    // The weave is followed step by step: catching up with it once per decision shook every two-wheeler twenty times a second.
+    v.lat += clamp((v.sways ? v.latWant + weave(v) : v.latWant) - v.lat, -latStep, latStep);
+    const off = v.ox === 0 && v.oz === 0 ? 0 : hyp(v.ox, v.oz);
     if (off > 0) { const k = Math.max(0, 1 - ((0.25 + 0.6 * v.speed) * dt) / off); v.ox *= k; v.oz *= k; }
     v.oh += clamp(-v.oh, -2 * (0.15 + move) * dt, 2 * (0.15 + move) * dt);
     const lx = Math.cos(pose.h), lz = -Math.sin(pose.h);
@@ -409,7 +421,7 @@ export class Traffic implements System {
     const drift = v.speed > 0.5 ? clamp((v.lat - before) / (v.speed * dt), -0.4, 0.4) : 0;
     const wantH = pose.h + drift + v.oh;
     v.h += angleDelta(v.h, wantH) * Math.min(1, dt * 14);
-    v.vx = Math.sin(v.h) * v.speed; v.vz = Math.cos(v.h) * v.speed;
+    aim(v); v.vx = v.sin * v.speed; v.vz = v.cos * v.speed;
     if (v.y > 0 || v.vy > 0) this.fall(v, dt);
     if (off > 0.05) collideWorld(ctx.map, v, 0, 1);
   }
@@ -445,7 +457,7 @@ export class Traffic implements System {
     const hit = collideWorld(ctx.map, v, 0.35, 0.9, ox, oz) ?? collideWorld(ctx.map, v, 0.35, 0.9, -ox, -oz);
     if (hit && hit.speed > 2) v.spin = -v.spin * 0.6;
     v.speed = v.vx * Math.sin(v.h) + v.vz * Math.cos(v.h);
-    if (sp > 1.5) for (const w of ctx.vehicles as RailVehicle[]) if (w !== v) this.bump(v, w);
+    if (sp > 1.5) { const list = ctx.vehicles as RailVehicle[]; for (let i = 0; i < list.length; i++) if (list[i] !== v) this.bump(v, list[i]); }
     if (v.shunted <= 0 && sp < 2.5) this.rejoin(ctx, v);
   }
 
@@ -486,10 +498,11 @@ export class Traffic implements System {
 
   private contact(ctx: GameCtx, _dt: number): void {
     const p = ctx.player, playing = ctx.run.phase === 'playing', bus = ctx.bus;
-    for (const v of ctx.vehicles as RailVehicle[]) {
-      const dx = p.x - v.x, dz = p.z - v.z;
+    const list = ctx.vehicles as RailVehicle[];
+    for (let i = 0; i < list.length; i++) {
+      const v = list[i], dx = p.x - v.x, dz = p.z - v.z;
       if (dx * dx + dz * dz > 110) { v.gapMin = 99; v.gapHit = false; continue; }
-      const fx = Math.sin(v.h), fz = Math.cos(v.h);
+      aim(v); const fx = v.sin, fz = v.cos;
       const t = clamp(dx * fx + dz * fz, -v.halfLen, v.halfLen);
       const gap = hyp(dx - fx * t, dz - fz * t) - v.r - p.r;
       if (gap < 0 && p.y < 1.6) {
@@ -578,4 +591,5 @@ export class Traffic implements System {
 
 /** The speed from which it can still stop behind something `gap` ahead that is itself moving. */
 function stopIn(gap: number, moving: number): number { const m = Math.max(0, moving); return Math.sqrt(m * m + 2 * BRAKE * 0.62 * Math.max(0, gap)); }
+const weave = (v: RailVehicle) => 0.7 * Math.sin(v.trip * 0.13 + v.id);
 const left = (v: RailVehicle) => v.edge.len - v.s;

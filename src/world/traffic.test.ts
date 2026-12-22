@@ -52,4 +52,20 @@ describe('traffic', () => {
     expect(worst, worstV).toBeLessThan(25);
     expect(ctx.vehicles.length).toBe(39);
   }, 20000);
+
+  it('two-wheelers weave in long curves and never shiver', () => {
+    const ctx = world(3), t = new Traffic(), was = new Map<number, { h: number; w: number }>(); let turns = 0, seconds = 0;
+    t.reset(ctx);
+    for (let i = 0; i < 60 * 120; i++) {
+      ctx.time += DT; t.step(ctx, DT);
+      if (i % 2) for (const v of ctx.vehicles as RailVehicle[]) {
+        if ((v.kind !== 'bike' && v.kind !== 'cyclist') || v.loose || v.edge.turn !== 'lane') { was.delete(v.id); continue; }
+        const m = was.get(v.id), w = m ? (v.h - m.h) * 60 : 0;
+        if (m) { seconds += 2 * DT; if (w * m.w < 0 && Math.min(Math.abs(w), Math.abs(m.w)) > 0.1) turns++; }
+        was.set(v.id, { h: v.h, w });
+      }
+    }
+    expect(seconds).toBeGreaterThan(60);
+    expect(turns / seconds).toBeLessThan(1); // it was about thirty a second
+  });
 });

@@ -73,7 +73,7 @@ and music is made in code.
 | Key | Action |
 |---|---|
 | `A` `D` or arrows | Steer |
-| `Space` | Drift. Let go for a kick of speed |
+| `Space` | Drift round sharp corners. Let go for a kick of speed |
 | `S` | Brake |
 | `Q` or `H` | Horn |
 | `E` | Use your held upgrade |

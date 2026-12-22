@@ -295,8 +295,9 @@ export class WorldMap {
   charAt(x: number, z: number): string { const i = this.tileAt(x, z); return i < 0 ? this.char(this.col(x), this.row(z)) : LAYOUT[(i / COLS) | 0][i % COLS]; }
   drivable(x: number, z: number): boolean { return this.tileAt(x, z) >= 0; }
 
-  surface(x: number, z: number): Surface {
-    switch (this.charAt(x, z)) {
+  surface(x: number, z: number): Surface { const i = this.tileAt(x, z); return i < 0 ? this.ground(this.charAt(x, z)) : this.grounds[i]; }
+  private ground(ch: string): Surface {
+    switch (ch) {
       case 'g': case 'f': case 'x': case 'l': return 'dust';
       case 's': return 'sand';
       case 'p': case 'o': case 'n': return 'paving';
@@ -304,8 +305,8 @@ export class WorldMap {
     }
   }
 
-  zone(x: number, z: number): ZoneId {
-    const i = this.tileAt(x, z), c = i < 0 ? this.col(x) : i % COLS, r = i < 0 ? this.row(z) : (i / COLS) | 0;
+  zone(x: number, z: number): ZoneId { const i = this.tileAt(x, z); return i < 0 ? this.quarter(this.col(x), this.row(z)) : this.zones[i]; }
+  private quarter(c: number, r: number): ZoneId {
     switch (this.char(c, r)) {
       case 'm': return 'market';
       case 'c': return 'colony';
@@ -332,6 +333,10 @@ export class WorldMap {
     if (ch === '=' && (r === 33 || r === 34)) return 'Bandar Road';
     return PLACE[this.zone(x, z)] ?? null;
   }
+
+  /** Every open tile's surface and zone, worked out once: each body asks on each step. */
+  private readonly grounds = Array.from({ length: COLS * ROWS }, (_, i) => this.ground(this.char(i % COLS, (i / COLS) | 0)));
+  private readonly zones = Array.from({ length: COLS * ROWS }, (_, i) => this.quarter(i % COLS, (i / COLS) | 0));
 
   private extraAt: Box[][] = []; private extraN = -1; private extraLast: Box | undefined;
   /** The odd-shaped solids that could touch a circle of up to REACH metres about a point, in the order they were added. */

@@ -15,7 +15,13 @@ export function collideWorld(map: WorldMap, b: Body, bounce: number, keep: numbe
     const x = b.x + offX, z = b.z + offZ;
     let depth = 0, nx = 0, nz = 0;
     const c0 = Math.max(0, map.col(x - R)), c1 = Math.min(COLS - 1, map.col(x + R)), r0 = Math.max(0, map.row(z - R)), r1 = Math.min(ROWS - 1, map.row(z + R));
-    const extra = map.extrasNear(x, z, R), tiles = r1 < r0 || c1 < c0 ? 0 : (r1 - r0 + 1) * (c1 - c0 + 1), wide = c1 - c0 + 1;
+    const extra = map.extrasNear(x, z, R);
+    if (!extra.length) { // the usual case by far: nothing but street underneath
+      let open = true;
+      for (let r = r0; r <= r1 && open; r++) for (let c = c0; c <= c1; c++) if (boxes[r * COLS + c]) { open = false; break; }
+      if (open) break;
+    }
+    const tiles = r1 < r0 || c1 < c0 ? 0 : (r1 - r0 + 1) * (c1 - c0 + 1), wide = c1 - c0 + 1;
     // The tiles under the circle first, then the odd shapes: plain loops, because this runs for every body on every step.
     for (let i = 0, n = tiles + extra.length; i < n; i++) {
       const box = i < tiles ? boxes[(r0 + ((i / wide) | 0)) * COLS + c0 + (i % wide)] : extra[i - tiles];

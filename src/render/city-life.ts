@@ -72,9 +72,11 @@ export function makeSea(still?: THREE.BufferGeometry): THREE.Mesh {
 /** Cloud shadows: one faint flat tint sliding over roofs and roads alike, dotted only along its rim. */
 export function makeClouds(): THREE.Mesh {
   const m = new THREE.ShaderMaterial({
-    uniforms: { uTime: PRINT.uTime }, transparent: true, depthWrite: false,
+    uniforms: { uTime: PRINT.uTime, uGrain: PRINT.uGrain }, transparent: true, depthWrite: false,
     vertexShader: 'varying vec2 vP; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: `varying vec2 vP; uniform float uTime; ${NOISE}
+    fragmentShader: `varying vec2 vP; uniform float uTime; uniform sampler2D uGrain;
+      // It covers the whole sheet, so its noise is a lookup and not eight hashes a pixel.
+      float cn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return textureLod(uGrain, (i + f + 256.5) / 512.0, 0.0).r; }
       void main() {
         if (vP.x < -153.0 || vP.x > ${EAST + 3}.0 || vP.y < -153.0 || vP.y > ${SOUTH + 3}.0) discard;
         vec2 q = vP - vec2(uTime * 2.1, uTime * 0.9);

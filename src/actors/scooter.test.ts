@@ -5,7 +5,7 @@ import { FlowField } from '../world/flow';
 import { Bus } from '../game/bus';
 import { Rng } from '../game/rng';
 import { CFG } from '../game/config';
-import { Scooter, type Controls } from './scooter';
+import { Scooter, plainTurn, type Controls } from './scooter';
 
 const DT = 1 / 120;
 const none: Controls = { steer: 0, drift: false, brake: false, horn: false, use: false };
@@ -14,6 +14,58 @@ function world() {
   player.place(map.spawn.x, map.spawn.z, map.spawn.h, 9);
   return { map, bus, player } as unknown as GameCtx;
 }
+
+/** Open ground without an end, to measure bends on. */
+function plaza(v: number) {
+  const c = world(), m = c.map as unknown as Record<string, unknown>;
+  Object.assign(m, { surface: () => 'road', groundY: () => 0, drivable: () => true, col: () => 1e9, extrasNear: () => [], breakers: [] });
+  c.player.place(0, 0, Math.PI, v); if (v > CFG.scooter.topSpeed) c.player.nitro = 99;
+  return c;
+}
+/** Metres of road used straight ahead while turning right by a right angle, letting go just before the nose is round. */
+function corner(v: number, drift: boolean) {
+  const c = plaza(v), p = c.player; let kick = 0, i = 0; c.bus.on('driftBoost', (e) => { kick = e.tier; });
+  for (; i < 600 && Math.atan2(p.vx, -p.vz) < Math.PI / 2 - 0.06; i++) { const on = Math.PI - p.h < Math.PI / 2 - 0.12; p.step(c, { ...none, steer: on ? 1 : Math.PI - p.h < Math.PI / 2 ? 0.2 : 0, drift: drift && on }, DT); }
+  return { ahead: -p.z, kick, time: i * DT };
+}
+
+describe('turning', () => {
+  it('opens the plain bend up with speed, and never as tight as it used to be', () => {
+    // [speed, the radius before the drift became the way round a sharp corner]
+    let last = 0;
+    for (const [v, was] of [[6, 2], [10, 3.3], [14, 4.9], [18, 6.6], [26, 10.3]]) {
+      const c = plaza(v), p = c.player, pin = () => { const k = v / p.speed; p.vx *= k; p.vz *= k; };
+      for (let i = 0; i < 120; i++) { p.step(c, { ...none, steer: 1 }, DT); pin(); }
+      const h = p.h; for (let i = 0; i < 12; i++) { p.step(c, { ...none, steer: 1 }, DT); pin(); }
+      const r = (v * 12 * DT) / (h - p.h);
+      expect(r, `${v} m/s`).toBeCloseTo(v / plainTurn(v), 0); expect(r).toBeGreaterThan(was * 1.4); expect(r).toBeLessThan(was * 2.1); expect(r).toBeGreaterThan(last); last = r;
+    }
+  });
+
+  it.each([10, 14, 18, 26])('takes a far tighter corner in a drift at %i m/s, and always earns the kick', (v) => {
+    const plain = corner(v, false), slide = corner(v, true);
+    expect(slide.ahead).toBeLessThan(plain.ahead * 0.65); expect(slide.time).toBeLessThan(plain.time);
+    expect(slide.kick).toBeGreaterThan(0); expect(plain.kick).toBe(0);
+  });
+
+  it('settles after a drift: no snap, no spinning out', () => {
+    const c = plaza(18), p = c.player; let worst = 0, was = 0;
+    for (let i = 0; i < 160; i++) {
+      const h = p.h; p.step(c, { ...none, steer: 1, drift: i < 55 }, DT);
+      const yaw = (h - p.h) / DT; if (i >= 55) worst = Math.max(worst, was - yaw); was = yaw;
+    }
+    expect(worst).toBeLessThan(0.5); // rad/s from one step to the next
+    for (let i = 0; i < 60; i++) p.step(c, none, DT);
+    expect(Math.abs(p.slip)).toBeLessThan(0.5); const h = p.h; p.step(c, none, DT); expect(p.h).toBe(h);
+    // held for a whole second the nose still leads the slide by less than a quarter turn
+    const d = plaza(18); for (let i = 0; i < 90; i++) { d.player.step(d, { ...none, steer: 1, drift: true }, DT); expect(d.player.forward).toBeGreaterThan(0); }
+  });
+
+  it('still comes round from a standstill', () => {
+    const c = plaza(0), p = c.player; for (let i = 0; i < 120; i++) p.step(c, { ...none, steer: 1 }, DT);
+    expect(Math.PI - p.h).toBeGreaterThan(1.4);
+  });
+});
 
 describe('scooter', () => {
   it('rides north from spawn and reaches top speed', () => {

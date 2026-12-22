@@ -1,5 +1,5 @@
 /* The corner of the sheet folds over a scrap of the city map; hud.css hides it where thumbs or a phone need the room. The fold-out follows. */
-.mini { position: absolute; right: 0; bottom: 0; width: calc(var(--p) * 148); height: calc(var(--p) * 148); transform: translate(4%, 4%); clip-path: polygon(22% 0, 100% 0, 100% 100%, 0 100%, 0 22%); transform-origin: 100% 100%; transition: transform .3s cubic-bezier(.2, 1.2, .35, 1); pointer-events: none; }
+.mini { position: absolute; right: 0; bottom: 0; width: calc(var(--p) * 148); height: calc(var(--p) * 148); transform: translate(4%, 4%); transform-origin: 100% 100%; transition: transform .3s cubic-bezier(.2, 1.2, .35, 1); pointer-events: none; }
 /* nobody near and no turn soon: it folds down small */
 .mini.quiet { transform: translate(4%, 4%) scale(.64); } .mini canvas { display: block; width: 100%; height: 100%; }
 

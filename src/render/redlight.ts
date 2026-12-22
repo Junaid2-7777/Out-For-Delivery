@@ -3,6 +3,7 @@ import type { GameCtx } from '../types';
 import { CFG, COLOURS } from '../game/config';
 import { clamp, damp, lerp, smoothstep } from '../game/math';
 import { VIEW, turnTo } from '../game/view';
+import { PANE } from './camera';
 import { makeRig, REST_POSE, type Rig, type RigKind, type RigPose } from './models';
 import { PRINT, inkMaterial } from './print';
 
@@ -122,7 +123,7 @@ export class RedLight {
     this.focus.set(lerp(this.x + Math.sin(this.t) * 20, p.x, u), 0, lerp(this.z - 38 + Math.cos(this.t) * 20, p.z, u));
     cam.fov = lerp(k(WIDE.fov, TALL.fov), CFG.camera.fov, u); cam.far = u > 0.55 ? this.far : FAR;
     // The picture slides on the plate instead of the camera turning, so every wall stays upright.
-    const w = window.innerWidth, h = window.innerHeight, off = 1 - u;
+    const { w, h } = PANE, off = 1 - u;
     cam.setViewOffset(w, h, w * (0.5 - k(WIDE.vx, TALL.vx)) * off, h * (0.5 - k(WIDE.vy, TALL.vy)) * off, w, h);
     // Nothing stands between this camera and the rider, so no holes are punched in the houses until the ride's own view is nearly there.
     PRINT.uCut.value = u > 0.9 ? 1 : 0;

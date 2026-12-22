@@ -109,7 +109,7 @@ another. For live lines on your own copy, put `ADAPTION_API_KEY` in `.env.local`
 | Key | Action |
 |---|---|
 | `A` `D` or arrows | Steer |
-| `Space` | Drift |
+| `Space` | Drift round sharp corners |
 | `S` | Brake |
 | `Q` or `H` | Horn |
 | `E` | Use the held upgrade |
