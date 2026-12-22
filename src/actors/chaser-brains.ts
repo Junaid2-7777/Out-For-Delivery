@@ -54,10 +54,11 @@ export class Sense {
   }
 }
 
-/** 0.94 of the player's top speed up close, level at 20 m, 1.12 past 45 m. No help after a mistake. */
-export function fairTop(a: Agent, s: Sense, d: number): number {
+/** 0.94 of the player's top speed up close (1.02 late in a shift), level at 20 m, 1.12 past 45 m. No help after a mistake. */
+export function fairTop(a: Agent, s: Sense, d: number, late = 0): number {
   if (a.dazed > 0) return s.top * 0.94;
-  return s.top * (d < 8 ? 0.94 : d < 20 ? lerp(0.94, 1, (d - 8) / 12) : lerp(1, 1.12, clamp((d - 20) / 25, 0, 1)));
+  const near = 0.94 + 0.08 * late;
+  return s.top * (d < 8 ? near : d < 20 ? lerp(near, Math.max(1, near), (d - 8) / 12) : lerp(1, 1.12, clamp((d - 20) / 25, 0, 1)));
 }
 
 /** Aims the body at a goal: straight when the way is clear, otherwise along the route. */
@@ -99,6 +100,9 @@ export function dodge(ctx: GameCtx, a: Agent): void {
   if (ctx.map.drivable(x, z)) { a.tx = x; a.tz = z; }
 }
 
+/** 0 for the first minute, 1 from two minutes on: a long shift gets steadily less forgiving. */
+export function overtime(ctx: GameCtx): number { return ctx.run.mode === 'free' ? 0 : clamp((ctx.run.time - 40) / 60, 0, 1); }
+
 /** Speed that settles into the 14 to 20 m ring while others are pressing. */
 function standOff(ctx: GameCtx, d: number, top: number): number {
   const ps = ctx.player.speed;
@@ -106,7 +110,7 @@ function standOff(ctx: GameCtx, d: number, top: number): number {
 }
 
 export function copThink(ctx: GameCtx, a: Agent, s: Sense, d: number): void {
-  const p = ctx.player, top = fairTop(a, s, d);
+  const p = ctx.player, top = fairTop(a, s, d, overtime(ctx));
   s.look(a.spec.delay);
   // Aim 0.6 s ahead, then pull alongside. The helper works the other side, wider.
   const lead = Math.min(0.6, d / 22) + a.spec.delay * 0.5;
@@ -126,7 +130,7 @@ export function uncleThink(ctx: GameCtx, a: Agent, s: Sense, d: number, dt: numb
   const p = ctx.player;
   s.look(a.spec.delay);
   a.phaseT -= dt; a.cool -= dt;
-  const top = fairTop(a, s, d), facing = Math.abs(angleDelta(a.h, Math.atan2(p.x - a.x, p.z - a.z)));
+  const top = fairTop(a, s, d, overtime(ctx)), facing = Math.abs(angleDelta(a.h, Math.atan2(p.x - a.x, p.z - a.z)));
   switch (a.phase) {
     case 'flash': // half a second of lights and horn: the player's cue to turn
       steerTo(ctx, a, s.x + s.vx * 0.3, s.z + s.vz * 0.3, s.route(a));
@@ -146,7 +150,7 @@ export function uncleThink(ctx: GameCtx, a: Agent, s: Sense, d: number, dt: numb
       return;
     case 'over': // too much car, not enough brakes
       a.tx = a.x + Math.sin(a.h) * 10; a.tz = a.z + Math.cos(a.h) * 10; a.want = 11;
-      if (a.phaseT <= 0) { a.setPhase('none', 0); a.cool = 2.6; a.dazed = 2; }
+      if (a.phaseT <= 0) { a.setPhase('none', 0); a.cool = lerp(2.4, 1.1, overtime(ctx)); a.dazed = lerp(2, 0.8, overtime(ctx)); }
       return;
     case 'pass': { // brake_check: get in front, then stand on the brakes
       const ux = Math.sin(p.h), uz = Math.cos(p.h), along = (a.x - p.x) * ux + (a.z - p.z) * uz;
@@ -265,7 +269,7 @@ export function dogThink(ctx: GameCtx, a: Agent, s: Sense, d: number, dt: number
   const sprint = a.cool > 0 ? 0.74 : 1.2 - 0.03 * (a.slot % 3);
   a.want = a.pressing || prey ? s.top * sprint * (gd > 25 ? 1.05 : 1) : standOff(ctx, gd, s.top);
   if (a.biteCd > 1) a.want *= 0.6; // the recoil after a bite opens a gap
-  if (!prey && gd < 3.4 && a.biteCd <= 0 && a.y <= 0 && p.speed > 4) a.hop(2.6);
+  if (!prey && a.pressing && gd < 3.6 && a.biteCd <= 0 && a.y <= 0 && p.speed > 4 && p.alive) a.pounce(p, 8, 4);
 }
 
 /** Bait on the ground beats any plan. Returns the item to go for. */

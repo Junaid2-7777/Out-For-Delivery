@@ -1,6 +1,6 @@
 import type { Body, GameCtx } from '../types';
 import { CFG } from '../game/config';
-import { clamp, damp } from '../game/math';
+import { angleDelta, clamp, damp } from '../game/math';
 import { collideWorld } from '../world/collide';
 
 export interface Controls { steer: number; drift: boolean; brake: boolean; horn: boolean; use: boolean }
@@ -37,6 +37,10 @@ export class Scooter implements Body {
   alive = true;
   grounded = true;
   private gripT = 0;
+  /** seconds left of being led along whatever is in the way, and the heading that gets out */
+  private leadT = 0; private leadH = 0;
+  /** yaw while sliding on its side after the last hit */
+  private spin = 0;
 
   get speed(): number { return Math.hypot(this.vx, this.vz); }
 
@@ -44,7 +48,7 @@ export class Scooter implements Body {
     this.x = this.px = x; this.z = this.pz = z; this.h = this.ph = h;
     this.y = this.py = this.vy = 0;
     this.vx = Math.sin(h) * speed; this.vz = Math.cos(h) * speed;
-    this.steer = this.slip = this.lean = this.nitro = this.invuln = this.slowed = this.driftTime = this.gripT = this.boost = this.boostAdd = this.charge = 0;
+    this.steer = this.slip = this.lean = this.nitro = this.invuln = this.slowed = this.driftTime = this.gripT = this.boost = this.boostAdd = this.charge = this.leadT = this.spin = 0;
     this.turnMul = this.ramMul = 1;
     this.drifting = false; this.alive = true; this.grounded = true;
   }
@@ -61,7 +65,7 @@ export class Scooter implements Body {
 
     // Steering ramps in so taps on digital keys do not make the scooter weave.
     const target = this.alive ? c.steer : 0;
-    const rate = dt / S.steerRamp;
+    const rate = dt / (target * this.steer <= 0 ? S.steerRelease : S.steerRamp);
     this.steer += clamp(target - this.steer, -rate, rate);
 
     let fx = Math.sin(this.h), fz = Math.cos(this.h);
@@ -80,11 +84,19 @@ export class Scooter implements Body {
     }
     this.drifting = wantDrift;
 
-    const authority = clamp(this.forward / S.steerFullAt, -0.6, 1);
+    // Right is right even while bouncing backwards off a wall.
+    const authority = clamp(Math.abs(this.forward) / S.steerFullAt, S.pivot, 1);
     // A little less steering at top speed keeps straights calm; drifting ignores it.
     const calm = wantDrift ? 1 : 1 - 0.16 * clamp((this.forward - 10) / 14, 0, 1);
     const turn = (wantDrift ? S.driftTurn : S.turn) * this.turnMul * calm;
-    if (this.grounded) this.h -= this.steer * turn * authority * dt;
+    if (!this.alive) { this.h += this.spin * dt; this.spin *= Math.exp(-1.6 * dt); }
+    else if (this.grounded) this.h -= this.steer * turn * authority * dt;
+    if (this.leadT > 0 && this.alive) {
+      this.leadT -= dt;
+      const d = angleDelta(this.h, this.leadH), m = S.wallTurn * dt;
+      this.h += clamp(d, -m, m);
+      if (Math.abs(d) < 0.05) this.leadT = 0;
+    }
 
     fx = Math.sin(this.h); fz = Math.cos(this.h);
     // Right-hand vector for heading h (forward x up).
@@ -110,7 +122,7 @@ export class Scooter implements Body {
       }
       // Sliding bleeds speed: a tighter line for a slower exit.
       const slide = Math.abs(s);
-      if (slide > S.skidAt) f -= Math.sign(f) * slide * S.slideBleed * dt;
+      if (slide > S.skidAt) f -= Math.sign(f) * slide * (S.slideBleed[0] + (S.slideBleed[1] - S.slideBleed[0]) * Math.abs(this.steer)) * dt;
     }
 
     this.vx = fx * f + rx * s; this.vz = fz * f + rz * s;
@@ -143,16 +155,58 @@ export class Scooter implements Body {
       if (hit.speed > 3.5) {
         ctx.bus.emit('impact', { x: hit.x, z: hit.z, strength: hit.speed, with: 'wall', nx: hit.nx, nz: hit.nz, heavy: hit.speed > S.heavyHit });
       } else if (this.speed > 5) ctx.bus.emit('scrape', { x: hit.x, z: hit.z, strength: this.speed });
-      // Nose slides round the wall instead of grinding into it.
-      const want = Math.atan2(this.vx, this.vz);
-      if (this.speed > 2) {
-        let d = want - this.h; d = Math.atan2(Math.sin(d), Math.cos(d));
-        if (Math.abs(d) < 2.2) this.h += d * 0.35;
-      }
+      this.deflect(ctx, hit.nx, hit.nz, hit.speed);
     }
+    if (this.alive && this.speed < 6 && ctx.vehicles) this.squeeze(ctx);
 
     const leanTarget = clamp(this.steer * 0.8 + s * 0.035, -1, 1) * S.leanMax * clamp(f / 9, 0, 1);
     this.lean += (leanTarget - this.lean) * damp(12, dt);
+  }
+
+  /** Falls over and slides, turning the way it was leaning. */
+  tumble(): void { this.spin = (this.lean < 0 ? 1 : -1) * clamp(3 + this.speed * 0.35, 3, 9); }
+
+  /**
+   * Something solid with normal n is in the way: lead the nose along it, never into it.
+   * The held key picks the side, then the way it was already going, then the more open side.
+   */
+  private deflect(ctx: GameCtx, nx: number, nz: number, speed: number): void {
+    if (!this.alive) return;
+    const fx = Math.sin(this.h), fz = Math.cos(this.h), into = -(fx * nx + fz * nz);
+    if (into < 0.05) return;
+    // The tangent that lies to the right of the nose.
+    let tx = -nz, tz = nx;
+    if (tx * -fz + tz * fx < 0) { tx = -tx; tz = -tz; }
+    const along = fx * tx + fz * tz;
+    let side = along >= 0 ? 1 : -1;
+    if (into > 0.75) {
+      if (this.leadT > 0) side = Math.sin(this.leadH) * tx + Math.cos(this.leadH) * tz > 0 ? 1 : -1;
+      else if (Math.abs(this.steer) > 0.3) side = Math.sign(this.steer);
+      else if (Math.abs(along) < 0.25) side = this.open(ctx, tx, tz) >= this.open(ctx, -tx, -tz) ? 1 : -1;
+    }
+    tx *= side; tz *= side;
+    // Aim a touch away from the surface so it peels off instead of scraping.
+    this.leadH = Math.atan2(tx + nx * 0.22, tz + nz * 0.22); this.leadT = 0.45;
+    const run = this.vx * tx + this.vz * tz, least = speed * S.wallCarry;
+    if (run < least) { this.vx += tx * (least - run); this.vz += tz * (least - run); }
+  }
+
+  /** Metres of clear ground in a direction, up to 16. */
+  private open(ctx: GameCtx, dx: number, dz: number): number {
+    for (let d = 4; d <= 16; d += 4) if (!ctx.map.drivable(this.x + dx * d, this.z + dz * d)) return d;
+    return 20;
+  }
+
+  /** Nose against a stopped vehicle: slide round it rather than push. */
+  private squeeze(ctx: GameCtx): void {
+    const fx = Math.sin(this.h), fz = Math.cos(this.h);
+    for (const v of ctx.vehicles) {
+      const dx = this.x - v.x, dz = this.z - v.z, reach = v.halfLen + v.r + this.r + 0.4;
+      if (dx * dx + dz * dz > reach * reach) continue;
+      const vfx = Math.sin(v.h), vfz = Math.cos(v.h), t = clamp(dx * vfx + dz * vfz, -v.halfLen, v.halfLen);
+      const ox = dx - vfx * t, oz = dz - vfz * t, d = Math.hypot(ox, oz) || 1;
+      if (d < v.r + this.r + 0.3 && -(fx * ox + fz * oz) / d > 0.3) { this.deflect(ctx, ox / d, oz / d, 0); return; }
+    }
   }
 
   get skidding(): boolean { return this.grounded && Math.abs(this.slip) > S.skidAt; }

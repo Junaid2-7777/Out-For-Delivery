@@ -46,7 +46,7 @@ export class Game {
   private acc = 0;
   private hitStop = 0; private slowT = 0; private slowTo = 1;
   private slowReady = 0;
-  private endT = 0; private offerT = -1; private lastHeat = 1; private summary: RunSummary | null = null;
+  private endT = 0; private offerT = -1; private lastHeat = 1; private patched = false; private summary: RunSummary | null = null;
   private pilot: Controls = { steer: 0, drift: false, brake: false, horn: false, use: false };
   private pilotAim = { x: 0, z: 0 }; private stuck = 0;
   onOffer: (c: UpgradeId[]) => void = () => {};
@@ -69,7 +69,7 @@ export class Game {
       const o = ctx.run.order;
       if (ctx.run.phase !== 'playing') return;
       if (e.with === 'prop') return;
-      if (o && e.strength > 5) { o.hits++; this.orders.damage(ctx, clamp((e.strength - 5) * 1.6, 2, 30)); }
+      if (o && e.strength > 6) { o.hits++; this.orders.damage(ctx, clamp((e.strength - 6) * 1.5, 2, 20)); }
       if (e.strength > 9) this.freeze(CFG.feel.hitStop * clamp(e.strength / 18, 0.5, 1.4));
       if (e.with === 'vehicle' && e.strength > 4) this.heat(H.vehicleHit);
       if (e.heavy) this.hurt(null); else if (e.strength > 7) this.scoring.halve(ctx, 'Ouch');
@@ -94,8 +94,8 @@ export class Game {
       if (e.result.delivered) this.bankTiers(e.result.multiplier);
       this.scoring.bank(ctx);
       if (e.result.delivered) { this.heat(H.delivery); r.calm = H.relax; this.offerT = 0.85;
-        // A flawless drop earns a repair: the way back from a bad minute is riding well.
-        if (e.result.outcome === 'perfect' && r.scooterHp < r.maxHp) { r.scooterHp++; bus.emit('popup', { text: 'Perfect drop: scooter patched up', tone: 'good' }); } }
+        // Once a shift, a flawless drop earns a repair: the way back from a bad minute is riding well.
+        if (!this.patched && e.result.outcome === 'perfect' && r.scooterHp < r.maxHp) { this.patched = true; r.scooterHp++; bus.emit('popup', { text: 'Perfect drop: scooter patched up', tone: 'good' }); } }
       else if (r.failures >= CFG.order.maxFailures && r.mode !== 'free') this.end('deactivated', null);
       else this.offerT = -0.8; // no upgrade, but the next order still comes
     });
@@ -152,7 +152,7 @@ export class Game {
     const { ctx } = this, seed = mode === 'daily' ? daySeed() : (Math.random() * 2 ** 31) | 0;
     ctx.rng = new Rng(seed); ctx.time = 0; ctx.run = freshRun(mode, seed);
     const s = ctx.map.spawn; ctx.player.place(s.x, s.z, s.h, 9);
-    this.hitStop = this.slowT = this.endT = this.slowReady = 0; this.offerT = -1; this.acc = 0; this.summary = null;
+    this.hitStop = this.slowT = this.endT = this.slowReady = 0; this.offerT = -1; this.acc = 0; this.summary = null; this.patched = false;
     this.lastHeat = Math.floor(ctx.run.heat);
     this.director.grudges = this.store.data.grudges;
     this.upgrades.reset(ctx); this.scoring.reset(); this.traffic.reset(ctx); this.street.reset(ctx); this.director.reset(ctx);

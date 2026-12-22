@@ -6,7 +6,7 @@ import { angleDelta, clamp } from '../game/math';
 import { collideBodies } from '../world/collide';
 import { COLS, ROWS, colX, rowZ, type DogTerritory } from '../world/map';
 import { Agent } from './chaser-agent';
-import { Sense, copThink, dodge, dogThink, favouriteZone, mindWalls, rivalThink, smell, steerTo, travel, uncleThink, type PackMind } from './chaser-brains';
+import { Sense, copThink, dodge, dogThink, favouriteZone, mindWalls, overtime, rivalThink, smell, steerTo, travel, uncleThink, type PackMind } from './chaser-brains';
 import { ChaserNav } from './chaser-nav';
 
 type WreckedBy = 'player' | 'chaser' | 'traffic' | 'wall' | 'item';
@@ -15,12 +15,13 @@ type Solo = Exclude<ChaserKind, 'dogs'>;
 /** Pacing and rules. Everything a designer would touch for the chase lives here. */
 const D = {
   think: 4, // sim steps between decisions (30 Hz)
-  maxAlive: 23, maxDogs: 17,
+  maxAlive: 22, maxDogs: 17,
   spawnMin: 45, spawnMax: 72,
   gap: 3.5, // seconds between arrivals
   respawn: { cop: 6.5, uncle: 8, rival: 13 } as Record<Solo, number>,
   press: 2, nearCrowd: 3,
-  bustRange: 2.6, bustSpeed: 7, bustTime: 1.5, bustDecay: 1.1,
+  bustRange: 2.6, bustSpeed: 9, bustTime: 1.5, bustGrab: 2.6, // seconds to fill while slow, and while he only has a hand on the rack
+  bustDecay: 1.1,
   wreckTime: 6,
   carry: 12,
   biteCd: 1.6,
@@ -29,7 +30,7 @@ const D = {
 };
 
 const DEFAULT_NAME: Record<Solo, [string, string]> = {
-  cop: ['SI Verghese', 'Constable Biju'], uncle: ['Uncle Mathew', 'Uncle Mathew'], rival: ['Fatafat Ravi', 'Fatafat Ravi'],
+  cop: ['SI Verghese', 'Constable Biju'], uncle: ['Uncle Mathew', 'His brother-in-law'], rival: ['Fatafat Ravi', 'Fatafat Ravi'],
 };
 
 const PACK_SIZE: Record<string, number> = { colony: 5, maidan: 5, depot: 4, market: 4 };
@@ -198,7 +199,7 @@ export class Director implements System {
     const loud = a.phase === 'flash' || a.phase === 'slam' ? 1 : a.state === 'chase' ? clamp(1.05 - d / 45, 0.1, a.kind === 'uncle' ? 0.6 : 0.9) : a.state === 'eating' ? 0.2 : 0.35;
     a.alert += (loud - a.alert) * (loud === 1 ? 1 : 0.25);
     this.oil(ctx, a);
-    if (a.limp) return;
+    if (a.limp || a.pouncing) return;
     if (a.parked) {
       a.want = 0; a.alert = d < 40 ? 0.6 : 0.2;
       a.farT = d > 120 ? a.farT + dt : 0;
@@ -430,8 +431,10 @@ export class Director implements System {
   /** Two press, the rest hold back, and there is always a gap to dive through. */
   private slots(ctx: GameCtx): void {
     const p = ctx.player, toDrop = ctx.run.order?.phase === 'toDrop';
-    let k1 = 0, s1 = 1e9, k2 = 0, s2 = 1e9, sectors = 0, far: Agent | null = null, fd = 0;
-    const offer = (key: number, score: number) => { if (score < s1) { s2 = s1; k2 = k1; s1 = score; k1 = key; } else if (score < s2) { s2 = score; k2 = key; } };
+    // Deep into a shift a third one loses patience.
+    const three = overtime(ctx) > 0.4;
+    let k3 = 0, s3 = 1e9, k1 = 0, s1 = 1e9, k2 = 0, s2 = 1e9, sectors = 0, far: Agent | null = null, fd = 0;
+    const offer = (key: number, score: number) => { if (score < s1) { s3 = s2; k3 = k2; s2 = s1; k2 = k1; s1 = score; k1 = key; } else if (score < s2) { s3 = s2; k3 = k2; s2 = score; k2 = key; } else if (score < s3) { s3 = score; k3 = key; } };
     for (const a of this.agents) {
       if (!a.active || a.parked) continue;
       const dx = a.x - p.x, dz = a.z - p.z, d = Math.hypot(dx, dz);
@@ -440,8 +443,8 @@ export class Director implements System {
       offer(a.id, d - (a.pressing ? 4 : 0) - (a.kind === 'uncle' && a.cool <= 0 ? 6 : 0) - (a.kind === 'rival' && toDrop ? 8 : 0));
     }
     for (const k of this.packs) if (k.awakeNow && k.awake > 0) offer(-1 - k.id, k.near - (k.pressing ? 4 : 0));
-    for (const k of this.packs) k.pressing = k1 === -1 - k.id || k2 === -1 - k.id;
-    for (const a of this.agents) if (a.kind !== 'dogs') a.pressing = a.id === k1 || a.id === k2;
+    for (const k of this.packs) k.pressing = k1 === -1 - k.id || k2 === -1 - k.id || (three && k3 === -1 - k.id);
+    for (const a of this.agents) if (a.kind !== 'dogs') a.pressing = a.id === k1 || a.id === k2 || (three && a.id === k3);
     let free = 0; for (let i = 0; i < 8; i++) if (!(sectors & (1 << i))) free++;
     if (free < 2 && far) far.ease = 1;
   }
@@ -453,7 +456,7 @@ export class Director implements System {
     if (!p.alive || run.calm > 0 || this.gapT > 0) return;
     let crowd = 0;
     for (const a of this.agents) if (a.active && !a.parked && Math.hypot(a.x - p.x, a.z - p.z) < 15) crowd++;
-    if (crowd >= D.nearCrowd || run.time < 2.5) return;
+    if (crowd >= D.nearCrowd + (overtime(ctx) > 0.4 ? 1 : 0) || run.time < 2.5) return;
     const cop = this.grudge('cop')?.tactic, uncle = this.grudge('uncle')?.tactic, early = run.condition === 'vip_movement' ? 1 : 0;
     const wants: [Solo, 0 | 1, number][] = WANTS;
     wants[0][2] = 2 - early; wants[1][2] = uncle === 'spawn_on_sight' ? 2 : 3; wants[2][2] = (cop === 'early_backup' ? 3 : 4) - early; wants[3][2] = 4;
@@ -557,7 +560,7 @@ export class Director implements System {
     if (a.hasOrder) this.recover(ctx, a);
     a.state = 'wrecked'; a.timer = D.wreckTime; a.parked = false; a.setPhase('none', 0); a.alert = 0;
     a.spin = (a.kind === 'uncle' ? 6.5 : 11) * (a.id % 2 ? 1 : -1); a.mass *= 0.4; a.hop(a.kind === 'uncle' ? 4 : 5.5);
-    if (a.slot < 2) this.cd[a.kind as Solo][a.slot] = D.respawn[a.kind as Solo] * (ctx.run.heat >= 5 ? 0.55 : 1);
+    if (a.slot < 2) this.cd[a.kind as Solo][a.slot] = D.respawn[a.kind as Solo] * (ctx.run.heat >= 5 ? 0.6 - 0.35 * overtime(ctx) : 1);
     // A crash nobody could see should not freeze the frame or pay out.
     if (Math.hypot(a.x - ctx.player.x, a.z - ctx.player.z) < 55) ctx.bus.emit('chaserWreck', { chaser: a, by, x: a.x, z: a.z });
   }
@@ -682,8 +685,11 @@ export class Director implements System {
       if (!touch) return;
       if (!free && playing) { const k = this.packs[a.packId]; if (!k.awakeNow) this.wake(ctx, k, false); }
     }
-    if (touch && front > 0.5 && p.speed > 9.5 && !a.limp) {
+    // A sliding back wheel sweeps ankle-biters aside: drifting is how you shake a pack.
+    const swept = p.drifting && p.skidding && d < a.r + p.r + 0.7 && playing && a.state === 'chase';
+    if (((touch && front > 0.5) || swept) && p.speed > 9.5 && !a.limp) {
       // Bowled over: a yelp, a tumble, a wounded pride. He gets up.
+      a.pouncing = false;
       const side = dx * -Math.cos(p.h) + dz * Math.sin(p.h) > 0 ? 1 : -1;
       const kick = p.speed * 0.8;
       if (free) { a.vx = 0; a.vz = 0; } else { a.stun(1.6, 13 * side); }
@@ -696,26 +702,28 @@ export class Director implements System {
     }
     if (touch && !a.limp) { collideBodies(a, p, 0.2); a.contain(ctx); }
     if (free || !playing || a.state !== 'chase' || a.biteCd > 0 || this.biteT > 0 || d > a.r + p.r + 0.3 || front > 0.62) return;
-    a.biteCd = D.biteCd; this.biteT = 1.3; this.packs[a.packId].bites++;
+    a.biteCd = D.biteCd; this.biteT = 1.3; this.packs[a.packId].bites++; a.pouncing = false;
     ctx.bus.emit('bite', { x: a.x, z: a.z });
+    // Got a mouthful of scooter, and the road that came with it.
+    a.stun(0.8, 11 * a.side); a.vx *= 0.7; a.vz *= 0.7; a.hop(3);
   }
 
   private bust(ctx: GameCtx, dt: number): void {
     const { run, player: p } = ctx;
     if (run.phase !== 'playing') return;
     let held = false;
-    if (p.speed < D.bustSpeed && p.alive) for (const a of this.agents) {
+    if (p.alive) for (const a of this.agents) {
       if (a.kind === 'cop' && a.state === 'chase' && !a.dead && Math.hypot(a.x - p.x, a.z - p.z) < D.bustRange) { held = true; break; }
     }
     const before = run.bust;
-    run.bust = held ? Math.min(1, before + dt / D.bustTime) : Math.max(0, before - dt / D.bustDecay);
+    run.bust = held ? Math.min(1, before + dt / (p.speed < D.bustSpeed ? D.bustTime : D.bustGrab - 1.2 * overtime(ctx))) : Math.max(0, before - dt / D.bustDecay);
     this.bustPing -= dt;
     if (run.bust !== before && (this.bustPing <= 0 || run.bust === 0 || run.bust === 1)) { this.bustPing = 0.08; ctx.bus.emit('bustTick', { fill: run.bust }); }
   }
 }
 
 /** Reused every decision: kind, seat, heat it joins at. */
-const WANTS: [Solo, 0 | 1, number][] = [['cop', 0, 2], ['uncle', 0, 3], ['cop', 1, 4], ['rival', 0, 4]];
+const WANTS: [Solo, 0 | 1, number][] = [['cop', 0, 2], ['uncle', 0, 3], ['cop', 1, 4], ['rival', 0, 4], ['uncle', 1, 5]];
 
 /** Type guard for tools and tests that want to look inside. */
 export const isAgent = (c: Chaser): c is Agent => c instanceof Agent;

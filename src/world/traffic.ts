@@ -483,7 +483,7 @@ export class Traffic implements System {
           } else { v.speed *= 0.4; v.vx = vx; v.vz = vz; }
           if (ctx.time - v.hitAt > 0.5) {
             v.hitAt = ctx.time;
-            bus.emit('impact', { x: hit.x, z: hit.z, strength: hit.speed, with: 'vehicle', nx: hit.nx, nz: hit.nz, heavy: hit.speed > CFG.scooter.heavyHit });
+            bus.emit('impact', { x: hit.x, z: hit.z, strength: hit.speed, with: 'vehicle', nx: hit.nx, nz: hit.nz, heavy: hit.speed > CFG.scooter.heavyTraffic });
             bus.emit('vehicleHit', { vehicle: v, strength: hit.speed });
             if (sp > 3) this.toot(ctx, v, 1);
           }

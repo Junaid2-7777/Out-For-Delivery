@@ -15,13 +15,17 @@ export const CFG = {
     grip: 9,
     driftGrip: 1.9,
     gripRecover: 0.25,
-    slideBleed: 0.55, // forward speed lost per (sideways m/s) per second while sliding
+    slideBleed: [0.35, 0.55], // forward speed lost per (sideways m/s) per second while sliding: straight bars, full lock
     skidAt: 3,
     leanMax: 0.42,
     steerRamp: 0.08,
+    steerRelease: 0.05, // letting go or reversing is quicker than leaning in
+    pivot: 0.4, // least steering authority: enough to turn away from a wall at a standstill
     steerFullAt: 6, // m/s at which steering reaches full authority
     wallBounce: 0.3,
-    wallKeep: 0.86,
+    wallKeep: 0.9,
+    wallTurn: 7, // rad/s at which the nose is led along a wall it points into
+    wallCarry: 0.4, // share of a head-on hit that becomes speed along the wall
     dustGrip: 0.5,
     sandGrip: 0.42,
     sandDrag: 0.82,
@@ -30,7 +34,8 @@ export const CFG = {
     boostAt: [0.3, 0.75], // seconds of slide that charge each tier
     boostAdd: [4, 6.5],
     boostTime: [0.45, 0.7],
-    heavyHit: 18.5, // closing speed that costs a segment: near head-on, not a scrape
+    heavyHit: 18.5, // closing speed that costs a segment against walls: only a boosted, square hit
+    heavyTraffic: 23, // and against vehicles: only a near head-on
     invuln: 1.2,
   },
 
@@ -72,13 +77,13 @@ export const CFG = {
     holdSeconds: 7,
     decayPerSecond: 0.25,
     max: 9.9,
-    bankAt: [2, 3, 4],
+    bankAt: [2, 3, 5],
     bankPay: 50,
   },
 
   heat: {
-    perSecond: 0.011,
-    delivery: 0.34,
+    perSecond: 0.021,
+    delivery: 0.42,
     redLight: 0.3,
     vehicleHit: 0.08,
     horn: 0.03,

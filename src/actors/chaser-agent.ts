@@ -19,8 +19,8 @@ export interface Spec {
 
 export const SPECS: Record<ChaserKind, Spec> = {
   dogs: { r: 0.45, halfLen: 0, mass: 0.22, accel: 24, brake: 26, turn: 5.2, lateral: 32, grip: 6, yaw: 12, delay: 0.17, wreckAt: 11 },
-  cop: { r: 0.65, halfLen: 0, mass: 1.1, accel: 15, brake: 24, turn: 3.0, lateral: 44, grip: 7, yaw: 9, delay: 0.22, wreckAt: 11 },
-  uncle: { r: 0.95, halfLen: 0.95, mass: 3.6, accel: 13, brake: 17, turn: 1.9, lateral: 28, grip: 4.6, yaw: 6, delay: 0.28, wreckAt: 11 },
+  cop: { r: 0.65, halfLen: 0, mass: 1.1, accel: 15, brake: 24, turn: 3.0, lateral: 44, grip: 7, yaw: 9, delay: 0.22, wreckAt: 12.5 },
+  uncle: { r: 0.95, halfLen: 0.95, mass: 3.6, accel: 13, brake: 17, turn: 1.9, lateral: 28, grip: 4.6, yaw: 6, delay: 0.28, wreckAt: 14.5 },
   rival: { r: 0.65, halfLen: 0, mass: 1, accel: 19, brake: 30, turn: 3.1, lateral: 50, grip: 9, yaw: 11, delay: 0.16, wreckAt: 11 },
 };
 
@@ -62,6 +62,8 @@ export class Agent implements Chaser {
   stamina = 1; age = 0; farT = 0;
   homeX = 0; homeZ = 0;
   carryT = 0;
+  /** in the air on the way to somebody's ankle */
+  pouncing = false;
 
   constructor(readonly id: number, readonly kind: ChaserKind, public name: string) {
     this.spec = SPECS[kind]; this.r = this.spec.r; this.mass = this.spec.mass;
@@ -90,6 +92,13 @@ export class Agent implements Chaser {
 
   hop(v: number): void { if (this.y <= 0) this.vy = v; }
 
+  /** Leaves the ground at a moving target. Committed: a target that turns or slides away is missed. */
+  pounce(p: { x: number; z: number; vx: number; vz: number }, closing: number, lift: number): void {
+    const dx = p.x - this.x, dz = p.z - this.z, d = Math.hypot(dx, dz) || 1;
+    this.vx = p.vx + (dx / d) * closing; this.vz = p.vz + (dz / d) * closing;
+    this.h = Math.atan2(this.vx, this.vz); this.vy = lift; this.w = 0; this.pouncing = true;
+  }
+
   /** Moves the body for one fixed step. Steering and throttle chase tx, tz and want. */
   move(ctx: GameCtx, dt: number): Hit | null {
     const s = this.spec, limp = this.limp;
@@ -102,7 +111,7 @@ export class Agent implements Chaser {
       this.h += this.spin * dt; this.spin *= Math.exp(-(this.state === 'wrecked' ? 1.1 : 1.8) * dt);
       const drag = Math.exp(-(this.state === 'wrecked' ? 1.5 : 2.2) * dt);
       this.vx *= drag; this.vz *= drag; this.w = 0;
-    } else {
+    } else if (!this.pouncing) {
       const reversing = this.revT > 0, still = this.want <= 0 && Math.abs(f) < 0.6;
       const d = angleDelta(this.h, Math.atan2(this.tx - this.x, this.tz - this.z));
       const sp = Math.abs(f), cap = Math.min(s.turn, s.lateral * (0.6 + 0.4 * loose) / Math.max(4, sp)) * (this.phase === 'ram' ? 0.6 : this.phase === 'over' ? 0.3 : 1);
@@ -127,7 +136,11 @@ export class Agent implements Chaser {
     this.x += this.vx * dt; this.z += this.vz * dt;
     if (this.vy !== 0 || this.y > 0) {
       this.vy -= GRAVITY * dt; this.y += this.vy * dt;
-      if (this.y <= 0) { this.y = 0; this.vy = this.state === 'wrecked' && this.vy < -4 ? -this.vy * 0.35 : 0; }
+      if (this.y <= 0) {
+        // Nothing there after all: chin first, legs everywhere.
+        if (this.pouncing) { this.pouncing = false; this.biteCd = Math.max(this.biteCd, 0.9); if (this.state === 'chase') this.stun(0.75, 10 * this.side); }
+        this.y = 0; this.vy = this.state === 'wrecked' && this.vy < -4 ? -this.vy * 0.35 : 0;
+      }
     }
     return this.contain(ctx);
   }

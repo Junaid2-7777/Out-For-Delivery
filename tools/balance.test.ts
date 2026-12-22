@@ -11,7 +11,7 @@ const med = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s.
 const f1 = (n: number) => n.toFixed(1);
 
 function report(who: 'human' | 'robot', N: number): string {
-  const rows: string[] = [], cause: Record<string, number> = {}, hurt: Record<string, number> = {}, wreckBy: Record<string, number> = {};
+  const rows: string[] = [], cause: Record<string, number> = {}, hurt: Record<string, number> = {}, wreckBy: Record<string, number> = {}, fails: Record<string, number> = {};
   const col: Record<string, number[]> = {}, put = (k: string, v: number) => (col[k] ??= []).push(v);
   const real = Math.random;
   for (let i = 0; i < N; i++) {
@@ -23,7 +23,7 @@ function report(who: 'human' | 'robot', N: number): string {
     const pilot = new HumanPilot(g, i + 1, (i % 5) / 4);
     let flag: string | null = null, hot = 0, hotWrecks = 0, dogT = 0, stuck = 0, stuckMax = 0, walls = 0, lastBeat = 0, gapBeat = 0;
     const beat = () => { gapBeat = Math.max(gapBeat, ctx.run.time - lastBeat); lastBeat = ctx.run.time; };
-    bus.on('nearMiss', () => first('near')); bus.on('bite', () => first('bite')); bus.on('orderDone', (e) => { if (e.result.delivered) first('drop'); });
+    bus.on('nearMiss', () => first('near')); bus.on('bite', () => first('bite')); bus.on('orderDone', (e) => { if (e.result.delivered) first('drop'); else { const k = `${e.result.outcome}:${e.result.condition <= 0 ? 'smashed' : ctx.run.order === null && e.result.lateBy > 90 ? 'stolen' : 'time'}`; fails[k] = (fails[k] ?? 0) + 1; } });
     bus.on('playerHurt', (e) => { first('hit'); flag = e.by ?? 'none'; });
     bus.on('impact', (e) => { if (e.with === 'wall' && e.strength > 7) walls++; if (flag) { const k = e.with === 'chaser' ? flag : e.with; hurt[k] = (hurt[k] ?? 0) + 1; flag = null; } });
     bus.on('chaserWreck', (e) => { const k = `${e.chaser.kind}:${e.by}`; wreckBy[k] = (wreckBy[k] ?? 0) + 1; if (ctx.run.heat >= 3) hotWrecks++; });
@@ -47,7 +47,7 @@ function report(who: 'human' | 'robot', N: number): string {
   }
   Math.random = real;
   const sum = (k: string) => (col[k] ?? []).reduce((a, b) => a + b, 0);
-  return `== ${who}\n${rows.join('\n')}\nMEDIAN ${Object.entries(col).filter(([k]) => k !== 'hot' && k !== 'hotWrecks').map(([k, v]) => `${k}=${f1(med(v))}`).join(' ')}\nMEAN bites=${f1(sum('bites') / N)} del=${f1(sum('del') / N)}  one wreck per ${f1(sum('hot') / Math.max(1, sum('hotWrecks')))}s at heat 3+  no delivery: ${col.del.filter((d) => !d).length}/${N}\nENDS ${JSON.stringify(cause)} SEGMENTS ${JSON.stringify(hurt)} WRECKS ${JSON.stringify(wreckBy)}\n`;
+  return `== ${who}\n${rows.join('\n')}\nMEDIAN ${Object.entries(col).filter(([k]) => k !== 'hot' && k !== 'hotWrecks').map(([k, v]) => `${k}=${f1(med(v))}`).join(' ')}\nMEAN bites=${f1(sum('bites') / N)} del=${f1(sum('del') / N)}  one wreck per ${f1(sum('hot') / Math.max(1, sum('hotWrecks')))}s at heat 3+  no delivery: ${col.del.filter((d) => !d).length}/${N}\nENDS ${JSON.stringify(cause)} SEGMENTS ${JSON.stringify(hurt)} FAILS ${JSON.stringify(fails)} WRECKS ${JSON.stringify(wreckBy)}\n`;
 }
 
 it('balance', () => {
