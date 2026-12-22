@@ -1,6 +1,6 @@
 import type { GameCtx, GroundItem, ZoneId } from '../types';
 import { CFG } from '../game/config';
-import { angleDelta, clamp, lerp } from '../game/math';
+import { angleDelta, clamp, lerp, hyp } from '../game/math';
 import type { WorldMap } from '../world/map';
 import type { Agent } from './chaser-agent';
 import { ChaserNav, type NavStyle } from './chaser-nav';
@@ -63,7 +63,7 @@ export function fairTop(a: Agent, s: Sense, d: number, late = 0): number {
 
 /** Aims the body at a goal: straight when the way is clear, otherwise along the route. */
 export function steerTo(ctx: GameCtx, a: Agent, gx: number, gz: number, field: ChaserNav | null): void {
-  const dx = gx - a.x, dz = gz - a.z, len = Math.hypot(dx, dz) || 1, w = a.r + 0.5;
+  const dx = gx - a.x, dz = gz - a.z, len = hyp(dx, dz) || 1, w = a.r + 0.5;
   const ox = (-dz / len) * w, oz = (dx / len) * w, m = ctx.map;
   if (len < 4 || (m.sees(a.x + ox, a.z + oz, gx + ox, gz + oz) && m.sees(a.x - ox, a.z - oz, gx - ox, gz - oz))) { a.tx = gx; a.tz = gz; return; }
   if (field && field.next(a.x, a.z, tmp, 4)) { a.tx = tmp.x; a.tz = tmp.z; } else { a.tx = gx; a.tz = gz; }
@@ -115,7 +115,7 @@ export function copThink(ctx: GameCtx, a: Agent, s: Sense, d: number): void {
   // Aim 0.6 s ahead, then pull alongside. The helper works the other side, wider.
   const lead = Math.min(0.6, d / 22) + a.spec.delay * 0.5;
   const px = s.x + s.vx * lead, pz = s.z + s.vz * lead;
-  const ps = Math.hypot(s.vx, s.vz), ux = ps > 1 ? s.vx / ps : Math.sin(p.h), uz = ps > 1 ? s.vz / ps : Math.cos(p.h);
+  const ps = hyp(s.vx, s.vz), ux = ps > 1 ? s.vx / ps : Math.sin(p.h), uz = ps > 1 ? s.vz / ps : Math.cos(p.h);
   if (a.slot === 0 || d > 12) { const cross = (a.x - s.x) * -uz + (a.z - s.z) * ux; if (Math.abs(cross) > 1) a.side = cross > 0 ? 1 : -1; }
   const off = a.slot === 1 && d > 6 ? 6 : 1.7;
   let gx = px - uz * off * a.side, gz = pz + ux * off * a.side;
@@ -139,7 +139,7 @@ export function uncleThink(ctx: GameCtx, a: Agent, s: Sense, d: number, dt: numb
         const t = clamp(d / 26, 0.2, 0.7);
         a.lockX = s.x + s.vx * t; a.lockZ = s.z + s.vz * t;
         // Aim past the player so he drives through the spot, not up to it.
-        const ax = a.lockX - a.x, az = a.lockZ - a.z, l = Math.hypot(ax, az) || 1;
+        const ax = a.lockX - a.x, az = a.lockZ - a.z, l = hyp(ax, az) || 1;
         a.lockX += (ax / l) * 14; a.lockZ += (az / l) * 14;
         a.setPhase('ram', 0.7 + clamp((d - 14) / 26, 0, 0.35));
       }
@@ -179,13 +179,13 @@ export function rivalThink(ctx: GameCtx, a: Agent, s: Sense, d: number): void {
   s.look(a.spec.delay);
   const top = fairTop(a, s, d);
   if (a.phase === 'flee' || a.phase === 'leave') {
-    const hd = Math.hypot(a.homeX - a.x, a.homeZ - a.z);
+    const hd = hyp(a.homeX - a.x, a.homeZ - a.z);
     if (hd < 12) {
       // Keep running: whichever doorstep is far from the player and not behind him.
       let best = -1e9;
       for (const q of ctx.map.drops) {
-        const v = Math.hypot(q.x - p.x, q.z - p.z) - 0.5 * Math.hypot(q.x - a.x, q.z - a.z);
-        if (v > best && Math.hypot(q.x - a.x, q.z - a.z) > 30) { best = v; a.homeX = q.x; a.homeZ = q.z; }
+        const v = hyp(q.x - p.x, q.z - p.z) - 0.5 * hyp(q.x - a.x, q.z - a.z);
+        if (v > best && hyp(q.x - a.x, q.z - a.z) > 30) { best = v; a.homeX = q.x; a.homeZ = q.z; }
       }
     }
     travel(ctx, a, a.homeX, a.homeZ);
@@ -196,14 +196,14 @@ export function rivalThink(ctx: GameCtx, a: Agent, s: Sense, d: number): void {
     // Nothing to steal yet: hang about at a cheeky distance.
     steerTo(ctx, a, s.x, s.z, s.route(a)); a.want = standOff(ctx, d, top); return;
   }
-  const dx = o.drop.x, dz = o.drop.z, dd = Math.hypot(a.x - dx, a.z - dz), pd = Math.hypot(p.x - dx, p.z - dz);
+  const dx = o.drop.x, dz = o.drop.z, dd = hyp(a.x - dx, a.z - dz), pd = hyp(p.x - dx, p.z - dz);
   const speed = a.tactic === 'faster_steal' && d > 6 ? top * 1.08 : top;
   // The snatch itself: he picks the spot where your paths cross, and commits to it.
   const lunge = (range: number) => d < range && a.seen;
   const snatch = () => {
     const t = meetIn(s.x - a.x, s.z - a.z, s.vx, s.vz, Math.max(14, a.speed), 1.4);
     // Past your elbow, not into your headlight: an arm's length to whichever side he is on.
-    const ps = Math.hypot(s.vx, s.vz) || 1, ux = s.vx / ps, uz = s.vz / ps, off = d > 3 ? ((a.x - s.x) * -uz + (a.z - s.z) * ux > 0 ? 1.7 : -1.7) : 0;
+    const ps = hyp(s.vx, s.vz) || 1, ux = s.vx / ps, uz = s.vz / ps, off = d > 3 ? ((a.x - s.x) * -uz + (a.z - s.z) * ux > 0 ? 1.7 : -1.7) : 0;
     let gx = s.x + s.vx * t - uz * off, gz = s.z + s.vz * t + ux * off;
     if (!ctx.map.drivable(gx, gz)) { gx = s.x; gz = s.z; }
     steerTo(ctx, a, gx, gz, s.route(a)); a.want = Math.max(speed, s.top * 1.1);
@@ -249,10 +249,10 @@ export function dogThink(ctx: GameCtx, a: Agent, s: Sense, d: number, dt: number
   const p = ctx.player;
   s.look(a.spec.delay + (a.id % 5) * 0.025);
   let gx: number, gz: number, gvx = s.vx, gvz = s.vz, gd = d;
-  if (prey) { gx = prey.x; gz = prey.z; gvx = prey.vx; gvz = prey.vz; gd = Math.hypot(gx - a.x, gz - a.z); }
+  if (prey) { gx = prey.x; gz = prey.z; gvx = prey.vx; gvz = prey.vz; gd = hyp(gx - a.x, gz - a.z); }
   else { gx = s.x; gz = s.z; }
   const lead = meetIn(gx - a.x, gz - a.z, gvx, gvz, Math.max(13, a.speed), a.tactic === 'ambush_lane' && a.slot % 2 ? 2 : 1.3);
-  const ps = Math.hypot(gvx, gvz) || 1, ux = gvx / ps, uz = gvz / ps;
+  const ps = hyp(gvx, gvz) || 1, ux = gvx / ps, uz = gvz / ps;
   const ring = (a.slot % 2 ? 1 : -1) * (a.tactic === 'split_flank' ? clamp(gd * 0.55, 1.2, 10) : clamp(gd * 0.16, 0.5, 2.6));
   let ax = gx + gvx * lead - uz * ring, az = gz + gvz * lead + ux * ring;
   if (!ctx.map.drivable(ax, az)) { ax = gx; az = gz; }
@@ -265,10 +265,10 @@ export function dogThink(ctx: GameCtx, a: Agent, s: Sense, d: number, dt: number
     const mx = a.x - m.x, mz = a.z - m.z, md = mx * mx + mz * mz;
     if (md < 5.3 && md > 1e-4) { const k = (2.3 - Math.sqrt(md)) / Math.sqrt(md); sx += mx * k; sz += mz * k; }
   }
-  const tl = Math.hypot(a.tx - a.x, a.tz - a.z) || 1, close = clamp((gd - 4) / 10, 0, 1);
+  const tl = hyp(a.tx - a.x, a.tz - a.z) || 1, close = clamp((gd - 4) / 10, 0, 1);
   let hx = (a.tx - a.x) / tl + sx * 0.55 + ((pack.cx - a.x) * 0.02 + (pack.vx - a.vx) * 0.012) * close;
   let hz = (a.tz - a.z) / tl + sz * 0.55 + ((pack.cz - a.z) * 0.02 + (pack.vz - a.vz) * 0.012) * close;
-  const hl = Math.hypot(hx, hz) || 1; hx /= hl; hz /= hl;
+  const hl = hyp(hx, hz) || 1; hx /= hl; hz /= hl;
   const reach = Math.max(2, Math.min(tl, 8));
   if (ctx.map.drivable(a.x + hx * 2, a.z + hz * 2)) { a.tx = a.x + hx * reach; a.tz = a.z + hz * reach; }
 
@@ -288,7 +288,7 @@ export function smell(ctx: GameCtx, a: Agent): GroundItem | null {
   for (const it of ctx.items) {
     const range = it.kind === 'biscuits' ? (a.kind === 'dogs' ? 16 : 0) : it.kind === 'decoy' ? (a.kind === 'uncle' || a.hasOrder ? 0 : 40) : 0;
     if (!range) continue;
-    const d = Math.hypot(it.x - a.x, it.z - a.z);
+    const d = hyp(it.x - a.x, it.z - a.z);
     if (d < range && d < bd && ctx.map.sees(a.x, a.z, it.x, it.z)) { bd = d; best = it; }
   }
   return best;

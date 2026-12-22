@@ -1,6 +1,6 @@
 import type { Body, GameCtx } from '../types';
 import { CFG } from '../game/config';
-import { angleDelta, clamp, damp } from '../game/math';
+import { angleDelta, clamp, damp, hyp } from '../game/math';
 import { collideWorld } from '../world/collide';
 
 export interface Controls { steer: number; drift: boolean; brake: boolean; horn: boolean; use: boolean }
@@ -48,7 +48,7 @@ export class Scooter implements Body {
   /** yaw while sliding on its side after the last hit */
   private spin = 0;
 
-  get speed(): number { return Math.hypot(this.vx, this.vz); }
+  get speed(): number { return hyp(this.vx, this.vz); }
 
   place(x: number, z: number, h: number, speed: number): void {
     this.x = this.px = x; this.z = this.pz = z; this.h = this.ph = h;
@@ -237,7 +237,7 @@ export class Scooter implements Body {
       const dx = this.x - v.x, dz = this.z - v.z, reach = v.halfLen + v.r + this.r + 0.4;
       if (dx * dx + dz * dz > reach * reach) continue;
       const vfx = Math.sin(v.h), vfz = Math.cos(v.h), t = clamp(dx * vfx + dz * vfz, -v.halfLen, v.halfLen);
-      const ox = dx - vfx * t, oz = dz - vfz * t, d = Math.hypot(ox, oz) || 1;
+      const ox = dx - vfx * t, oz = dz - vfz * t, d = hyp(ox, oz) || 1;
       if (d < v.r + this.r + 0.3 && -(fx * ox + fz * oz) / d > 0.3) { this.deflect(ctx, ox / d, oz / d, 0); return; }
     }
   }

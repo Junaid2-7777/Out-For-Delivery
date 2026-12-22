@@ -1,5 +1,5 @@
 import type { Chaser, ChaserKind, ChaserState, GameCtx, Tactic, ZoneId } from '../types';
-import { angleDelta, clamp, damp } from '../game/math';
+import { angleDelta, clamp, damp, hyp } from '../game/math';
 import { collideWorld, type Hit } from '../world/collide';
 import type { ChaserNav } from './chaser-nav';
 
@@ -79,7 +79,7 @@ export class Agent implements Chaser {
     this.vx = Math.sin(h) * speed; this.vz = Math.cos(h) * speed;
   }
 
-  get speed(): number { return Math.hypot(this.vx, this.vz); }
+  get speed(): number { return hyp(this.vx, this.vz); }
   /** Awake and able to hurt somebody. */
   get active(): boolean { return !this.dead && (this.state === 'chase' || this.state === 'search'); }
   get limp(): boolean { return this.state === 'wrecked' || this.state === 'stunned'; }
@@ -98,7 +98,7 @@ export class Agent implements Chaser {
 
   /** Leaves the ground at a moving target. Committed: a target that turns or slides away is missed. */
   pounce(p: { x: number; z: number; vx: number; vz: number }, closing: number, lift: number): void {
-    const dx = p.x - this.x, dz = p.z - this.z, d = Math.hypot(dx, dz) || 1;
+    const dx = p.x - this.x, dz = p.z - this.z, d = hyp(dx, dz) || 1;
     this.vx = p.vx + (dx / d) * closing; this.vz = p.vz + (dz / d) * closing;
     this.h = Math.atan2(this.vx, this.vz); this.vy = lift; this.w = 0; this.pouncing = true;
   }

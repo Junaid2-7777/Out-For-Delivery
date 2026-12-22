@@ -17,6 +17,7 @@
  *   f  fairground dirt             a  a fairground ride (solid)
  */
 import type { Spot, Surface, ZoneId } from '../types';
+import { hyp } from '../game/math';
 
 export const TILE = 10;
 export const COLS = 45;
@@ -347,7 +348,7 @@ export class WorldMap {
   /** True when no solid tile lies between the two points. Underpasses block sight. */
   sees(x0: number, z0: number, x1: number, z1: number): boolean {
     const dx = x1 - x0, dz = z1 - z0;
-    const steps = Math.ceil(Math.hypot(dx, dz) / 3);
+    const steps = Math.ceil(hyp(dx, dz) / 3);
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
       if (this.tileAt(x0 + dx * t, z0 + dz * t) < 0) return false;

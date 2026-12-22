@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GameCtx } from '../types';
 import { CFG, COLOURS } from '../game/config';
-import { angleDelta, clamp, damp } from '../game/math';
+import { angleDelta, clamp, damp, hyp } from '../game/math';
 import { Rng } from '../game/rng';
 import type { Walker } from './street-crowd';
 import type { RailVehicle } from './traffic';
@@ -94,7 +94,7 @@ export class People {
     for (let i = 0, n = 0; i < 60 && n < 16; i++) {
       const run = r.pick(this.runs), a = r.range(run.from, run.to), line = run.line + (run.market ? r.range(-1.6, 0.6) : 0);
       const x = run.axis === 'x' ? a : line, z = run.axis === 'x' ? line : a, dx = x - pl.x, dz = z - pl.z;
-      if (Math.abs(dx) > 78 || Math.abs(dz) > 64 || (!first && !this.hidden(ctx, x, z)) || (first && Math.hypot(dx, dz) < 8)) { if (Math.abs(dx) < 78 && Math.abs(dz) < 64) n++; continue; }
+      if (Math.abs(dx) > 78 || Math.abs(dz) > 64 || (!first && !this.hidden(ctx, x, z)) || (first && hyp(dx, dz) < 8)) { if (Math.abs(dx) < 78 && Math.abs(dz) < 64) n++; continue; }
       n++;
       // The market is where the crowd is, and a crowd is no use behind you.
       const score = r.next() + (run.market ? 0.7 : 0) + (first ? 0 : clamp((dx * pl.vx + dz * pl.vz) / sp / 40, -1.2, 1.2));
@@ -134,21 +134,21 @@ export class People {
     if (T >= 5.05 && t0 % 9 < 5.05 && b.live) {
       const a = this.rng.range(-1.3, 1.3), v = this.rng.range(9, 15); this.bat = 1;
       b.vx = Math.sin(a) * v; b.vz = -Math.cos(a) * v * (this.rng.chance(0.25) ? -0.4 : 1); b.vy = this.rng.range(3, 9);
-      let bd = 1e9; for (let i = 4; i < FIELD.length - 1; i++) { const p = this.list[AMBIENT - 1 - i], d = Math.hypot(p.homeX - b.x - b.vx * 1.6, p.homeZ - b.z - b.vz * 1.6); if (d < bd) { bd = d; this.chaser = i; } }
+      let bd = 1e9; for (let i = 4; i < FIELD.length - 1; i++) { const p = this.list[AMBIENT - 1 - i], d = hyp(p.homeX - b.x - b.vx * 1.6, p.homeZ - b.z - b.vz * 1.6); if (d < bd) { bd = d; this.chaser = i; } }
     }
     if (b.live) {
       b.vy -= 14 * dt; b.y += b.vy * dt; if (b.y < 0.12) { b.y = 0.12; b.vy *= -0.55; b.vx *= 0.8; b.vz *= 0.8; }
       if (T > 5.1) { const k = Math.exp(-0.7 * dt); b.vx *= k; b.vz *= k; }
       b.x = clamp(b.x + b.vx * dt, colX(4) - 4, colX(13) + 4); b.z = clamp(b.z + b.vz * dt, rowZ(16) - 4, rowZ(22) + 4);
       const f = this.list[AMBIENT - 1 - this.chaser];
-      if (this.chaser && T > 5.2 && Math.hypot(f.x - b.x, f.z - b.z) < 0.9 && b.y < 2) { b.live = false; f.state = 'cheer'; f.t = 1; this.chaser = 0; }
+      if (this.chaser && T > 5.2 && hyp(f.x - b.x, f.z - b.z) < 0.9 && b.y < 2) { b.live = false; f.state = 'cheer'; f.t = 1; this.chaser = 0; }
     }
     void ctx;
   }
 
   horn(x: number, z: number, radius: number): void {
     for (const p of this.list) {
-      const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz) || 1;
+      const dx = p.x - x, dz = p.z - z, d = hyp(dx, dz) || 1;
       if (d > radius || !p.shown || p.state === 'dive' || p.state === 'down' || p.role === 'customer') continue;
       p.state = 'flee'; p.t = 1 + this.rng.next() * 0.5; p.vy = 3; p.vx = (dx / d) * 5; p.vz = (dz / d) * 5;
     }
@@ -195,7 +195,7 @@ export class People {
   private danger(p: Person, x: number, z: number, vx: number, vz: number, r: number): boolean {
     const dx = p.x - x, dz = p.z - z, d2 = dx * dx + dz * dz;
     if (d2 > 260) return false;
-    const sp = Math.hypot(vx, vz);
+    const sp = hyp(vx, vz);
     if (sp < 2.2) return false;
     const along = (dx * vx + dz * vz) / sp, side = (dx * vz - dz * vx) / sp, when = along / sp;
     if (when < -0.03 || when > 0.55 || Math.abs(side) > r + 0.75) return false;
@@ -232,7 +232,7 @@ export class People {
         if (p.t <= 0) p.state = p.role === 'walk' ? 'walk' : 'field';
         break;
       }
-      case 'wave': { face(pl.x, pl.z); const near = Math.hypot(pl.x - p.x, pl.z - p.z) < 32; armR = -2.75 + Math.sin(T * 9) * 0.35; armL = near ? -2.75 - Math.sin(T * 9) * 0.35 : 0.05; roll = Math.sin(T * 9) * 0.07; if (near && p.y <= 0 && Math.sin(T * 3) > 0.9) p.vy = 2.6; break; }
+      case 'wave': { face(pl.x, pl.z); const near = hyp(pl.x - p.x, pl.z - p.z) < 32; armR = -2.75 + Math.sin(T * 9) * 0.35; armL = near ? -2.75 - Math.sin(T * 9) * 0.35 : 0.05; roll = Math.sin(T * 9) * 0.07; if (near && p.y <= 0 && Math.sin(T * 3) > 0.9) p.vy = 2.6; break; }
       case 'cheer': p.t -= dt; armL = -2.8 + Math.sin(T * 16) * 0.25; armR = -2.8 - Math.sin(T * 16) * 0.25; if (p.y <= 0) p.vy = 4.4; if (p.role === 'customer') p.aimH += dt * 7; if (p.t <= 0) p.state = p.role === 'customer' ? 'idle' : 'field'; break;
       case 'idle': armR = Math.sin(T) * 0.06; break;
       case 'field': speed = this.stand(p, dt, pl.x, pl.z); if (p.role === 'guest') { const beat = Math.sin(ctx.time * 7 + p.job); roll = beat * 0.12; armL = p.job % 3 === 1 ? -2.6 + beat * 0.4 : -0.3; armR = p.job % 4 === 0 ? -1.5 : beat * 0.5 - 1.2; p.y = Math.max(p.y, Math.abs(beat) * 0.09); }
@@ -247,7 +247,7 @@ export class People {
     const dx = pl.x - p.x, dz = pl.z - p.z, look = dx * dx + dz * dz < 150 ? clamp(angleDelta(p.h, Math.atan2(dx, dz)), -1.1, 1.1) : Math.sin(T * 0.6) * 0.4;
     p.headYaw += (look - p.headYaw) * damp(7, dt);
     // Last word on never being hit: slip aside at arm's length.
-    const d = Math.hypot(dx, dz), min = 1.0;
+    const d = hyp(dx, dz), min = 1.0;
     if (d < min && p.y < 1.1) { const q = (min - d) / (d || 1); if (!this.move(p, -dx * q, -dz * q)) { p.y = Math.max(p.y, 0.7); if (p.state !== 'dive') { p.state = 'dive'; p.t = 0; p.vx = p.vz = 0; p.vy = 6.5; } } }
   }
 
@@ -260,7 +260,7 @@ export class People {
   }
 
   private walkTo(p: Person, x: number, z: number, pace: number, dt: number): number {
-    const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
+    const dx = x - p.x, dz = z - p.z, d = hyp(dx, dz);
     if (d < 0.12) return 0;
     const s = Math.min(pace, d / dt);
     this.move(p, (dx / d) * s * dt, (dz / d) * s * dt); p.aimH = Math.atan2(dx, dz);
@@ -268,7 +268,7 @@ export class People {
   }
 
   private stand(p: Person, dt: number, px: number, pz: number): number {
-    if (p.role === 'guest') { this.guestHome(p); const h = p.aimH, far = Math.hypot(p.homeX - p.x, p.homeZ - p.z), s = this.walkTo(p, p.homeX, p.homeZ, far > 1 ? 2.6 : 0.8, dt); if (far < 1) p.aimH = h; return Math.max(s, 0.8); }
+    if (p.role === 'guest') { this.guestHome(p); const h = p.aimH, far = hyp(p.homeX - p.x, p.homeZ - p.z), s = this.walkTo(p, p.homeX, p.homeZ, far > 1 ? 2.6 : 0.8, dt); if (far < 1) p.aimH = h; return Math.max(s, 0.8); }
     const b = this.ball;
     if (this.chaser && p.job === this.chaser && b.live) return this.walkTo(p, b.x, b.z, 6, dt);
     const s = this.walkTo(p, p.homeX, p.homeZ, p.job === 1 ? 5.6 : 2.4, dt);

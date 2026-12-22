@@ -1,6 +1,6 @@
 import type { Condition, GameCtx, System, Vehicle, VehicleKind } from '../types';
 import { CFG, COLOURS } from '../game/config';
-import { angleDelta, clamp } from '../game/math';
+import { angleDelta, clamp, hyp } from '../game/math';
 import { Rng } from '../game/rng';
 import { collideBodies, collideWorld } from './collide';
 import { HAZARDS, LaneGraph, blankEdge, curve, railAt, type Edge, type RailPose } from './traffic-lanes';
@@ -121,7 +121,7 @@ export class Traffic implements System {
 
   /** Finds a clear stretch of lane near the player but out of shot, and parks the vehicle's rail position there. */
   private settle(ctx: GameCtx, v: RailVehicle, first: boolean): boolean {
-    const g = this.graph!, p = ctx.player, rng = this.rng, sp = Math.hypot(p.vx, p.vz) || 1;
+    const g = this.graph!, p = ctx.player, rng = this.rng, sp = hyp(p.vx, p.vz) || 1;
     let bestE: Edge | null = null, bestS = 0, best = -1e9;
     // The city is bigger than the part worth filling: roll again for free when a lane is nowhere near.
     for (let i = 0, n = 0; i < 160 && n < 48; i++) {
@@ -133,17 +133,17 @@ export class Traffic implements System {
       if (e.len < lead * 2) continue;
       const s = rng.range(lead, e.len - lead);
       railAt(e, s, pose);
-      const { x, z } = pose, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
+      const { x, z } = pose, dx = x - p.x, dz = z - p.z, d = hyp(dx, dz);
       if (first ? d < 13 : !this.hidden(x, z, 3)) continue;
       const along = (dx * p.vx + dz * p.vz) / sp, side = Math.abs(dx * p.vz - dz * p.vx) / sp;
       if (d < 31 && along > 0 && side < 7) continue;
       let clear = true;
-      for (const w of ctx.vehicles as RailVehicle[]) if (w !== v && Math.hypot(w.x - x, w.z - z) < 6 + w.halfLen + v.halfLen) { clear = false; break; }
+      for (const w of ctx.vehicles as RailVehicle[]) if (w !== v && hyp(w.x - x, w.z - z) < 6 + w.halfLen + v.halfLen) { clear = false; break; }
       if (!clear) continue;
-      for (const k of HAZARDS) if (Math.hypot(k.x - x, k.z - z) < 9) { clear = false; break; }
+      for (const k of HAZARDS) if (hyp(k.x - x, k.z - z) < 9) { clear = false; break; }
       if (!clear) continue;
       // Near, ahead of the player and driving toward the picture is best.
-      const fx = this.fx - x, fz = this.fz - z, fd = Math.hypot(fx, fz) || 1;
+      const fx = this.fx - x, fz = this.fz - z, fd = hyp(fx, fz) || 1;
       const toward = (Math.sin(pose.h) * fx + Math.cos(pose.h) * fz) / fd;
       const score = -Math.max(0, fd - 55) * 0.05 + toward * 1.1 + clamp(along / 60, -1, 1) * 1.5 + rng.next() * 1.2;
       if (score > best) { best = score; bestE = e; bestS = s; }
@@ -206,7 +206,7 @@ export class Traffic implements System {
     this.cond = ctx.run.condition;
     if (this.cond === 'evening_rush') this.addRush(ctx, false);
     if (this.cond === 'vip_movement') {
-      const lane = this.graph!.lanes.filter((e) => e.road?.id === 'avenue' && e.offset === 3 && e.len > 34).sort((a, b) => Math.hypot(b.xs[0] - this.fx, b.zs[0] - this.fz) - Math.hypot(a.xs[0] - this.fx, a.zs[0] - this.fz))[0];
+      const lane = this.graph!.lanes.filter((e) => e.road?.id === 'avenue' && e.offset === 3 && e.len > 34).sort((a, b) => hyp(b.xs[0] - this.fx, b.zs[0] - this.fz) - hyp(a.xs[0] - this.fx, a.zs[0] - this.fz))[0];
       if (!lane) return;
       for (let i = 0; i < 5; i++) {
         const v = this.add(ctx, 'car', false, i === 2 ? C.offwhite : C.ink);
@@ -394,7 +394,7 @@ export class Traffic implements System {
     railAt(v.edge, v.s, pose);
     const move = Math.min(1, v.speed / 4), latStep = 2.4 * move * dt, before = v.lat;
     v.lat += clamp(v.latWant - v.lat, -latStep, latStep);
-    const off = Math.hypot(v.ox, v.oz);
+    const off = hyp(v.ox, v.oz);
     if (off > 0) { const k = Math.max(0, 1 - ((0.25 + 0.6 * v.speed) * dt) / off); v.ox *= k; v.oz *= k; }
     v.oh += clamp(-v.oh, -2 * (0.15 + move) * dt, 2 * (0.15 + move) * dt);
     const lx = Math.cos(pose.h), lz = -Math.sin(pose.h);
@@ -430,7 +430,7 @@ export class Traffic implements System {
   private slide(ctx: GameCtx, v: RailVehicle, dt: number): void {
     v.shunted = Math.max(0, v.shunted - dt);
     v.x += v.vx * dt; v.z += v.vz * dt;
-    const sp = Math.hypot(v.vx, v.vz), k = sp > 0 ? Math.max(0, 1 - (3.2 * dt) / sp) * Math.exp(-1.1 * dt) : 0;
+    const sp = hyp(v.vx, v.vz), k = sp > 0 ? Math.max(0, 1 - (3.2 * dt) / sp) * Math.exp(-1.1 * dt) : 0;
     v.vx *= k; v.vz *= k;
     v.h += v.spin * dt; v.spin *= Math.exp(-2.1 * dt);
     if (v.y > 0 || v.vy > 0) this.fall(v, dt);
@@ -449,7 +449,7 @@ export class Traffic implements System {
     const ax = Math.sin(a.h) * a.halfLen, az = Math.cos(a.h) * a.halfLen, bx = Math.sin(b.h) * b.halfLen, bz = Math.cos(b.h) * b.halfLen;
     const vx = b.vx, vz = b.vz;
     for (let i = -1; i <= 1; i += 2) for (let k = -1; k <= 1; k += 2) collideBodies(a, b, 0.3, ax * i, az * i, bx * k, bz * k);
-    const d = Math.hypot(b.vx - vx, b.vz - vz);
+    const d = hyp(b.vx - vx, b.vz - vz);
     if (d > 1.2 && !b.loose) { b.shunted = Math.min(1.4, 0.5 + d * 0.15); b.spin = clamp((ax * (b.vz - vz) - az * (b.vx - vx)) * 0.2, -3, 3); this.unhook(b); }
   }
 
@@ -461,7 +461,7 @@ export class Traffic implements System {
       if ((v.kind === 'bus' || v.convoy) && !e.main) continue;
       const h = e.hs[0], s = clamp((v.x - e.xs[0]) * Math.sin(h) + (v.z - e.zs[0]) * Math.cos(h) + 1.5, 0.5, e.len - 0.5);
       railAt(e, s, pose);
-      const d = Math.hypot(pose.x - v.x, pose.z - v.z) + 2.5 * Math.abs(angleDelta(v.h, h));
+      const d = hyp(pose.x - v.x, pose.z - v.z) + 2.5 * Math.abs(angleDelta(v.h, h));
       if (d < best && ctx.map.sees(v.x, v.z, pose.x, pose.z)) { best = d; be = e; bs = s; }
     }
     if (!be || best > 40) { // nowhere to go: sit still until it is out of shot
@@ -484,13 +484,13 @@ export class Traffic implements System {
       if (dx * dx + dz * dz > 110) { v.gapMin = 99; v.gapHit = false; continue; }
       const fx = Math.sin(v.h), fz = Math.cos(v.h);
       const t = clamp(dx * fx + dz * fz, -v.halfLen, v.halfLen);
-      const gap = Math.hypot(dx - fx * t, dz - fz * t) - v.r - p.r;
+      const gap = hyp(dx - fx * t, dz - fz * t) - v.r - p.r;
       if (gap < 0 && p.y < 1.6) {
         const vx = v.vx, vz = v.vz, sp = p.speed, rvx = p.vx - vx, rvz = p.vz - vz;
         const hit = collideBodies(p, v, 0.4, 0, 0, fx * t, fz * t);
         v.gapHit = true;
         if (hit && hit.speed > 2) {
-          const ix = v.vx - vx, iz = v.vz - vz, dv = Math.hypot(ix, iz) * 1.6;
+          const ix = v.vx - vx, iz = v.vz - vz, dv = hyp(ix, iz) * 1.6;
           v.vx = vx + ix * 1.6; v.vz = vz + iz * 1.6;
           if (dv > 1.4 || (hit.speed > 7 && v.kind !== 'bus')) {
             v.shunted = clamp(0.7 + dv * 0.14, 0.9, 1.7);
@@ -507,7 +507,7 @@ export class Traffic implements System {
         }
       }
       if (!playing) continue;
-      const rel = Math.hypot(p.vx - v.vx, p.vz - v.vz);
+      const rel = hyp(p.vx - v.vx, p.vz - v.vz);
       if (gap < v.gapMin) { v.gapMin = gap; v.gapRel = rel; }
       else if (gap > v.gapMin + 0.18) {
         if (v.gapMin < CFG.score.nearMissDist && v.gapRel > CFG.score.nearMissSpeed && !v.gapHit && (v.speed > 1 || v.loose) && p.alive && ctx.time - v.nearMissAt > CFG.score.nearMissCooldown) {
@@ -541,7 +541,7 @@ export class Traffic implements System {
     for (const v of ctx.vehicles as RailVehicle[]) {
       if (v.kind !== 'auto' && v.kind !== 'bike' && v.kind !== 'cyclist') continue;
       if (v.loose || v.edge.turn !== 'lane' || v.quirk !== 'none' || v.hold >= 0 || v.speed < 3 || v.s < 6 || v.edge.len - v.s < 26 || this.hidden(v.x, v.z)) continue;
-      const dx = v.x - p.x, dz = v.z - p.z, d = Math.hypot(dx, dz), along = (dx * p.vx + dz * p.vz) / sp;
+      const dx = v.x - p.x, dz = v.z - p.z, d = hyp(dx, dz), along = (dx * p.vx + dz * p.vz) / sp;
       if (d < 13 || along < 0 || this.rng.chance(0.4)) continue;
       const roll = this.rng.next();
       if (roll < 0.4) { v.quirk = 'stop'; v.quirkT = this.rng.range(1.3, 2.4); v.blink = 1; return; }

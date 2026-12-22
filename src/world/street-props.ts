@@ -5,7 +5,7 @@ import { castCoarse, withCoarse } from '../render/models-lod';
 import { fit } from '../render/camera';
 import { printMaterial } from '../render/print';
 import { Rng } from '../game/rng';
-import { clamp } from '../game/math';
+import { clamp, hyp } from '../game/math';
 import { COLS, ROWS, colX, rowZ, type WorldMap } from './map';
 import type { RailVehicle } from './traffic';
 
@@ -70,11 +70,11 @@ export class Furniture {
 
   private clear(x: number, z: number, r: number): boolean {
     const m = this.map;
-    for (const k of m.ramps) if (Math.hypot(k.x - x, k.z - z) < 9 + r) return false;
+    for (const k of m.ramps) if (hyp(k.x - x, k.z - z) < 9 + r) return false;
     for (const b of m.extras) if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return false;
-    for (const s of [...m.pickups, ...m.drops]) if (Math.hypot(s.x - x, s.z - z) < 4.5 + r || Math.hypot(s.doorX - x, s.doorZ - z) < 3.2 + r) return false;
+    for (const s of [...m.pickups, ...m.drops]) if (hyp(s.x - x, s.z - z) < 4.5 + r || hyp(s.doorX - x, s.doorZ - z) < 3.2 + r) return false;
     for (const b of m.breakers) if (Math.abs(b.x - x) < 5.6 && Math.abs(b.z - z) < 5.6 && Math.abs(b.axis === 'x' ? b.x - x : b.z - z) < 2 + r) return false;
-    return Math.hypot(m.spawn.x - x, m.spawn.z - z) > 9;
+    return hyp(m.spawn.x - x, m.spawn.z - z) > 9;
   }
 
   /** A crate pyramid. There is no reason to ride through it, and everyone does. */
@@ -155,7 +155,7 @@ export class Furniture {
         pl.vx *= 0.94; pl.vz *= 0.94;
         this.launch(ctx, p, dx, dz, pl.vx, pl.vz, 1, true);
       } else { // too slow to break it: shove it along
-        const d = Math.hypot(dx, dz) || 1, k = (rr - d) / d;
+        const d = hyp(dx, dz) || 1, k = (rr - d) / d;
         this.slideTo(p, p.x + dx * k, p.z + dz * k);
       }
     }
@@ -184,7 +184,7 @@ export class Furniture {
   }
 
   private launch(ctx: GameCtx, p: Prop, dx: number, dz: number, vx: number, vz: number, k: number, loud: boolean): void {
-    const r = this.rng, d = Math.hypot(dx, dz) || 1, sp = Math.hypot(vx, vz), f = p.shape.fly * k;
+    const r = this.rng, d = hyp(dx, dz) || 1, sp = hyp(vx, vz), f = p.shape.fly * k;
     p.vx = (vx * r.range(0.75, 1.15) + (dx / d) * sp * 0.35) * f; p.vz = (vz * r.range(0.75, 1.15) + (dz / d) * sp * 0.35) * f;
     p.vy = (2.2 + sp * r.range(0.16, 0.34)) * f;
     // Tumble about the axis across the direction of travel, plus a bit of nonsense.

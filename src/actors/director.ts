@@ -2,7 +2,7 @@ import { TACTICS } from '../types';
 import type { Chaser, ChaserKind, GameCtx, Grudge, System, Tactic, ZoneId } from '../types';
 import type { Bus } from '../game/bus';
 import { CFG } from '../game/config';
-import { angleDelta, clamp, lerp } from '../game/math';
+import { angleDelta, clamp, lerp, hyp } from '../game/math';
 import { collideBodies } from '../world/collide';
 import { COLS, ROWS, colX, rowZ, type DogTerritory } from '../world/map';
 import { Agent } from './chaser-agent';
@@ -154,11 +154,11 @@ export class Director implements System {
       const air = ctx.run.upgrades.includes('airhorn');
       for (const p of this.packs) {
         if (!p.present || p.awakeNow || p.wakeCd > 0) continue;
-        if (this.agents.some((a) => a.packId === p.id && a.state === 'sleep' && Math.hypot(a.x - e.x, a.z - e.z) < e.radius + 6)) this.wake(ctx, p, false);
+        if (this.agents.some((a) => a.packId === p.id && a.state === 'sleep' && hyp(a.x - e.x, a.z - e.z) < e.radius + 6)) this.wake(ctx, p, false);
       }
       for (const a of this.agents) {
         if (a.kind !== 'dogs' || a.dead || (a.state !== 'chase' && a.state !== 'eating')) continue;
-        const dx = a.x - e.x, dz = a.z - e.z, d = Math.hypot(dx, dz) || 1;
+        const dx = a.x - e.x, dz = a.z - e.z, d = hyp(dx, dz) || 1;
         if (d > e.radius) continue;
         const k = air ? 7 : 3.5;
         a.stun(air ? 2.4 : 0.4, air ? 9 * a.side : 0); a.vx = a.vx * 0.3 + (dx / d) * k; a.vz = a.vz * 0.3 + (dz / d) * k; a.hop(air ? 4 : 2);
@@ -168,14 +168,14 @@ export class Director implements System {
     bus.on('driftBoost', (e) => {
       const ctx = this.ctx; if (!ctx || ctx.run.phase !== 'playing' || ctx.run.bust < 0.15) return;
       ctx.run.bust = Math.max(0, ctx.run.bust - D.shake[e.tier - 1]);
-      for (const a of this.agents) if (a.kind === 'cop' && a.active && !a.parked && Math.hypot(a.x - ctx.player.x, a.z - ctx.player.z) < D.bustRange + 1.5) a.stun(0.7, 5 * a.side);
+      for (const a of this.agents) if (a.kind === 'cop' && a.active && !a.parked && hyp(a.x - ctx.player.x, a.z - ctx.player.z) < D.bustRange + 1.5) a.stun(0.7, 5 * a.side);
       bus.emit('bustTick', { fill: ctx.run.bust }); bus.emit('popup', { text: 'Slipped the police', tone: 'good' });
     });
     bus.on('orderDone', (e) => {
       const ctx = this.ctx; if (!ctx || !e.result.delivered) return;
       for (const a of this.agents) {
         if (a.dead || a.state === 'sleep' || a.state === 'wrecked' || a.parked) continue;
-        if (Math.hypot(a.x - ctx.player.x, a.z - ctx.player.z) < 14) { a.stun(1.6, 4 * a.side); a.hop(2.5); }
+        if (hyp(a.x - ctx.player.x, a.z - ctx.player.z) < 14) { a.stun(1.6, 4 * a.side); a.hop(2.5); }
       }
       ctx.run.bust = 0;
     });
@@ -243,7 +243,7 @@ export class Director implements System {
   }
 
   private think(ctx: GameCtx, a: Agent, s: Sense, dt: number): void {
-    const p = ctx.player, d = Math.hypot(p.x - a.x, p.z - a.z);
+    const p = ctx.player, d = hyp(p.x - a.x, p.z - a.z);
     if (a.state === 'wrecked') { a.alert = 0; return; }
     const loud = a.phase === 'flash' || a.phase === 'slam' ? 1 : a.state === 'chase' ? clamp(1.05 - d / 45, 0.1, a.kind === 'uncle' ? 0.6 : 0.9) : a.state === 'eating' ? 0.2 : 0.35;
     a.alert += (loud - a.alert) * (loud === 1 ? 1 : 0.25);
@@ -275,12 +275,12 @@ export class Director implements System {
       if (a.slot < 2) this.cd[a.kind as Solo][a.slot] = a.phase === 'leave' ? D.respawn.rival : 1.5;
       return;
     }
-    if (a.phase === 'leave' && a.kind !== 'rival') { travel(ctx, a, a.homeX, a.homeZ); a.want = Math.hypot(a.homeX - a.x, a.homeZ - a.z) < 8 ? 0 : 13; return; }
+    if (a.phase === 'leave' && a.kind !== 'rival') { travel(ctx, a, a.homeX, a.homeZ); a.want = hyp(a.homeX - a.x, a.homeZ - a.z) < 8 ? 0 : 13; return; }
     if (!running) {
       const bait = a.baitCd <= 0 ? smell(ctx, a) : null;
       if (bait) {
-        a.tx = bait.x; a.tz = bait.z; a.want = Math.min(16, 4 + Math.hypot(bait.x - a.x, bait.z - a.z) * 1.4); a.setPhase('none', 0);
-        if (Math.hypot(bait.x - a.x, bait.z - a.z) < 3) { a.state = 'search'; a.timer = 3.5; a.lastX = bait.x; a.lastZ = bait.z; a.lostZone = ctx.map.zone(p.x, p.z); a.baitCd = 13; }
+        a.tx = bait.x; a.tz = bait.z; a.want = Math.min(16, 4 + hyp(bait.x - a.x, bait.z - a.z) * 1.4); a.setPhase('none', 0);
+        if (hyp(bait.x - a.x, bait.z - a.z) < 3) { a.state = 'search'; a.timer = 3.5; a.lastX = bait.x; a.lastZ = bait.z; a.lostZone = ctx.map.zone(p.x, p.z); a.baitCd = 13; }
         return;
       }
     }
@@ -292,7 +292,7 @@ export class Director implements System {
     if (a.state === 'chase' && !guard && a.lostT > (a.kind === 'uncle' ? 3 : 2.4) && d > 12) { a.state = 'search'; a.timer = ctx.rng.range(3, 5); a.setPhase('none', 0); a.cool = Math.max(a.cool, 0.8); }
     if (a.state === 'search') {
       if (a.seen && d < 34 && a.baitCd < 9.5) { a.state = 'chase'; return; }
-      const ld = Math.hypot(a.lastX - a.x, a.lastZ - a.z);
+      const ld = hyp(a.lastX - a.x, a.lastZ - a.z);
       if (ld > 5) { travel(ctx, a, a.lastX, a.lastZ); a.want = 14; }
       else { // looks left, looks right, scratches head
         const w = a.h + Math.sin(a.age * 2.2) * 1.2; a.tx = a.x + Math.sin(w) * 6; a.tz = a.z + Math.cos(w) * 6; a.want = 2.5;
@@ -334,7 +334,7 @@ export class Director implements System {
 
   /** Nobody grinds in a corner: back off, turn, and if that fails, step out of trouble. */
   private unstick(ctx: GameCtx, a: Agent, s: Sense, d: number, dt: number): void {
-    if (Math.hypot(a.x - a.anchorX, a.z - a.anchorZ) > 4 || a.want < 3 || a.state === 'search') { a.anchorX = a.x; a.anchorZ = a.z; a.anchorT = 0; }
+    if (hyp(a.x - a.anchorX, a.z - a.anchorZ) > 4 || a.want < 3 || a.state === 'search') { a.anchorX = a.x; a.anchorZ = a.z; a.anchorT = 0; }
     else a.anchorT += dt;
     if (a.want > 3 && a.speed < 1.6 && a.revT <= 0) a.stuckT += dt; else if (a.speed > 3) a.stuckT = 0;
     if (a.stuckT > 0.6) {
@@ -360,7 +360,7 @@ export class Director implements System {
       let far: Pack | null = null, fd = 0;
       for (const k of this.packs) {
         if (!k.present || k.awakeNow || k.stray) continue;
-        const d = Math.hypot(k.land.x - ctx.player.x, k.land.z - ctx.player.z);
+        const d = hyp(k.land.x - ctx.player.x, k.land.z - ctx.player.z);
         if (d > fd && !this.agents.some((a) => a.packId === k.id && !a.dead && this.inView(ctx, a.x, a.z))) { fd = d; far = k; }
       }
       if (!far) return false;
@@ -382,10 +382,10 @@ export class Director implements System {
     if (run.time - this.thrillAt < D.quiet || run.time < this.stirT || run.calm > 3 || p.speed < 6) return;
     this.stirT = run.time + D.stirGap;
     if (!run.first) { this.gapT = 0; for (const k of ['cop', 'uncle', 'rival'] as const) this.cd[k][0] = Math.min(this.cd[k][0], 0.5); }
-    for (const a of this.agents) if (a.kind === 'uncle' && a.state === 'chase' && a.phase === 'none' && !a.dead && Math.hypot(a.x - p.x, a.z - p.z) < 40) { a.cool = 0; a.pressing = true; }
+    for (const a of this.agents) if (a.kind === 'uncle' && a.state === 'chase' && a.phase === 'none' && !a.dead && hyp(a.x - p.x, a.z - p.z) < 40) { a.cool = 0; a.pressing = true; }
     const ax = p.x + p.vx * 1.5, az = p.z + p.vz * 1.5;
     let best: Pack | null = null, bd = 48;
-    for (const k of this.packs) if (k.present && !k.stray && !k.awakeNow && k.wakeCd <= 0) for (const a of this.agents) if (a.packId === k.id && a.state === 'sleep' && !a.dead) { const d = Math.hypot(a.x - ax, a.z - az); if (d < bd) { bd = d; best = k; } }
+    for (const k of this.packs) if (k.present && !k.stray && !k.awakeNow && k.wakeCd <= 0) for (const a of this.agents) if (a.packId === k.id && a.state === 'sleep' && !a.dead) { const d = hyp(a.x - ax, a.z - az); if (d < bd) { bd = d; best = k; } }
     if (best) { this.wake(ctx, best, true); if (best.awakeNow) return; }
     this.strays(ctx);
   }
@@ -397,7 +397,7 @@ export class Director implements System {
     const s = Math.max(1, p.speed), ux = p.vx / s, uz = p.vz / s, field = this.sense!.fields.open; field.aim(p.x, p.z);
     let best: Tile | null = null, bs = 1e9;
     for (const t of this.tiles) {
-      const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz);
+      const dx = t.x - p.x, dz = t.z - p.z, d = hyp(dx, dz);
       if (d < 26 || d > 62 || t.ch === 's' || this.inView(ctx, t.x, t.z)) continue;
       const score = field.dist[ctx.map.tileAt(t.x, t.z)] * 4 - (dx * ux + dz * uz) * 0.9 + ctx.rng.range(0, 14);
       if (score < bs && this.clearOf(ctx, t.x, t.z)) { bs = score; best = t; }
@@ -418,7 +418,7 @@ export class Director implements System {
     for (const a of this.agents) {
       if (a.dead || a.kind === 'cop' || a.kind === 'rival') continue;
       const going = a.kind === 'dogs' ? a.pouncing : a.phase === 'ram';
-      if (going) { a.missD = Math.min(a.missD, Math.hypot(a.x - p.x, a.z - p.z)); a.missHp = Math.max(a.missHp, a.hitCd, a.biteCd > 1.2 ? 1 : 0); continue; }
+      if (going) { a.missD = Math.min(a.missD, hyp(a.x - p.x, a.z - p.z)); a.missHp = Math.max(a.missHp, a.hitCd, a.biteCd > 1.2 ? 1 : 0); continue; }
       const d = a.missD, touched = a.missHp > 0; a.missD = 1e9; a.missHp = 0;
       if (touched || p.speed < 7 || this.missT > 0 || !p.alive || a.state === 'wrecked' || d > (a.kind === 'dogs' ? 1.9 : 4)) continue;
       this.missT = 3; ctx.bus.emit('nearMiss', { x: a.x, z: a.z, count: 1 });
@@ -432,7 +432,7 @@ export class Director implements System {
     const p = ctx.player;
     for (const k of this.packs) {
       if (k.stray) { if (k.present && !k.awakeNow) this.scatter(ctx, k); continue; }
-      const d = Math.hypot(k.land.x - p.x, k.land.z - p.z);
+      const d = hyp(k.land.x - p.x, k.land.z - p.z);
       if (!k.present && (all || d < 118)) {
         let n = PACK_SIZE[k.land.id] ?? 4;
         if (ctx.run.condition === 'dog_day') n += 2;
@@ -460,8 +460,8 @@ export class Director implements System {
   private lane(k: Pack): Tile | null {
     let best: Tile | null = null, bd = 18;
     for (const t of this.tiles) {
-      if (!t.axis || t.ch === '=' || Math.hypot(t.x - k.land.x, t.z - k.land.z) > k.land.r) continue;
-      const d = Math.min(...k.land.beds.map((b) => Math.hypot(t.x - b.x, t.z - b.z)));
+      if (!t.axis || t.ch === '=' || hyp(t.x - k.land.x, t.z - k.land.z) > k.land.r) continue;
+      const d = Math.min(...k.land.beds.map((b) => hyp(t.x - b.x, t.z - b.z)));
       if (d > bd && d < 38) { bd = d; best = t; }
     }
     return best;
@@ -475,7 +475,7 @@ export class Director implements System {
       this.opened = true;
       const ax = p.x + p.vx * 3.2, az = p.z + p.vz * 3.2;
       let best: Pack | null = null, bd = 75;
-      for (const k of this.packs) if (k.present) for (const b of k.land.beds) { const d = Math.hypot(b.x - ax, b.z - az); if (d < bd) { bd = d; best = k; } }
+      for (const k of this.packs) if (k.present) for (const b of k.land.beds) { const d = hyp(b.x - ax, b.z - az); if (d < bd) { bd = d; best = k; } }
       if (best) this.wake(ctx, best, true);
     }
     const smelly = run.order?.phase === 'toDrop' && run.order.spec.traits.includes('smelly');
@@ -486,7 +486,7 @@ export class Director implements System {
       let n = 0, x = 0, z = 0, vx = 0, vz = 0, near = 1e9, sees = false;
       for (const a of this.agents) {
         if (a.packId !== k.id || a.dead) continue;
-        const d = Math.hypot(a.x - p.x, a.z - p.z);
+        const d = hyp(a.x - p.x, a.z - p.z);
         if (a.state === 'sleep') {
           if (!free && !k.awakeNow && k.wakeCd <= 0 && p.speed > D.wakeSpeed && d < reach && run.phase === 'playing') { this.wake(ctx, k, false); break; }
           continue;
@@ -499,7 +499,7 @@ export class Director implements System {
       if (n === 0) { k.awakeNow = false; k.wakeCd = 6; continue; }
       k.cx = x / n; k.cz = z / n; k.vx = vx / n; k.vz = vz / n;
       k.chaseT += dt; k.lostT = sees ? 0 : k.lostT + dt;
-      const leash = k.land.r * (k.tactic === 'long_leash' ? 1.6 : 1), out = Math.hypot(k.cx - k.land.x, k.cz - k.land.z) > leash;
+      const leash = k.land.r * (k.tactic === 'long_leash' ? 1.6 : 1), out = hyp(k.cx - k.land.x, k.cz - k.land.z) > leash;
       if ((k.opener ? k.chaseT > D.openerTime : out || k.chaseT > 20) || k.lostT > (k.opener ? 6 : 3) || near > (k.opener ? 95 : 60) || k.bites >= (k.opener ? 2 : 3)) {
         let first: Agent | null = null;
         for (const a of this.agents) if (a.packId === k.id && a.state === 'chase') { a.state = 'return'; a.age = 0; first ??= a; }
@@ -527,7 +527,7 @@ export class Director implements System {
     const k = this.packs[a.packId], p = ctx.player;
     if (a.state === 'eating') { a.want = 0; return; }
     if (a.state === 'return') {
-      const hd = Math.hypot(a.homeX - a.x, a.homeZ - a.z);
+      const hd = hyp(a.homeX - a.x, a.homeZ - a.z);
       if (hd < 1.4) { a.state = 'sleep'; a.alert = 0; a.vx = a.vz = 0; return; }
       if ((a.age > 25 || d > 80) && !this.inView(ctx, a.x, a.z) && !this.inView(ctx, a.homeX, a.homeZ)) { a.place(a.homeX, a.homeZ, a.h); a.state = 'sleep'; return; }
       steerTo(ctx, a, a.homeX, a.homeZ, a.nav); a.want = hd < 4 ? 2 : 6.5; return;
@@ -538,7 +538,7 @@ export class Director implements System {
     a.seen = d < 14 || ctx.map.sees(a.x, a.z, p.x, p.z);
     const bait = smell(ctx, a);
     if (bait) {
-      const bd = Math.hypot(bait.x - a.x, bait.z - a.z);
+      const bd = hyp(bait.x - a.x, bait.z - a.z);
       a.tx = bait.x; a.tz = bait.z; a.want = Math.min(14, 3 + bd * 2);
       if (bd < 1.5) { a.state = 'eating'; a.timer = bait.kind === 'biscuits' ? 4.5 : 3; a.want = 0; }
       return;
@@ -547,14 +547,14 @@ export class Director implements System {
     let prey: Agent | null = null;
     for (const it of ctx.items) {
       if (it.kind !== 'bone') continue;
-      let bd = Math.hypot(p.x - it.x, p.z - it.z) + 4;
-      for (const c of this.agents) if (c.kind !== 'dogs' && !c.dead) { const cd = Math.hypot(c.x - it.x, c.z - it.z); if (cd < Math.min(bd, 30)) { bd = cd; prey = c; } }
+      let bd = hyp(p.x - it.x, p.z - it.z) + 4;
+      for (const c of this.agents) if (c.kind !== 'dogs' && !c.dead) { const cd = hyp(c.x - it.x, c.z - it.z); if (cd < Math.min(bd, 30)) { bd = cd; prey = c; } }
     }
     a.pressing = k.pressing;
     s.route(a).aim(p.x, p.z);
     dogThink(ctx, a, s, d, dt, k, this.agents, prey);
     if (a.phaseT > 0) a.want = 0;
-    if (prey && a.biteCd <= 0 && !prey.limp && Math.hypot(prey.x - a.x, prey.z - a.z) < prey.r + 1.6) { a.biteCd = D.biteCd; prey.stun(0.9, 6 * a.side); }
+    if (prey && a.biteCd <= 0 && !prey.limp && hyp(prey.x - a.x, prey.z - a.z) < prey.r + 1.6) { a.biteCd = D.biteCd; prey.stun(0.9, 6 * a.side); }
   }
 
   // ------------------------------------------------------------ pacing
@@ -574,7 +574,7 @@ export class Director implements System {
     const offer = (key: number, score: number) => { if (score < s1) { s3 = s2; k3 = k2; s2 = s1; k2 = k1; s1 = score; k1 = key; } else if (score < s2) { s3 = s2; k3 = k2; s2 = score; k2 = key; } else if (score < s3) { s3 = score; k3 = key; } };
     for (const a of this.agents) {
       if (!a.active || a.parked) continue;
-      const dx = a.x - p.x, dz = a.z - p.z, d = Math.hypot(dx, dz);
+      const dx = a.x - p.x, dz = a.z - p.z, d = hyp(dx, dz);
       if (d < 12) { sectors |= 1 << Math.floor(((Math.atan2(dx, dz) + Math.PI) / (Math.PI * 2)) * 7.999); if (d > fd) { fd = d; far = a; } }
       if (a.kind === 'dogs' || a.phase === 'flee' || a.phase === 'leave') continue;
       offer(a.id, d - (a.pressing ? 4 : 0) - (a.kind === 'uncle' && a.cool <= 0 ? 6 : 0) - (a.kind === 'rival' && toDrop ? 8 : 0));
@@ -595,11 +595,11 @@ export class Director implements System {
     if (run.calm > 0) return;
     const may = (k: ChaserKind) => !run.first || run.deliveries >= FIRST_AT[k];
     // The rival makes his entrance on the second order, whatever else is going on. He is too good a joke to save for experts.
-    const o = run.order, worth = !!o && o.phase === 'toDrop' && o.stolenBy === null && Math.hypot(o.drop.x - p.x, o.drop.z - p.z) >= 50;
+    const o = run.order, worth = !!o && o.phase === 'toDrop' && o.stolenBy === null && hyp(o.drop.x - p.x, o.drop.z - p.z) >= 50;
     if (!this.rivalMet && run.deliveries > 0 && may('rival') && worth && this.count('rival', 0) === 0 && this.spawn(ctx, 'rival', 0)) { this.gapT = D.gap; return; }
     if (this.gapT > 0) return;
     let crowd = 0;
-    for (const a of this.agents) if (a.active && !a.parked && Math.hypot(a.x - p.x, a.z - p.z) < 15) crowd++;
+    for (const a of this.agents) if (a.active && !a.parked && hyp(a.x - p.x, a.z - p.z) < 15) crowd++;
     if (crowd >= D.nearCrowd + (overtime(ctx) > 0.4 ? 1 : 0) || run.time < 2.5) return;
     const cop = this.grudge('cop')?.tactic, uncle = this.grudge('uncle')?.tactic, early = run.condition === 'vip_movement' ? 1 : 0;
     const wants: [Solo, 0 | 1, number][] = WANTS;
@@ -639,7 +639,7 @@ export class Director implements System {
     }
     if (run.time < this.specialT || run.heat < 4 || run.calm > 0 || this.agents.some((a) => a.hasOrder)) return false;
     // The seed picks who comes first, then they take turns. The fleet needs a bag to fight over.
-    const o = run.order, bag = !!o && o.phase === 'toDrop' && Math.hypot(o.drop.x - p.x, o.drop.z - p.z) > 60;
+    const o = run.order, bag = !!o && o.phase === 'toDrop' && hyp(o.drop.x - p.x, o.drop.z - p.z) > 60;
     const n = this.specialN, turn = (run.seed >>> 3) + n, duo = n >= D.comboFrom && (n - D.comboFrom) % 2 === 0 ? COMBOS[(turn >>> 1) % COMBOS.length] : null;
     const next = duo ?? SPECIALS[turn % SPECIALS.length], kinds: ChaserKind[] = duo ? duo.kinds : [SPECIALS[turn % SPECIALS.length].kind];
     if (kinds.includes('rival') && !bag) { if (run.time > this.specialT + 6) this.specialN++; return false; }
@@ -667,8 +667,8 @@ export class Director implements System {
   private dismiss(a: Agent): void { if (a.state !== 'wrecked' && !a.dead) { if (a.state === 'search') a.state = 'chase'; a.setPhase('leave', 0); } }
 
   private clearOf(ctx: GameCtx, x: number, z: number): boolean {
-    for (const v of ctx.vehicles) if (Math.hypot(v.x - x, v.z - z) < v.halfLen + v.r + 3.5) return false;
-    for (const a of this.agents) if (Math.hypot(a.x - x, a.z - z) < 4) return false;
+    for (const v of ctx.vehicles) if (hyp(v.x - x, v.z - z) < v.halfLen + v.r + 3.5) return false;
+    for (const a of this.agents) if (hyp(a.x - x, a.z - z) < 4) return false;
     return true;
   }
 
@@ -681,11 +681,11 @@ export class Director implements System {
     const door = kind === 'rival' && !lead && slot === 0 ? ctx.run.order?.drop : null;
     let best: Tile | null = null, bs = 1e9;
     for (const t of this.tiles) {
-      const d = Math.hypot(t.x - p.x, t.z - p.z);
+      const d = hyp(t.x - p.x, t.z - p.z);
       if (d < D.spawnMin || d > (zone || door ? 170 : D.spawnMax) || this.inView(ctx, t.x, t.z)) continue;
       if (zone ? t.zone !== zone : !'.=mcoq'.includes(t.ch)) continue;
       // Short ways in, real roads first, never twice the same corner.
-      const score = lead ? Math.hypot(t.x - lead.x, t.z - lead.z) : door ? Math.abs(Math.hypot(t.x - door.x, t.z - door.z) - 25) : zone ? d : field.dist[ctx.map.tileAt(t.x, t.z)] * 5 + (t.ch === 'm' || t.ch === 'c' ? 30 : 0) + ctx.rng.range(0, 40)
+      const score = lead ? hyp(t.x - lead.x, t.z - lead.z) : door ? Math.abs(hyp(t.x - door.x, t.z - door.z) - 25) : zone ? d : field.dist[ctx.map.tileAt(t.x, t.z)] * 5 + (t.ch === 'm' || t.ch === 'c' ? 30 : 0) + ctx.rng.range(0, 40)
         - ((t.x - p.x) * p.vx + (t.z - p.z) * p.vz) / Math.max(6, p.speed) * 0.7; // ahead beats behind
       if (score < bs && this.clearOf(ctx, t.x, t.z)) { bs = score; best = t; }
     }
@@ -718,9 +718,9 @@ export class Director implements System {
     let best: Tile | null = null, bs = 1e9;
     for (const t of this.tiles) {
       if (t.zone !== zone || !t.axis) continue;
-      const d = Math.hypot(t.x - p.x, t.z - p.z);
+      const d = hyp(t.x - p.x, t.z - p.z);
       if (d < 45 || d > 115 || this.inView(ctx, t.x, t.z)) continue;
-      const score = d + Math.hypot(t.x - goal.x, t.z - goal.z); // on the way to where you are going
+      const score = d + hyp(t.x - goal.x, t.z - goal.z); // on the way to where you are going
       if (score < bs && this.clearOf(ctx, t.x, t.z)) { bs = score; best = t; }
     }
     if (!best) return false;
@@ -760,12 +760,12 @@ export class Director implements System {
     a.spin = (a.kind === 'uncle' ? 6.5 : 11) * (a.id % 2 ? 1 : -1); a.mass *= 0.4; a.hop(a.kind === 'uncle' ? 4 : 5.5);
     if (a.slot < 2) this.cd[a.kind as Solo][a.slot] = D.respawn[a.kind as Solo] * (ctx.run.heat >= 5 ? 0.6 - 0.35 * overtime(ctx) : 1);
     // A crash nobody could see should not freeze the frame or pay out.
-    if (Math.hypot(a.x - ctx.player.x, a.z - ctx.player.z) < 55) ctx.bus.emit('chaserWreck', { chaser: a, by, x: a.x, z: a.z });
+    if (hyp(a.x - ctx.player.x, a.z - ctx.player.z) < 55) ctx.bus.emit('chaserWreck', { chaser: a, by, x: a.x, z: a.z });
   }
 
   /** Mistakes happen where they can be enjoyed: off screen a crash is only a delay. */
   private crash(ctx: GameCtx, a: Agent, by: 'wall' | 'traffic'): void {
-    if (Math.hypot(a.x - ctx.player.x, a.z - ctx.player.z) < 36) this.wreck(ctx, a, by); else a.stun(0.4, 2 * a.side);
+    if (hyp(a.x - ctx.player.x, a.z - ctx.player.z) < 36) this.wreck(ctx, a, by); else a.stun(0.4, 2 * a.side);
   }
 
   private canSteal(ctx: GameCtx, a: Agent): boolean {
@@ -806,10 +806,10 @@ export class Director implements System {
         }
         if (hard > 4 && a.hitCd <= 0) {
           a.hitCd = 0.35; if (v.kind !== 'bus' && hard > 6) v.shunted = Math.max(v.shunted, clamp(hard / 12, 0.4, 1.3));
-          if (Math.hypot(a.x - p.x, a.z - p.z) < 60 && !a.limp) ctx.bus.emit('vehicleHit', { vehicle: v, strength: hard });
+          if (hyp(a.x - p.x, a.z - p.z) < 60 && !a.limp) ctx.bus.emit('vehicleHit', { vehicle: v, strength: hard });
           if (a.kind === 'dogs') { if (hard > 7) this.wreck(ctx, a, 'traffic'); }
           else if (hard > a.spec.wreckAt + 1.5) this.crash(ctx, a, 'traffic');
-          else if (hard > 7 && !a.limp && (a.kind !== 'rival' || Math.hypot(a.x - p.x, a.z - p.z) < 36)) a.stun(0.6, 3.5 * a.side);
+          else if (hard > 7 && !a.limp && (a.kind !== 'rival' || hyp(a.x - p.x, a.z - p.z) < 36)) a.stun(0.6, 3.5 * a.side);
           else a.dazed = 2;
         }
       }
@@ -842,7 +842,7 @@ export class Director implements System {
     if (a.hitCd > 0 && b.hitCd > 0) return;
     a.hitCd = b.hitCd = 0.3;
     // A special that trips over itself before you have seen it is a joke nobody hears.
-    if (a.slot >= SPECIAL_SEAT && b.slot >= SPECIAL_SEAT && Math.hypot(a.x - ctx.player.x, a.z - ctx.player.z) > 30) return;
+    if (a.slot >= SPECIAL_SEAT && b.slot >= SPECIAL_SEAT && hyp(a.x - ctx.player.x, a.z - ctx.player.z) > 30) return;
     if (hard > 8.5) {
       // The heavier one shrugs unless it was a proper smash.
       if (b.kind !== 'uncle' || hard > 15) this.wreck(ctx, b, 'chaser');
@@ -883,7 +883,7 @@ export class Director implements System {
   }
 
   private meetDog(ctx: GameCtx, a: Agent, free: boolean, playing: boolean): void {
-    const p = ctx.player, dx = a.x - p.x, dz = a.z - p.z, d = Math.hypot(dx, dz) || 1;
+    const p = ctx.player, dx = a.x - p.x, dz = a.z - p.z, d = hyp(dx, dz) || 1;
     const front = (Math.sin(p.h) * dx + Math.cos(p.h) * dz) / d, touch = d < a.r + p.r;
     if (a.state === 'sleep') {
       if (!touch) return;
@@ -921,7 +921,7 @@ export class Director implements System {
   private letGo(ctx: GameCtx): void {
     const { run, player: p } = ctx;
     run.rescued = true; run.bust = 0.2; this.bustPing = 0;
-    for (const a of this.agents) if (a.kind === 'cop' && a.active && !a.parked && Math.hypot(a.x - p.x, a.z - p.z) < 14) { a.stun(1.8, 9 * a.side); a.hop(3); }
+    for (const a of this.agents) if (a.kind === 'cop' && a.active && !a.parked && hyp(a.x - p.x, a.z - p.z) < 14) { a.stun(1.8, 9 * a.side); a.hop(3); }
     p.boost = 0.9; p.boostAdd = 6.5; p.vx += Math.sin(p.h) * 6; p.vz += Math.cos(p.h) * 6;
     ctx.bus.emit('popup', { text: 'He dropped his challan book. Go!', tone: 'good' });
   }
@@ -931,7 +931,7 @@ export class Director implements System {
     if (run.phase !== 'playing') return;
     let held = false;
     if (p.alive) for (const a of this.agents) {
-      if (a.kind === 'cop' && a.state === 'chase' && a.phase !== 'leave' && !a.dead && Math.hypot(a.x - p.x, a.z - p.z) < D.bustRange) { held = true; break; }
+      if (a.kind === 'cop' && a.state === 'chase' && a.phase !== 'leave' && !a.dead && hyp(a.x - p.x, a.z - p.z) < D.bustRange) { held = true; break; }
     }
     const before = run.bust;
     run.bust = held ? Math.min(1, before + dt / (p.speed < D.bustSpeed ? D.bustTime : D.bustGrab - 1.2 * overtime(ctx) - 0.6 * this.late(ctx)) / (run.time < 45 ? 1.4 : 1) / this.mercy(ctx)) : Math.max(0, before - dt / D.bustDecay);

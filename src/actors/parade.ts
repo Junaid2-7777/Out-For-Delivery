@@ -1,5 +1,5 @@
 import type { Chaser, GameCtx, Spot } from '../types';
-import { lerp, lerpAngle } from '../game/math';
+import { lerp, lerpAngle, hyp } from '../game/math';
 import { Agent } from './chaser-agent';
 
 /** Who follows, how many metres behind, how far to the side they sit and how wide they weave. */
@@ -38,12 +38,12 @@ export class Parade {
   /** Where the rider is going next. */
   goal(ctx: GameCtx): Spot {
     const s = this.stops[this.leg % this.stops.length] ?? ctx.map.drops[0];
-    if (Math.hypot(s.x - ctx.player.x, s.z - ctx.player.z) < 13) this.leg++;
+    if (hyp(s.x - ctx.player.x, s.z - ctx.player.z) < 13) this.leg++;
     return s;
   }
 
   step(ctx: GameCtx, dt: number): void {
-    const p = ctx.player, last = (this.n - 1) % N, lx = this.xs[last], lz = this.zs[last], d = Math.hypot(p.x - lx, p.z - lz);
+    const p = ctx.player, last = (this.n - 1) % N, lx = this.xs[last], lz = this.zs[last], d = hyp(p.x - lx, p.z - lz);
     for (let k = 1; k <= Math.floor(d / EVERY); k++) { const i = this.n++ % N, t = (k * EVERY) / d; this.xs[i] = lx + (p.x - lx) * t; this.zs[i] = lz + (p.z - lz) * t; this.hs[i] = p.h; }
     this.odd = d % EVERY; this.mid();
     this.cast.forEach((a, k) => { a.hold(); this.pose(a, k, ctx.time); a.vx = (a.x - a.px) / dt; a.vz = (a.z - a.pz) / dt; if (a.y > 0 || a.vy > 0) { a.vy -= 24 * dt; a.y = Math.max(0, a.y + a.vy * dt); if (a.y === 0) a.vy = 0; } else if (a.kind === 'dogs' && Math.sin(ctx.time * 1.7 + k * 2.1) > 0.995) a.vy = 4; });

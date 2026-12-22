@@ -11,6 +11,7 @@ import { AMBIENT, CUSTOMERS, People } from './street-people';
 import { Furniture } from './street-props';
 import { HAZARDS } from './traffic-lanes';
 import type { RailVehicle } from './traffic';
+import { hyp } from '../game/math';
 
 /** Kerbside spots where a cow would plausibly decide to live. */
 const COW_SPOTS: readonly (readonly [number, number, number])[] = [
@@ -62,7 +63,7 @@ export class StreetLife implements System {
     this.ready(ctx);
     this.rng = new Rng(ctx.run.seed ^ 0x77); this.cond = 'clear_evening';
     const old = this.cow.x, s = ctx.map.spawn;
-    for (let i = 0; i < 20; i++) { const [x, z, h] = this.rng.pick(COW_SPOTS); this.cow.x = x; this.cow.z = z; this.cow.h = h; if (x !== old && Math.hypot(x - s.x, z - s.z) > 25) break; }
+    for (let i = 0; i < 20; i++) { const [x, z, h] = this.rng.pick(COW_SPOTS); this.cow.x = x; this.cow.z = z; this.cow.h = h; if (x !== old && hyp(x - s.x, z - s.z) > 25) break; }
     this.cowAt = -9;
     HAZARDS.length = 0; HAZARDS.push({ x: this.cow.x, z: this.cow.z, r: 1.0 });
     this.furniture!.reset(); this.people!.reset(ctx);

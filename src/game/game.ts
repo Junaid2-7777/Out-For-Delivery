@@ -14,7 +14,7 @@ import { Store } from '../save/store';
 import { Bus } from './bus';
 import { CFG } from './config';
 import { addHeat } from './heat';
-import { angleDelta, clamp } from './math';
+import { angleDelta, clamp, hyp } from './math';
 import { Rng, daySeed } from './rng';
 
 const STEP = 1 / CFG.sim.hz;
@@ -110,7 +110,7 @@ export class Game {
     bus.on('chaserWreck', (e) => {
       const p = ctx.player, dx = p.x - e.x, dz = p.z - e.z; Object.assign(this.downed, { x: e.x, z: e.z, at: ctx.time });
       // Two steps late, in case this was the last of a special, which is the bigger news.
-      if (e.chaser.kind !== 'dogs' && Math.hypot(dx, dz) < 24) this.blow('chaser', e.x, e.z, dx, dz, 0.09, 3); else this.freeze(0.09);
+      if (e.chaser.kind !== 'dogs' && hyp(dx, dz) < 24) this.blow('chaser', e.x, e.z, dx, dz, 0.09, 3); else this.freeze(0.09);
       if (ctx.settings.slowmo) this.slow(0.4, 0.26);
     });
     bus.on('playerHurt', (e) => {
@@ -148,7 +148,7 @@ export class Game {
   freeze(s: number): void { this.hitStop = Math.max(this.hitStop, s); }
   /** Asks for an impact frame. The biggest news of the moment wins; if it is too soon after the last one, only `stop` seconds of hit stop are left of it. */
   private blow(cause: Blow, x: number, z: number, nx: number, nz: number, stop = 0, wait = 0): void {
-    const r = this.ctx.run, n = Math.hypot(nx, nz) || 1, rank = (b: Blow) => Object.keys(BLOWS).indexOf(b);
+    const r = this.ctx.run, n = hyp(nx, nz) || 1, rank = (b: Blow) => Object.keys(BLOWS).indexOf(b);
     if (r.phase === 'title' || r.phase === 'summary' || (this.due && rank(this.due.cause) > rank(cause))) return;
     this.due = { cause, x, z, nx: nx / n, nz: nz / n, wait, stop };
   }
@@ -177,14 +177,14 @@ export class Game {
 
   private nearestChaser(max: number): Chaser | null {
     let best: Chaser | null = null, bd = max;
-    for (const c of this.ctx.chasers) { if (c.dead || c.state === 'sleep') continue; const d = Math.hypot(c.x - this.ctx.player.x, c.z - this.ctx.player.z); if (d < bd) { bd = d; best = c; } }
+    for (const c of this.ctx.chasers) { if (c.dead || c.state === 'sleep') continue; const d = hyp(c.x - this.ctx.player.x, c.z - this.ctx.player.z); if (d < bd) { bd = d; best = c; } }
     return best;
   }
 
   /** Whoever is actually alongside, never the bikes parked across the road. */
   private arrester(): Chaser | null {
     const p = this.ctx.player; let best: Chaser | null = null, bd = 1e9;
-    for (const c of this.ctx.chasers) { if (c.kind !== 'cop' || c.dead || c.parked) continue; const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < bd) { bd = d; best = c; } }
+    for (const c of this.ctx.chasers) { if (c.kind !== 'cop' || c.dead || c.parked) continue; const d = hyp(c.x - p.x, c.z - p.z); if (d < bd) { bd = d; best = c; } }
     return best;
   }
 
@@ -317,12 +317,12 @@ export class Game {
     const { ctx } = this, p = ctx.player, c = this.pilot, t = this.orders.target(ctx);
     if (!t) { const d = this.parade.goal(ctx); this.route.aim(d.x, d.z); }
     if (!this.route.next(p.x, p.z, this.pilotAim, 3)) { this.pilotAim.x = 0; this.pilotAim.z = 0; }
-    if (t && Math.hypot(t.x - p.x, t.z - p.z) < 14) { this.pilotAim.x = t.x; this.pilotAim.z = t.z; }
+    if (t && hyp(t.x - p.x, t.z - p.z) < 14) { this.pilotAim.x = t.x; this.pilotAim.z = t.z; }
     const want = Math.atan2(this.pilotAim.x - p.x, this.pilotAim.z - p.z), d = angleDelta(p.h, want);
     this.stuck = p.speed < 2 ? this.stuck + 1 : 0;
     c.steer = this.stuck > 40 ? 1 : clamp(-d * 2.2, -1, 1);
     c.drift = Math.abs(d) > 0.75 && p.speed > 9; c.brake = !t && p.speed > 11.5; c.use = !!ctx.run.active && ctx.run.active.charge >= 1 && Math.floor(ctx.time * 2) % 2 === 0;
-    if (ctx.run.order?.spec.traits.includes('cash') && t && ctx.run.order.phase === 'toDrop' && Math.hypot(t.x - p.x, t.z - p.z) < 9) c.brake = true;
+    if (ctx.run.order?.spec.traits.includes('cash') && t && ctx.run.order.phase === 'toDrop' && hyp(t.x - p.x, t.z - p.z) < 9) c.brake = true;
     return c;
   }
 }

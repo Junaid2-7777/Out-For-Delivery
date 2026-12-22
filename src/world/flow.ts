@@ -1,4 +1,5 @@
 import { COLS, ROWS, TILE, colX, rowZ, type WorldMap } from './map';
+import { hyp } from '../game/math';
 
 /**
  * A distance field over drivable tiles, flooded from one goal tile. Cost
@@ -66,7 +67,7 @@ export class FlowField {
   }
 
   private clear(x0: number, z0: number, x1: number, z1: number): boolean {
-    const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
+    const dx = x1 - x0, dz = z1 - z0, len = hyp(dx, dz) || 1;
     const ox = (-dz / len) * 1.6, oz = (dx / len) * 1.6;
     return this.map.sees(x0 + ox, z0 + oz, x1 + ox, z1 + oz) && this.map.sees(x0 - ox, z0 - oz, x1 - ox, z1 - oz);
   }
