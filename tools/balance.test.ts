@@ -1,12 +1,12 @@
 // Headless balance report. A robot (clean analogue autopilot) and a human (digital keys, slow, sloppy) play many shifts.
-// Run: npx vitest run --dir tools   then read node_modules/.balance.txt. PILOT=human|robot and N=20 narrow it.
+// Run: npx vitest run --dir tools   then read node_modules/.balance.txt. PILOT=human|robot and N=20 narrow it, FROM=20 starts at a later seed so shards can run side by side.
 import { it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { Game } from '../src/game/game';
 import { Rng } from '../src/game/rng';
 import { HumanPilot } from './pilot';
 
-const LIMIT = 240, DT = 1 / 60;
+const FROM = Number(process.env.FROM ?? 0), LIMIT = 240, DT = 1 / 60;
 const med = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : -1; };
 const f1 = (n: number) => n.toFixed(1);
 
@@ -14,7 +14,7 @@ function report(who: 'human' | 'robot', N: number): string {
   const rows: string[] = [], cause: Record<string, number> = {}, hurt: Record<string, number> = {}, wreckBy: Record<string, number> = {}, fails: Record<string, number> = {};
   const col: Record<string, number[]> = {}, put = (k: string, v: number) => (col[k] ??= []).push(v);
   const real = Math.random;
-  for (let i = 0; i < N; i++) {
+  for (let i = FROM; i < FROM + N; i++) {
     const rng = new Rng(1000 + i * 77); Math.random = () => rng.next();
     const g = new Game(), { ctx } = g, { bus } = ctx; let done = false, pickT = 0, how = 'alive';
     const at: Record<string, number> = {}, first = (k: string) => { at[k] ??= ctx.run.time; };
@@ -28,6 +28,11 @@ function report(who: 'human' | 'robot', N: number): string {
     bus.on('impact', (e) => { if (e.with === 'wall' && e.strength > 7) walls++; if (flag) { const k = e.with === 'chaser' ? flag : e.with; hurt[k] = (hurt[k] ?? 0) + 1; flag = null; } });
     bus.on('chaserWreck', (e) => { const k = `${e.chaser.kind}:${e.by}`; wreckBy[k] = (wreckBy[k] ?? 0) + 1; if (ctx.run.heat >= 3) hotWrecks++; });
     bus.on('chaserSpawn', beat); bus.on('heat', beat); bus.on('chaserWake', beat);
+    // Anything worth a gasp: how long does the player ever go without one, and does the theft story get told?
+    let thrillAt = 0, dull = 0; const thrill = () => { dull = Math.max(dull, ctx.run.time - thrillAt); thrillAt = ctx.run.time; };
+    for (const k of ['nearMiss', 'bite', 'chaserWreck', 'orderStolen', 'orderRecovered', 'orderDone', 'chaserWake', 'playerHurt'] as const) bus.on(k, thrill);
+    let steals = 0, back = 0; bus.on('orderStolen', () => { steals++; first('steal'); }); bus.on('orderRecovered', () => { back++; });
+    const specials: string[] = []; bus.on('popup', (e) => { if (e.tone === 'bad' || / Rs |police/.test(e.text)) specials.push(`${ctx.run.time.toFixed(0)}:${e.text.split(/[!:]/)[0]}`); });
     bus.on('runEnd', (e) => { how = e.cause; });
     const idle = { steer: 0, drift: false, brake: false, horn: false, use: false };
     for (let f = 0; f < (LIMIT + 60) / DT && !done && ctx.run.time < LIMIT; f++) {
@@ -46,13 +51,13 @@ function report(who: 'human' | 'robot', N: number): string {
     }
     const r = ctx.run, s = r.stats; cause[how] = (cause[how] ?? 0) + 1;
     put('time', r.time); put('del', r.deliveries); put('rs', r.earnings); put('near', s.nearMisses); put('bites', s.bites); put('mult', s.bestMultiplier); put('stuckMax', stuckMax); put('wallsPerMin', walls / r.time * 60);
-    put('overlapPct', 100 * over / Math.max(1, frames)); put('hot', hot); put('hotWrecks', hotWrecks); put('quiet', gapBeat);
+    put('overlapPct', 100 * over / Math.max(1, frames)); put('hot', hot); put('hotWrecks', hotWrecks); put('quiet', gapBeat); put('dull', dull); put('steals', steals); put('back', back);
     for (const k of ['near', 'dog', 'bite', 'drop', 'hit']) if (at[k] !== undefined) put(`first_${k}`, at[k]);
-    rows.push(`${r.time.toFixed(0)}s ${how} del=${r.deliveries} fail=${r.failures} rs=${r.earnings} heat=${f1(r.heat)} near=${s.nearMisses} wreck=${s.wrecks} bites=${s.bites} mult=${f1(s.bestMultiplier)} dogT=${f1(dogT)} stuck=${f1(stuckMax)} walls=${walls} first ${Object.entries(at).map(([k, v]) => `${k}=${f1(v)}`).join(' ')}`);
+    rows.push(`${r.time.toFixed(0)}s ${how} del=${r.deliveries} fail=${r.failures} rs=${r.earnings} heat=${f1(r.heat)} near=${s.nearMisses} wreck=${s.wrecks} bites=${s.bites} mult=${f1(s.bestMultiplier)} dogT=${f1(dogT)} stuck=${f1(stuckMax)} walls=${walls} dull=${f1(dull)} steals=${steals}/${back} first ${Object.entries(at).map(([k, v]) => `${k}=${f1(v)}`).join(' ')} | ${specials.join(', ')}`);
   }
   Math.random = real;
   const sum = (k: string) => (col[k] ?? []).reduce((a, b) => a + b, 0);
-  return `== ${who}\n${rows.join('\n')}\nMEDIAN ${Object.entries(col).filter(([k]) => k !== 'hot' && k !== 'hotWrecks').map(([k, v]) => `${k}=${f1(med(v))}`).join(' ')}\nMEAN bites=${f1(sum('bites') / N)} del=${f1(sum('del') / N)}  one wreck per ${f1(sum('hot') / Math.max(1, sum('hotWrecks')))}s at heat 3+  no delivery: ${col.del.filter((d) => !d).length}/${N}\nENDS ${JSON.stringify(cause)} SEGMENTS ${JSON.stringify(hurt)} FAILS ${JSON.stringify(fails)} WRECKS ${JSON.stringify(wreckBy)}\n`;
+  return `== ${who}\n${rows.join('\n')}\nMEDIAN ${Object.entries(col).filter(([k]) => k !== 'hot' && k !== 'hotWrecks' && k !== 'steals' && k !== 'back').map(([k, v]) => `${k}=${f1(med(v))}`).join(' ')}\nMEAN bites=${f1(sum('bites') / N)} del=${f1(sum('del') / N)}  one wreck per ${f1(sum('hot') / Math.max(1, sum('hotWrecks')))}s at heat 3+  steals=${sum('steals')} recovered=${sum('back')}  no delivery: ${col.del.filter((d) => !d).length}/${N}\nENDS ${JSON.stringify(cause)} SEGMENTS ${JSON.stringify(hurt)} FAILS ${JSON.stringify(fails)} WRECKS ${JSON.stringify(wreckBy)}\n`;
 }
 
 it('balance', () => {

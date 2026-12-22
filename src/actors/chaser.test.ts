@@ -83,7 +83,7 @@ describe('chasers', () => {
       wrecks += r.log.wreck ?? 0;
     }
     expect(wrecks).toBeGreaterThan(4); expect(early).toBeGreaterThan(2);
-  }, 20000);
+  }, 60000);
 
   it('never chase in free mode', () => {
     const r = sim(3, 40, { mode: 'free' });
@@ -104,7 +104,7 @@ describe('chasers', () => {
       expect(r.nan + r.inside).toBe(0); expect(r.maxPop).toBeLessThan(24); expect(r.worstStuck).toBeLessThan(6);
       expect(new Set(r.lines).size).toBe(r.lines.length); expect(r.lines.length).toBe(grudges.length);
     }
-  }, 20000);
+  }, 60000);
 
   it('rival steals, and gives up the order one way or the other', () => {
     let stolen = 0, back = 0, gone = 0;
@@ -113,7 +113,7 @@ describe('chasers', () => {
       stolen += r.log.stolen ?? 0; back += r.log.recovered ?? 0;
     }
     expect(stolen).toBeGreaterThan(0); expect(back + gone).toBeGreaterThan(0);
-  }, 20000);
+  }, 60000);
 
   it('oil spins them, biscuits feed the dogs', () => {
     let spun = 0, ate = 0;

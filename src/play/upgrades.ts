@@ -14,8 +14,8 @@ export const UPGRADE_INFO: Record<UpgradeId, { name: string; type: 'active' | 'p
   longarm: { name: 'Long arm', type: 'passive', line: 'Deliver from twice as far away.' },
   thermal: { name: 'Thermal bag', type: 'passive', line: 'Your multiplier never decays. Hits still hurt.' },
   bone: { name: 'Big bone', type: 'active', line: 'Press E to throw. The pack chases whoever it hits.' },
-  helmet: { name: 'Better helmet', type: 'passive', line: 'One more heavy hit before you are done.' },
-  tatkal: { name: 'Tatkal pass', type: 'passive', line: 'Red lights stop raising heat.' },
+  helmet: { name: 'Better helmet', type: 'passive', line: 'One more heavy hit, and whoever rams you gets wrecked too.' },
+  tatkal: { name: 'Tatkal pass', type: 'passive', line: 'Red lights raise your multiplier, not your heat.' },
 };
 
 /** Owned upgrades and the one held active. */

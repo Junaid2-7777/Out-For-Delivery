@@ -16,7 +16,7 @@ const FIRST: Omit<OrderSpec, 'id'>[] = [
 
 /** Order lifecycle: pickup, drop, clock, condition, theft, pay and stars. */
 export class Orders implements System {
-  private near = false;
+  private near = false; private thief: Spot = { id: 'thief', name: '', zone: 'street', x: 0, z: 0, doorX: 0, doorZ: 0 };
   private lastDrop = '';
   /** Its own stream, one per order, so a run's jobs never depend on how it was ridden. */
   private rng = new Rng(1);
@@ -69,7 +69,12 @@ export class Orders implements System {
     ctx.bus.emit('orderPickup', { order: o });
   }
 
-  target(ctx: GameCtx): Spot | null { const o = ctx.run.order; return o ? (o.phase === 'toPickup' ? o.pickup : o.drop) : null; }
+  /** Where the rider should be heading. While the bag is stolen, that is the thief. */
+  target(ctx: GameCtx): Spot | null {
+    const o = ctx.run.order;
+    if (o && o.stolenBy !== null) for (const c of ctx.chasers) if (c.id === o.stolenBy) { this.thief.x = c.x; this.thief.z = c.z; return this.thief; }
+    return o ? (o.phase === 'toPickup' ? o.pickup : o.drop) : null;
+  }
 
   damage(ctx: GameCtx, amount: number): void {
     const o = ctx.run.order;

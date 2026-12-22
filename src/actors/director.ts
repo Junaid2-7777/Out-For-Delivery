@@ -18,7 +18,7 @@ const D = {
   maxAlive: 22, maxDogs: 17,
   spawnMin: 45, spawnMax: 72,
   gap: 3.5, // seconds between arrivals
-  respawn: { cop: 6.5, uncle: 8, rival: 13 } as Record<Solo, number>,
+  respawn: { cop: 6.5, uncle: 8, rival: 10 } as Record<Solo, number>,
   press: 2, nearCrowd: 3,
   bustRange: 3, bustSpeed: 9, bustTime: 1.5, bustGrab: 2.6, // seconds to fill while slow, and while he only has a hand on the rack
   bustDecay: 1.1,
@@ -27,7 +27,20 @@ const D = {
   biteCd: 1.6,
   wakeSpeed: 8, wakeRange: 32,
   openAt: 2.2, openerTime: 10,
+  snatch: 2.3, // how far the rival can reach for the bag, from the side
+  shake: [0.4, 0.7], // how much of the bust ring a drift kick of each tier knocks off
+  specialAt: 70, specialFor: 17, specialGap: 13, specialPay: 150, specialStep: 50,
 };
+
+/** The late shift: every half minute somebody sends everybody. Regulars step back, one clear idea at a time. */
+export const SPECIALS: { kind: ChaserKind; name: string; call: string }[] = [
+  { kind: 'cop', name: 'Flying squad', call: 'Flying squad! Three bikes, one rider' },
+  { kind: 'dogs', name: 'Dog parade', call: 'Dog parade! Every pack is up' },
+  { kind: 'uncle', name: 'Wedding convoy', call: 'Wedding convoy! Three cars, no brakes' },
+  { kind: 'rival', name: 'Fatafat fleet', call: 'Fatafat fleet! Guard your bag' },
+];
+/** seats from here up belong to a special */
+const SPECIAL_SEAT = 5;
 
 const DEFAULT_NAME: Record<Solo, [string, string]> = {
   cop: ['SI Verghese', 'Constable Biju'], uncle: ['Uncle Mathew', 'His brother-in-law'], rival: ['Fatafat Ravi', 'Fatafat Ravi'],
@@ -65,6 +78,7 @@ export class Director implements System {
   private cd: Record<Solo, [number, number]> = { cop: [0, 0], uncle: [0, 0], rival: [0, 0] };
   private announced = new Set<ChaserKind>();
   private biteT = 0; private blockT = 0; private bustPing = 0; private opened = false;
+  private special: { name: string; kind: ChaserKind; until: number } | null = null; private specialT = 0; private specialN = 0; private rivalMet = false;
 
   reset(ctx: GameCtx): void {
     if (this.sense === null || this.ctx?.map !== ctx.map) this.survey(ctx);
@@ -72,7 +86,8 @@ export class Director implements System {
     this.ctx = ctx;
     ctx.chasers.length = 0;
     this.agents = ctx.chasers as Agent[]; // the director is the only writer, so every entry is an Agent
-    this.tick = 0; this.gapT = 0; this.biteT = this.bustPing = 0; this.blockT = 6; this.opened = false;
+    this.tick = 0; this.gapT = 0; this.biteT = this.bustPing = 0; this.blockT = 6; this.opened = this.rivalMet = false;
+    this.special = null; this.specialT = D.specialAt; this.specialN = 0;
     for (const k of ['cop', 'uncle', 'rival'] as const) { this.cd[k][0] = 0; this.cd[k][1] = 4; }
     this.announced.clear();
     this.sense!.reset(ctx);
@@ -122,6 +137,13 @@ export class Director implements System {
         const k = air ? 7 : 3.5;
         a.stun(air ? 2.4 : 0.4, air ? 9 * a.side : 0); a.vx = a.vx * 0.3 + (dx / d) * k; a.vz = a.vz * 0.3 + (dz / d) * k; a.hop(air ? 4 : 2);
       }
+    });
+    // The way out of the ring is a clean corner: the kick leaves him holding air.
+    bus.on('driftBoost', (e) => {
+      const ctx = this.ctx; if (!ctx || ctx.run.phase !== 'playing' || ctx.run.bust < 0.15) return;
+      ctx.run.bust = Math.max(0, ctx.run.bust - D.shake[e.tier - 1]);
+      for (const a of this.agents) if (a.kind === 'cop' && a.active && !a.parked && Math.hypot(a.x - ctx.player.x, a.z - ctx.player.z) < D.bustRange + 1.5) a.stun(0.7, 5 * a.side);
+      bus.emit('bustTick', { fill: ctx.run.bust }); bus.emit('popup', { text: 'Slipped the police', tone: 'good' });
     });
     bus.on('orderDone', (e) => {
       const ctx = this.ctx; if (!ctx || !e.result.delivered) return;
@@ -226,6 +248,7 @@ export class Director implements System {
       if (a.slot < 2) this.cd[a.kind as Solo][a.slot] = a.phase === 'leave' ? D.respawn.rival : 1.5;
       return;
     }
+    if (a.phase === 'leave' && a.kind !== 'rival') { travel(ctx, a, a.homeX, a.homeZ); a.want = Math.hypot(a.homeX - a.x, a.homeZ - a.z) < 8 ? 0 : 13; return; }
     if (!running) {
       const bait = a.baitCd <= 0 ? smell(ctx, a) : null;
       if (bait) {
@@ -266,7 +289,8 @@ export class Director implements System {
     else if (a.kind === 'uncle') uncleThink(ctx, a, s, d, dt);
     else {
       rivalThink(ctx, a, s, d);
-      if (!running && this.canSteal(ctx, a) && a.tactic === 'faster_steal' && d < 2.5 && ctx.run.phase === 'playing') this.steal(ctx, a);
+      if (!running && this.canSteal(ctx, a) && ctx.run.phase === 'playing' && d < (a.tactic === 'faster_steal' ? 2.8 : D.snatch)
+        && Math.abs(Math.sin(p.h) * (a.x - p.x) + Math.cos(p.h) * (a.z - p.z)) < d * 0.86) this.steal(ctx, a);
     }
   }
 
@@ -465,7 +489,11 @@ export class Director implements System {
 
   private pace(ctx: GameCtx): void {
     const { run, player: p } = ctx, heat = run.heat;
-    if (!p.alive || run.calm > 0 || this.gapT > 0) return;
+    if (!p.alive || this.specials(ctx) || run.calm > 0) return;
+    // The rival makes his entrance on the second order, whatever else is going on. He is too good a joke to save for experts.
+    const o = run.order, worth = !!o && o.phase === 'toDrop' && o.stolenBy === null && Math.hypot(o.drop.x - p.x, o.drop.z - p.z) >= 50;
+    if (!this.rivalMet && run.deliveries > 0 && worth && this.count('rival', 0) === 0 && this.spawn(ctx, 'rival', 0)) { this.gapT = D.gap; return; }
+    if (this.gapT > 0) return;
     let crowd = 0;
     for (const a of this.agents) if (a.active && !a.parked && Math.hypot(a.x - p.x, a.z - p.z) < 15) crowd++;
     if (crowd >= D.nearCrowd + (overtime(ctx) > 0.4 ? 1 : 0) || run.time < 2.5) return;
@@ -475,7 +503,7 @@ export class Director implements System {
     for (const [kind, slot, at] of wants) {
       if (heat < at || this.cd[kind][slot] > 0 || this.count(kind, slot) > 0) continue;
       // The rival only turns up when there is something worth stealing.
-      if (kind === 'rival') { const o = run.order; if (!o || o.phase !== 'toDrop' || o.stolenBy !== null || Math.hypot(o.drop.x - p.x, o.drop.z - p.z) < 50) continue; }
+      if (kind === 'rival' && !worth) continue;
       if (this.spawn(ctx, kind, slot)) { this.gapT = heat >= 5 ? 2.2 : D.gap; return; }
     }
     if (this.blockT <= 0 && heat >= 2 && (cop === 'roadblock_favourite' || heat >= 5)) {
@@ -484,15 +512,54 @@ export class Director implements System {
     }
   }
 
+  /** Runs the late shift. True while a special is on, so nobody else turns up. */
+  private specials(ctx: GameCtx): boolean {
+    const { run, player: p } = ctx, s = this.special;
+    if (s) {
+      let left = 0;
+      if (s.kind === 'dogs') { for (const k of this.packs) if (k.awakeNow) left++; } else for (const a of this.agents) if (a.slot >= SPECIAL_SEAT && a.kind === s.kind && a.state !== 'wrecked' && !a.dead) left++;
+      const thief = this.agents.some((a) => a.hasOrder);
+      if (left && (run.time < s.until || thief)) return true;
+      this.special = null; this.specialT = run.time + D.specialGap; this.specialN++;
+      for (const a of this.agents) if (a.slot >= SPECIAL_SEAT && a.kind === s.kind && a.kind !== 'dogs') this.dismiss(a);
+      // Outlasting them pays, and pays more each time. Leaving none standing pays double.
+      const wiped = !left && s.kind !== 'dogs', pay = (D.specialPay + D.specialStep * (this.specialN - 1)) * (wiped ? 2 : 1);
+      run.earnings += pay;
+      ctx.bus.emit('popup', { text: `${s.name} ${wiped ? 'wiped out' : 'outlasted'}: Rs ${pay}`, tone: 'good' });
+      return true;
+    }
+    if (run.time < this.specialT || run.heat < 4 || run.calm > 0 || this.agents.some((a) => a.hasOrder)) return false;
+    // The seed picks who comes first, then they take turns. The fleet needs a bag to fight over.
+    const o = run.order, bag = !!o && o.phase === 'toDrop' && Math.hypot(o.drop.x - p.x, o.drop.z - p.z) > 60;
+    const next = SPECIALS[((run.seed >>> 3) + this.specialN) % SPECIALS.length];
+    if (next.kind === 'rival' && !bag) { if (run.time > this.specialT + 15) this.specialN++; return false; }
+    if (next.kind === 'dogs') {
+      let up = 0;
+      for (const k of this.packs) if (k.present && !k.awakeNow) { this.wake(ctx, k, true); if (k.awakeNow) up++; }
+      if (!up) { this.specialN++; return false; }
+    } else {
+      if (!this.spawn(ctx, next.kind, SPECIAL_SEAT)) return false;
+      const lead = this.agents[this.agents.length - 1];
+      for (let i = 1; i < 3; i++) this.spawn(ctx, next.kind, SPECIAL_SEAT + i, lead, next.name);
+    }
+    for (const a of this.agents) if (a.kind !== 'dogs' && a.slot < 2 && !a.parked) this.dismiss(a);
+    this.special = { name: next.name, kind: next.kind, until: run.time + (next.kind === 'dogs' ? D.openerTime : D.specialFor) };
+    ctx.bus.emit('popup', { text: next.call, tone: 'bad' });
+    return true;
+  }
+
+  /** Done for now: peels off and rides home. */
+  private dismiss(a: Agent): void { if (a.state !== 'wrecked' && !a.dead) { if (a.state === 'search') a.state = 'chase'; a.setPhase('leave', 0); } }
+
   private clearOf(ctx: GameCtx, x: number, z: number): boolean {
     for (const v of ctx.vehicles) if (Math.hypot(v.x - x, v.z - z) < v.halfLen + v.r + 3.5) return false;
     for (const a of this.agents) if (Math.hypot(a.x - x, a.z - z) < 4) return false;
     return true;
   }
 
-  private spawn(ctx: GameCtx, kind: Solo, slot: 0 | 1): boolean {
+  private spawn(ctx: GameCtx, kind: Solo, slot: number, lead: Agent | null = null, name = ''): boolean {
     if (this.agents.length >= D.maxAlive) return false;
-    const p = ctx.player, g = slot === 0 || kind !== 'cop' ? this.grudge(kind) : null;
+    const p = ctx.player, g = !lead && (slot !== 1 || kind !== 'cop') ? this.grudge(kind) : null;
     const wait = kind === 'cop' && g?.tactic === 'wait_at_favourite' && !this.announced.has('cop'), zone = wait ? favouriteZone(ctx) : null;
     const field = this.sense!.fields.road; field.aim(p.x, p.z);
     let best: Tile | null = null, bs = 1e9;
@@ -501,18 +568,20 @@ export class Director implements System {
       if (d < D.spawnMin || d > (zone ? 170 : D.spawnMax) || this.inView(ctx, t.x, t.z)) continue;
       if (zone ? t.zone !== zone : t.ch === 'g' || t.ch === 's' || t.ch === 'u' || t.ch === 'p') continue;
       // Short ways in, real roads first, never twice the same corner.
-      const score = zone ? d : field.dist[ctx.map.tileAt(t.x, t.z)] * 5 + (t.ch === 'm' || t.ch === 'c' ? 30 : 0) + ctx.rng.range(0, 40)
+      const score = lead ? Math.hypot(t.x - lead.x, t.z - lead.z) : zone ? d : field.dist[ctx.map.tileAt(t.x, t.z)] * 5 + (t.ch === 'm' || t.ch === 'c' ? 30 : 0) + ctx.rng.range(0, 40)
         - ((t.x - p.x) * p.vx + (t.z - p.z) * p.vz) / Math.max(6, p.speed) * 0.7; // ahead beats behind
       if (score < bs && this.clearOf(ctx, t.x, t.z)) { bs = score; best = t; }
     }
     if (!best) return false;
-    const a = new Agent(this.nextId++, kind, g?.name ?? DEFAULT_NAME[kind][slot]);
-    a.slot = slot; a.tactic = g?.tactic ?? null; a.side = slot ? -1 : 1; a.nav = this.nav(ctx, kind === 'rival' ? 'open' : 'road');
+    const a = new Agent(this.nextId++, kind, lead ? name : g?.name ?? DEFAULT_NAME[kind][slot === 1 ? 1 : 0]);
+    a.slot = slot; a.tactic = g?.tactic ?? null; a.side = slot % 5 ? -1 : 1; a.nav = this.nav(ctx, kind === 'rival' ? 'open' : 'road');
     const out = { x: p.x, z: p.z }; field.next(best.x, best.z, out, 1);
     a.place(best.x, best.z, Math.atan2(out.x - best.x, out.z - best.z), wait ? 0 : 12);
-    a.lastX = p.x; a.lastZ = p.z; a.lostZone = ctx.map.zone(p.x, p.z); a.cool = 1; a.lostT = -5;
+    a.homeX = best.x; a.homeZ = best.z; if (kind === 'rival') this.rivalMet = true;
+    a.lastX = p.x; a.lastZ = p.z; a.lostZone = ctx.map.zone(p.x, p.z); a.cool = lead ? 1 + (slot - SPECIAL_SEAT) * 0.8 : 1; a.lostT = -5;
     if (wait) { a.parked = true; a.state = 'search'; a.timer = 99; }
     this.agents.push(a);
+    if (lead) return true;
     let line: string | null = null;
     if (g && !this.announced.has(kind)) { this.announced.add(kind); line = g.line; }
     ctx.bus.emit('chaserSpawn', { chaser: a, announced: line });
@@ -655,6 +724,8 @@ export class Director implements System {
     }
     if (a.hitCd > 0 && b.hitCd > 0) return;
     a.hitCd = b.hitCd = 0.3;
+    // A special that trips over itself before you have seen it is a joke nobody hears.
+    if (a.slot >= SPECIAL_SEAT && b.slot >= SPECIAL_SEAT && Math.hypot(a.x - ctx.player.x, a.z - ctx.player.z) > 30) return;
     if (hard > 8.5) {
       // The heavier one shrugs unless it was a proper smash.
       if (b.kind !== 'uncle' || hard > 15) this.wreck(ctx, b, 'chaser');
@@ -679,17 +750,18 @@ export class Director implements System {
     const pfx = Math.sin(p.h), pfz = Math.cos(p.h), c = hit.speed, ram = p.ramMul;
     const mine = pvx * hit.nx + pvz * hit.nz, theirs = -(avx * hit.nx + avz * hit.nz);
     if (a.state === 'wrecked') { if (c > 4 && a.hitCd <= 0) { a.hitCd = 0.4; ctx.bus.emit('impact', { x: hit.x, z: hit.z, strength: Math.min(c, 5), with: 'chaser', nx: -hit.nx, nz: -hit.nz, heavy: false }); } return; }
-    if (a.hasOrder && a.carryT < D.carry - 0.8 && c > 2.5) { this.recover(ctx, a); if (c * ram < 8.5) a.stun(1.5, 9 * a.side); }
+    if (a.hasOrder && a.carryT < D.carry - 0.8 && c > 1) { this.recover(ctx, a); if (c * ram < 8.5) a.stun(1.5, 9 * a.side); }
     else if (this.canSteal(ctx, a) && Math.abs(pfx * hit.nx + pfz * hit.nz) < 0.86) { this.steal(ctx, a); a.hitCd = 0.8; }
     if (a.hitCd > 0 || c < 2.2) return;
     a.hitCd = 0.3;
     const charge = a.kind === 'uncle' && (a.phase === 'ram' || a.phase === 'over' || a.phase === 'slam') && c > 5.5 && (theirs > 2 || a.phase === 'slam');
     // From heat 4 the police stop asking nicely.
-    const heavy = charge || (a.kind === 'cop' && !a.parked && a.state === 'chase' && ctx.run.heat >= 4 && c > 6 && theirs > 2.5);
+    const heavy = charge || (a.kind === 'cop' && !a.parked && a.state === 'chase' && a.phase !== 'leave' && ctx.run.heat >= 4 && c > 6 && theirs > 2.5);
     const won = !heavy && !a.parked && mine * ram > theirs + 2 && c * ram > (a.kind === 'uncle' ? 15 : 8.5);
     if (charge) { a.setPhase('over', 0.7); a.dazed = 2; }
+    const braced = heavy && p.invuln <= 0 && ctx.run.upgrades.includes('helmet');
     ctx.bus.emit('impact', { x: hit.x, z: hit.z, strength: won ? Math.min(c, 6.8) : c, with: 'chaser', nx: -hit.nx, nz: -hit.nz, heavy: heavy || (a.parked && c > CFG.scooter.heavyHit) });
-    if (won || (a.parked && c > 7)) this.wreck(ctx, a, 'player');
+    if (won || braced || (a.parked && c > 7)) this.wreck(ctx, a, 'player');
   }
 
   private meetDog(ctx: GameCtx, a: Agent, free: boolean, playing: boolean): void {
@@ -727,17 +799,17 @@ export class Director implements System {
     if (run.phase !== 'playing') return;
     let held = false;
     if (p.alive) for (const a of this.agents) {
-      if (a.kind === 'cop' && a.state === 'chase' && !a.dead && Math.hypot(a.x - p.x, a.z - p.z) < D.bustRange) { held = true; break; }
+      if (a.kind === 'cop' && a.state === 'chase' && a.phase !== 'leave' && !a.dead && Math.hypot(a.x - p.x, a.z - p.z) < D.bustRange) { held = true; break; }
     }
     const before = run.bust;
-    run.bust = held ? Math.min(1, before + dt / (p.speed < D.bustSpeed ? D.bustTime : D.bustGrab - 1.2 * overtime(ctx))) : Math.max(0, before - dt / D.bustDecay);
+    run.bust = held ? Math.min(1, before + dt / (p.speed < D.bustSpeed ? D.bustTime : D.bustGrab - 1.2 * overtime(ctx)) / (run.time < 45 ? 1.4 : 1)) : Math.max(0, before - dt / D.bustDecay);
     this.bustPing -= dt;
     if (run.bust !== before && (this.bustPing <= 0 || run.bust === 0 || run.bust === 1)) { this.bustPing = 0.08; ctx.bus.emit('bustTick', { fill: run.bust }); }
   }
 }
 
 /** Reused every decision: kind, seat, heat it joins at. */
-const WANTS: [Solo, 0 | 1, number][] = [['cop', 0, 2], ['uncle', 0, 3], ['cop', 1, 4], ['rival', 0, 4], ['uncle', 1, 5]];
+const WANTS: [Solo, 0 | 1, number][] = [['cop', 0, 2], ['uncle', 0, 3], ['cop', 1, 4], ['rival', 0, 3], ['uncle', 1, 5]];
 
 /** Type guard for tools and tests that want to look inside. */
 export const isAgent = (c: Chaser): c is Agent => c instanceof Agent;

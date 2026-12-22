@@ -77,6 +77,8 @@ export const CFG = {
     wreck: 0.5,
     wreckByChaser: 1,
     wreckPay: 60,
+    recover: 0.5, // taking the bag back from the rival
+    tatkal: 0.3, // a red light, with the pass
     holdSeconds: 7,
     decayPerSecond: 0.25,
     max: 9.9,

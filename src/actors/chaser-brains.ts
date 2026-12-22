@@ -189,7 +189,7 @@ export function rivalThink(ctx: GameCtx, a: Agent, s: Sense, d: number): void {
       }
     }
     travel(ctx, a, a.homeX, a.homeZ);
-    a.want = a.phase === 'leave' ? s.top : s.top * (d < 14 ? 0.9 : 0.84);
+    a.want = a.phase === 'leave' ? s.top : s.top * (d < 14 ? 0.86 : 0.78);
     return;
   }
   if (!o || o.phase !== 'toDrop' || o.stolenBy !== null) {
@@ -198,18 +198,26 @@ export function rivalThink(ctx: GameCtx, a: Agent, s: Sense, d: number): void {
   }
   const dx = o.drop.x, dz = o.drop.z, dd = Math.hypot(a.x - dx, a.z - dz), pd = Math.hypot(p.x - dx, p.z - dz);
   const speed = a.tactic === 'faster_steal' && d > 6 ? top * 1.08 : top;
-  const lunge = (range: number) => d < range && a.seen && a.pressing;
+  // The snatch itself: he picks the spot where your paths cross, and commits to it.
+  const lunge = (range: number) => d < range && a.seen;
+  const snatch = () => {
+    const t = meetIn(s.x - a.x, s.z - a.z, s.vx, s.vz, Math.max(14, a.speed), 1.4);
+    let gx = s.x + s.vx * t, gz = s.z + s.vz * t;
+    if (!ctx.map.drivable(gx, gz)) { gx = s.x; gz = s.z; }
+    steerTo(ctx, a, gx, gz, s.route(a)); a.want = Math.max(speed, s.top * 1.1);
+  };
   if (a.tactic === 'shadow_you') {
     if (pd < 70 || d > 24) { attack(ctx, a, s, d); a.want = speed; }
     else { steerTo(ctx, a, s.x, s.z, s.route(a)); a.want = d < 9 ? p.speed * 0.85 : Math.min(speed, p.speed + (d - 9)); }
     return;
   }
   if (a.tactic === 'block_drop') {
-    if (lunge(9)) { attack(ctx, a, s, d); a.want = speed; return; }
+    if (lunge(9)) { snatch(); return; }
     travel(ctx, a, dx, dz); a.want = dd < 2.5 ? 0 : Math.min(s.top * 1.1, 2 + dd * 1.6);
     return;
   }
-  if (lunge(pd < 60 ? 34 : 16)) { attack(ctx, a, s, d); a.want = speed; return; }
+  // A fleet comes looking for you. One rider waits at the door.
+  if (lunge(a.slot > 1 ? 55 : pd < 60 ? 34 : 20)) { snatch(); return; }
   // Ride to the drop and wait there, nose towards the customer you are about to disappoint.
   travel(ctx, a, dx, dz);
   a.want = dd < 9 ? 0 : Math.min(s.top * 1.08, 3 + dd);

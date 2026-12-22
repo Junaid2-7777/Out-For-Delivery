@@ -141,13 +141,32 @@ Heat is the chase level, shown as five flame pips at the top of the screen.
 |---|---|
 | 1 | A dog pack in whichever dog territory you enter |
 | 2 | The traffic cop |
-| 3 | The angry uncle. A second dog territory wakes |
-| 4 | The rival rider. A second cop. Police rams now cost a segment |
+| 3 | The angry uncle. The rival, whenever there is a bag worth stealing. A second dog territory wakes |
+| 4 | A second cop. Police rams now cost a segment |
 | 5 | A second uncle. Everything respawns faster, and roadblocks appear on the main road |
 
 **Overtime** builds from 35 to 85 seconds into a shift: chasers close up faster,
 the uncle charges more often, respawns shorten, and three chasers may press at
 once instead of two.
+
+### Specials: the late shift
+
+From 70 seconds in, at heat 4 or more, somebody sends everybody. The regulars
+peel off and one named group comes instead, called out as it sets off:
+
+| Special | Who |
+|---|---|
+| **Flying squad** | Three police bikes |
+| **Dog parade** | Every pack near you, off its territory, for 10 seconds |
+| **Wedding convoy** | Three uncles |
+| **Fatafat fleet** | Three rivals, all after the same bag. Needs an order in hand |
+
+- The run's seed picks who comes first, then they take turns.
+- One lasts 17 seconds, or until all three are wrecked. The next comes 13
+  seconds later.
+- Outlasting one pays Rs 150, and Rs 50 more each time. Leaving none standing
+  pays double.
+- The usual limit of two or three pressing at once still holds.
 
 ### Night falls
 
@@ -196,7 +215,9 @@ differ, and each has a built-in weakness.
 - **Effect:** if he stays within 3 m of you for 1.5 seconds while you are
   under 9 m/s, you are **busted** and the run ends. At speed the ring fills in
   2.6 seconds, falling to 1.4 in overtime; it drains when you pull clear. A ring fills around you
-  as a warning.
+  as a warning. In the first 45 seconds the ring takes 1.4 times as long.
+- **Way out:** the kick at the end of a held drift knocks 40% or 70% off the
+  ring and leaves him spinning.
 - **Weakness:** he reacts a fraction late and turns no tighter than you, so a
   sharp drift through traffic puts a car between you.
 
@@ -212,9 +233,13 @@ differ, and each has a built-in weakness.
 ### The rival rider
 
 - **Rule:** intercept. He rides to your **drop zone**, not to you, and waits
-  in your path.
-- **Effect:** side contact steals the order. You have ten seconds to ram him
-  and take it back, or the order is lost.
+  in your path. Once he sees you coming he cuts across to meet you.
+- **Entrance:** always on the second order, whatever the heat. After that he
+  needs heat 3.
+- **Effect:** passing within arm's reach (2.3 m) side on steals the order. You
+  have twelve seconds to touch him and take it back, which adds 0.5 to the
+  multiplier, or the order is lost. He flees at about four fifths of your speed,
+  and the pointer leads to him.
 - **Weakness:** he handles exactly like you, so he can be out-drifted, and a
   stolen order makes him the one being chased.
 
@@ -272,8 +297,8 @@ verb or changes a rule; none is a bare stat increase.
 | Long arm | Passive | Deliver from further away without entering the ring |
 | Thermal bag | Passive | The multiplier does not decay; turning is slightly slower |
 | Bone | Active | Throw it at a chaser; the dog pack chases them |
-| Helmet | Passive | Survive one extra heavy hit |
-| Tatkal pass | Passive | One free red light per order |
+| Helmet | Passive | Survive one extra heavy hit, and whoever rams you is wrecked too |
+| Tatkal pass | Passive | Red lights add 0.3 to the multiplier and no heat |
 
 Build three for the first playable version: **Nitro, Biscuit packet, Oil
 bottle**. Add the rest in table order.
