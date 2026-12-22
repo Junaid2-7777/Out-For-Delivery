@@ -1,0 +1,104 @@
+import * as THREE from 'three';
+import { applyPrint } from '../render/print';
+import { BONES, buildKit, type KitKey } from '../render/models-kit';
+import { tinted } from '../render/models-sculpt';
+
+/** What the renderer needs to know about one person. */
+export interface Walker {
+  x: number; y: number; z: number; h: number;
+  /** pitch about the hips: positive falls forward */
+  tilt: number;
+  roll: number;
+  legs: number; armL: number; armR: number; headYaw: number;
+  look: number; // which of the three sculpted people
+  tint: THREE.Color;
+  shown: boolean;
+}
+
+const LOOKS: KitKey[] = ['pedestrian', 'pedestrian2', 'pedestrian3'];
+const PART: Record<string, number> = { body: 0, head: 1, armL: 2, armR: 3, legL: 4, legR: 5 };
+const SCALE = 1.18;
+
+/** Limbs swing in the vertex shader, so a whole crowd is three draw calls instead of twenty-six skinned rigs. */
+const HEAD = /* glsl */ `
+  attribute vec4 aPart; attribute vec4 aAnim; attribute vec3 aInk; attribute float aPanel;
+  vec3 limb(vec3 p, float isPoint) {
+    float a = aPart.w < 1.5 ? 0.0 : aPart.w < 2.5 ? aAnim.y : aPart.w < 3.5 ? aAnim.z : aPart.w < 4.5 ? aAnim.x : -aAnim.x;
+    vec3 q = p - aPart.xyz * isPoint;
+    if (aPart.w > 0.5 && aPart.w < 1.5) { float c = cos(aAnim.w), s = sin(aAnim.w); q = vec3(c * q.x + s * q.z, q.y, -s * q.x + c * q.z); }
+    else { float c = cos(a), s = sin(a); q = vec3(q.x, c * q.y - s * q.z, s * q.y + c * q.z); }
+    return q + aPart.xyz * isPoint;
+  }`;
+
+function rigged<T extends THREE.Material>(m: T, lit: boolean): T {
+  const inner = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => {
+    inner.call(m, s, r);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`).replace('#include <begin_vertex>', 'vec3 transformed = limb(position, 1.0);');
+    if (lit) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = limb(normal, 0.0);').replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= mix(vec3(1.0), aInk, aPanel);');
+  };
+  const key = `crowd-${lit}`;
+  m.customProgramCacheKey = () => key;
+  return m;
+}
+
+function sculpt(key: KitKey): THREE.BufferGeometry {
+  const kit = buildKit(key), white = new THREE.Color(1, 1, 1);
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], part: number[] = [], panel: number[] = [];
+  for (const [name, , pivot] of BONES.pedestrian) {
+    if (!(name in PART) || !kit[name]) continue;
+    const g = kit[name].raw(), n = g.attributes.position?.count ?? 0;
+    if (!n) continue;
+    const c = tinted(g.attributes.color, white), p = g.attributes.position, q = g.attributes.normal, a = g.attributes.color;
+    for (let i = 0; i < n; i++) {
+      pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(q.getX(i), q.getY(i), q.getZ(i));
+      col.push(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]); part.push(pivot[0], pivot[1], pivot[2], PART[name]); panel.push(a.getW(i) < 0.5 ? 1 : 0);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 4));
+  g.setAttribute('aPanel', new THREE.Float32BufferAttribute(panel, 1));
+  return g;
+}
+
+export class Crowd {
+  readonly group = new THREE.Group();
+  private meshes: { mesh: THREE.InstancedMesh; anim: THREE.InstancedBufferAttribute; ink: THREE.InstancedBufferAttribute }[] = [];
+  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YXZ');
+  private p = new THREE.Vector3(); private s = new THREE.Vector3(SCALE, SCALE, SCALE); private hip = new THREE.Vector3();
+
+  constructor(max: number) {
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    applyPrint(mat, { dots: 'none' });
+    rigged(mat, true);
+    const depth = rigged(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), false);
+    for (const look of LOOKS) {
+      const g = sculpt(look);
+      const anim = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4), ink = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
+      anim.setUsage(THREE.DynamicDrawUsage); ink.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('aAnim', anim); g.setAttribute('aInk', ink);
+      const mesh = new THREE.InstancedMesh(g, mat, max);
+      mesh.customDepthMaterial = depth; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.count = 0;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.group.add(mesh); this.meshes.push({ mesh, anim, ink });
+    }
+  }
+
+  draw(list: readonly Walker[], cx: number, cz: number): void {
+    for (const k of this.meshes) k.mesh.count = 0;
+    for (const w of list) {
+      if (!w.shown || Math.abs(w.x - cx) > 62 || w.z - cz > 34 || w.z - cz < -48) continue;
+      const k = this.meshes[w.look], i = k.mesh.count++;
+      this.e.set(w.tilt, w.h, w.roll); this.q.setFromEuler(this.e);
+      // Turn about the hips, not the soles.
+      const lift = 0.85 * SCALE;
+      this.hip.set(0, -lift, 0).applyQuaternion(this.q);
+      this.p.set(w.x + this.hip.x, w.y + lift + this.hip.y, w.z + this.hip.z);
+      k.mesh.setMatrixAt(i, this.m.compose(this.p, this.q, this.s));
+      k.anim.setXYZW(i, w.legs, w.armL, w.armR, w.headYaw);
+      k.ink.setXYZ(i, w.tint.r, w.tint.g, w.tint.b);
+    }
+    for (const k of this.meshes) { k.mesh.visible = k.mesh.count > 0; k.mesh.instanceMatrix.needsUpdate = k.anim.needsUpdate = k.ink.needsUpdate = true; }
+  }
+}
