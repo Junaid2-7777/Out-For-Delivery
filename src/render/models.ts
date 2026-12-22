@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { COLOURS } from '../game/config';
 import { inkMaterial, printMaterial } from './print';
+import { pacer } from './breathe';
+import { readKit } from './models-file';
 import { baseKind, BONES, buildKit, KIT_KEYS, type KitKey } from './models-kit';
 import { buildProp, PROP_KINDS } from './models-props';
 import { castCoarse, coarse } from './models-lod';
@@ -46,22 +47,15 @@ export async function loadModels(): Promise<void> {
   // Phones have no Impact, so the painted boards fall back to our own display face; it has to be here before they are painted.
   const face = Promise.race([document.fonts.load('88px "Passion One"').catch(() => []), new Promise((ok) => setTimeout(ok, 1500))]);
   try {
-    const gltf = await Promise.race([
-      fetchKit().then((b) => new GLTFLoader().parseAsync(b, '')),
-      new Promise<never>((_, no) => setTimeout(() => no(new Error('kit timed out')), 8000)),
-    ]);
-    gltf.scene.updateMatrixWorld(true);
-    gltf.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh || !m.geometry.attributes.color || !m.geometry.attributes.normal) return;
-      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
-      glb.set(m.name, g.applyMatrix4(m.matrixWorld));
-    });
+    const file = await Promise.race([fetchKit(), new Promise<never>((_, no) => setTimeout(() => no(new Error('kit timed out')), 8000))]);
+    for (const [name, g] of readKit(file)) glb.set(name, g);
   } catch { /* the code-built kit is complete on its own */ }
   await face;
-  // Sculpt everything now, so nothing hitches when a new face turns up mid-chase.
-  for (const k of KIT_KEYS) base(k);
-  for (const k of PROP_KINDS) propGeometry(k);
+  // Sculpt everything now, so nothing hitches when a new face turns up mid-chase, but in slices, so the loading screen keeps moving.
+  const pause = pacer();
+  for (const k of KIT_KEYS) { base(k); await pause(); }
+  for (const k of PROP_KINDS) { propGeometry(k); await pause(); }
+  glb.clear(); // the fused copies are the ones in use
 }
 
 interface Base { full: number; cast: number; geo: THREE.BufferGeometry; ink: THREE.BufferAttribute; sphere: THREE.Sphere }
