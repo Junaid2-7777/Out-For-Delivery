@@ -1,161 +1,179 @@
 # 11. Submission
 
-Text to paste into Devpost, and the last thirty minutes. Items in **[brackets]**
-are for a person to fill in. Everything else was checked against the code on
-22 December 2026.
+Text to paste into Devpost, and the last half hour. Items in **[brackets]** are
+for the owner to fill in. The rest was checked against the code and
+[05-ai-design.md](05-ai-design.md) on 22 December 2026.
 
 ## Name and tagline
 
 **Out for Delivery**: the food is hot. The city is not happy.
 
-## What it is
+## In 100 words
 
 You ride a scooter for Sijjy, a made-up ten-minute delivery company. Street
 dogs, a traffic cop, an angry uncle in a hatchback and a rival rider all chase
-you while you try to get dinner to the right door. An AI writes your customers,
-their reviews and the grudges your chasers bring to the next run.
+you while you try to get dinner to the right door. Steer, drift, squeeze through
+traffic, and lead your chasers into each other.
 
-## The real problem
+AI writes the orders, the reviews and the grudges, and it changes how you play:
+a cop you keep losing in one place may wait there next time. Press any line
+marked live to see what the AI was told and how long it took. Without the AI,
+the whole game still works.
+
+## In 300 words
 
 Ordering dinner in ten minutes is easy. Being the person who has to bring it,
-through traffic, dogs, potholes and a one-star review, is not. This game puts
-you on that side of the app.
+through traffic, dogs, potholes and a one-star review, is not. Out for Delivery
+puts you on that side of the app.
 
-## How it plays
+It is a top-down 3D arcade game that runs in the browser. The scooter speeds up
+by itself; you steer, drift and brake. Near misses and drifts raise your pay.
+Crashes and bites cut it. Chasers crash too, so lead them into traffic or into
+each other. Each drop can offer an upgrade, such as nitro, dog biscuits or a
+decoy bag. A run is short and `R` restarts at once. There are four modes: Shift,
+a Daily Shift that is the same city for everyone, Rush Hour, and a Free Ride
+with no chasers.
 
-- The scooter speeds up by itself. You steer, drift and squeeze through gaps.
-- Near misses and drifts build a pay multiplier. Crashes and bites halve it.
-- Chasers crash too. Lead them into traffic, or into each other.
-- Each drop offers one of up to three upgrades: nitro, dog biscuits, a decoy
-  bag, eleven in all. Dusk comes after half a minute, full night by 1:20. `R`
-  restarts at once.
+The AI writes the shift and never rides in it. It invents orders whose traits
+change how you must ride. It turns your own habits into grudges, and each grudge
+picks a real tactic from a fixed list for the next run. It never sets stars, pay
+or tips.
 
-There are four modes: Shift, Daily Shift (the same city for everyone, new every
-day), Rush Hour (starts hot, pays double) and Free Ride (no chasers).
+You do not wait for it. While you ride, the game asks for a review for each way
+the delivery could end, then shows the one that came true. If a reply is late,
+fails or breaks the rules, local writing takes its place.
+
+You can check this yourself. Every live line has a small mark. Press it and the
+paper turns over to show the facts the AI was given, the words that match them,
+the model, and the measured time.
+
+The city looks like a screen print that moves: flat inks, halftone shadows, and
+colour plates that slip when you crash. All sound and music is made in code. It
+was built from scratch during LARPATHON.
 
 ## How the AI is used
 
-The game calls the **Adaption Labs** API. `qwen4-35b-a3b` answers first. If it
-fails or takes more than 1.5 seconds, `deepseek-v4.1-flash-1017` joins in, and
-the first valid answer wins.
+**In the game.** The game calls the **Adaption Labs** API through its own small
+server function. `qwen4-35b-a3b` answers first. If it fails or takes more than
+1.5 seconds, `deepseek-v4.1-flash-1017` joins in, and the first valid answer
+wins. Everything stops at 6 seconds.
 
-It writes four things: orders, customer reviews, the debrief after a run with
-its grudges, and the daily headline.
+| It writes | What that changes |
+|---|---|
+| Orders | Traits from a fixed list change the ride: fragile food, cash at the door, a quiet street |
+| Reviews | One is prepared for each possible ending, using what really happened on the way |
+| The debrief and grudges | Each chaser met picks a tactic from its own list for the next run |
+| The daily headline | Words only. The date decides the city, so the day is the same for everyone |
 
-**It changes the game, not only the words.** An order's traits change how you
-must ride. A grudge picks a real tactic from a fixed list, so a chaser can wait
-where you like to ride, bring a bigger pack or park on your drop. It is given
-your own habits: which way you turn, how much you drift, where you shake people
-off.
+- **It is given** an anonymous summary of the run: zones, counts, results and
+  riding habits. No account, no location, and nothing the player typed.
+- **It returns** short JSON. The browser and the server both check it. Code
+  decides stars, pay and tips.
+- **When it is missing**, about 65 local orders and a set of local lines fill in.
+  They never carry the live mark. The game is complete with no key.
+- **Limits.** The provider allows about 25 requests a minute for the whole key.
+  With several players at once, some lines will be local.
+- **The proof sheet** joins a word to a fact when the two share a term. It does
+  not claim to show how the model reasoned.
 
-**It feels instant because it works ahead.** Nobody knows how a delivery will
-end, so the game gets a review ready for each likely ending while you are still
-riding. When the bag changes hands it shows the one that came true. The debrief
-is prepared during the run in the same way.
+**While building it.** AI coding tools helped write the code, the art scripts and
+these documents, under the owner's direction.
+**[Owner: confirm this, name the tools you used, and answer any AI question on
+the form in your own words.]**
 
-**It cannot break a run.** Every call has a time limit. Every answer is checked
-in the browser and on the server. Local writing fills any gap, and text
-written by the live AI is marked `live`. The whole game works with no
-key. The model never decides stars, pay or tips.
+## Built with
 
-The key stays on the server. The game sends an anonymous summary of the run and
-nothing the player typed.
+TypeScript, Vite, three.js, pmndrs `postprocessing`, WebAudio, Blender (models
+made by script), the Adaption Labs API, and a Vercel function for the key. The
+steering, collision and chase code is our own, on a fixed 120 Hz step, with no
+physics engine.
 
-## What is unique
+Fonts are under the SIL Open Font Licence; see [CREDITS.md](CREDITS.md). Sijjy
+and everyone in the game are fictional.
 
-- The AI has a memory that rides after you. A chaser keeps its name, its last
-  tactic and how your last meeting ended.
-- It looks like a screen print that moves: flat inks, halftone shadows, and
-  colour plates that slip out of line when you crash.
-- All sound and music is made in code. There are no audio files.
+## How to test it
 
-## How it was built
+1. Open the live address, or run it locally: `npm install`, `npm run dev`, then
+   <http://localhost:5173>. Use a recent Chrome, Edge, Firefox or Safari with
+   WebGL 2. There is no login.
+2. Choose **Start shift**. Pick up the order, follow the arrows and drop it off.
+3. Press `Space` in a corner and let go for a kick of speed. Press `Q` near dogs.
+4. Finish the run. On the last page, press the line that says how many lines were
+   **written live by AI**, or press `I`, to turn over the proof sheet.
+5. Press `R`. The chasers you met bring a grudge to the next run.
+6. To play without AI, run it locally with no key. Everything still works.
 
-TypeScript, Vite, three.js, `postprocessing` and WebAudio. The steering,
-collision and chase code is our own, on a fixed 120 Hz step, with no physics
-engine. The models were made by script in Blender (`tools/blender`). The
-repository starts at 1:25 PM on 22 December 2026, after kickoff, and the commit
-history shows the rest.
-
-## Controls
+If the last page has no live strip, no live line arrived in that run. Play
+another. For live lines on your own copy, put `ADAPTION_API_KEY` in `.env.local`.
 
 | Key | Action |
 |---|---|
 | `A` `D` or arrows | Steer |
-| `Space` | Drift. Let go for a kick of speed |
+| `Space` | Drift |
 | `S` | Brake |
 | `Q` or `H` | Horn |
 | `E` | Use the held upgrade |
+| `N` | City map |
+| `I` | Proof sheet |
 | `R` | Restart |
 | `Esc` | Pause |
 
 Gamepads and touch screens work too.
 
-## Credits
+## The pictures
 
-Fonts: Passion One, Khand, Kalam and DM Mono, all under the SIL Open Font
-Licence. Full list in [CREDITS.md](CREDITS.md). Sijjy and everyone in the game
-are fictional.
-
-Team: **[names and Devpost handles]**
-
-## Links
-
-- Repository: <https://github.com/Junaid2-7777/Out-For-Delivery>
-- Live game: **[address]**
-- Video: **[address]**
-
-## The video
-
-The rules ask for 60 to 90 seconds, showing the product working in real time,
-on YouTube, Loom or Vimeo. One command films it:
+One command captures the README's looping GIFs into `docs/media/`. It needs
+Chrome, ffmpeg and `npm run dev` in another terminal:
 
 ```
-npm run dev                                          # in another terminal
-node tools/film.mjs --fresh --live your-address.app  # needs ffmpeg and Chrome
+node tools/gifs.mjs --fresh            # every clip again
+node tools/gifs.mjs                    # only the ones that are missing
+node tools/gifs.mjs --only menu,proof  # just these
 ```
 
-It writes `media-out/out-for-delivery-trailer.mp4` and refreshes the pictures in
-`docs/media/`. It picks the busiest moments itself, so run it again after the
-game changes. `--only summary,grudge` re-shoots single scenes, and `--fps 30`
-is quicker. Close other games and browsers first: on a busy machine it can take
-ten minutes or more. Check that the length it prints is between 60 and 90.
+They show the real game at its true speed, steered by the test rider in
+`tools/pilot.ts`. The jump starts on the harbour road, and the monsoon clip asks
+for night and rain through the address. The proof sheet is filmed only when a
+live AI line really arrived; otherwise that clip is skipped and the tool says so.
 
-What is on screen is the real game at its true speed. The rides are steered by
-the test rider in `tools/pilot.ts`, and frames are saved one by one so they are
-smooth. In the two AI scenes the rider pulls over so that the run ends. AI replies are real; they are recorded once and played back after
-exactly as long as they first took. The captions are added on top.
+## The video: an open decision
 
-## The final thirty minutes
+**The rules list a 60 to 90 second demo video (YouTube, Loom or Vimeo) as
+required on submission.** See [01-hackathon.md](01-hackathon.md); demo clarity is
+also 10% of the score. The owner has chosen GIFs only so far. GIFs may not meet
+that rule, so this is a risk the owner should accept knowingly.
 
-**5:15, deploy** (exact steps and expected output in [12-deploy.md](12-deploy.md))
+- [ ] **[Owner: keep GIFs only, or record 60 to 90 seconds of the live site]**
+
+The quickest way to meet it is to screen-record one run on the live address, with
+the address bar in view and a press on the proof sheet at the end.
+
+## Only the owner can do these
+
+- [ ] Team names and Devpost handles: **[names]**. Everyone is registered on
+      Devpost and in the Discord server
+- [ ] Live address: **[address]**
+- [ ] Video link, or a decision to go without: **[link]**
+- [ ] The AI tools used to build it, in your own words: **[tools]**
+- [ ] The repository, <https://github.com/Junaid2-7777/Out-For-Delivery>, is public
+- [ ] The key is in Vercel's settings as `ADAPTION_API_KEY`, with no `VITE_`
+      prefix, and the site was deployed again after that
+- [ ] The domain, if one was claimed: **[domain]**
+- [ ] Any eligibility question on the form, such as age or student status
+
+## The last half hour
+
+**5:15, freeze**
 - [ ] `npm run build` and `npm test` pass, and `main` is pushed
-- [ ] The repository is public
-- [ ] Deploy to Vercel. Build command `npm run build`, output folder `dist`
-- [ ] Set `ADAPTION_API_KEY` on the import screen, without a `VITE_` prefix. If
-      it is added later, redeploy so it is picked up
-- [ ] Attach the domain (promo code from `#claim-domain`)
+- [ ] Capture the GIFs, look at each one, and push them
+- [ ] Deploy. Build command `npm run build`, output folder `dist`
 
-**5:22, smoke test in a private window on the live address**
+**5:30, check the live address in a private window**
 - [ ] `/api/ai` shows `{"live":true}`
 - [ ] A run starts, a delivery lands, `R` restarts, the console has no errors
-- [ ] A review is marked `live`
+- [ ] The last page shows a live line, and its proof sheet opens
 - [ ] It opens and steers on a phone
 
-**5:28, video**
-- [ ] Film it again with `--live` and the real address, and watch it once with
-      the sound off
-- [ ] Our own plan also wants the browser's address bar in view. The tool cannot
-      film that. If there is time, screen-record ten seconds of the live site and
-      add it, keeping the total under 90 seconds
-- [ ] Upload as public or unlisted, and open the link in a private window
-
-**5:35, submit**
-- [ ] Paste the text above, both links and the pictures from `docs/media/`
-- [ ] Put the live address and video link in `README.md` and here, and push
-- [ ] The rules ask for the AI models, agents and APIs used. The models in the
-      game are named above. **[Add the AI tools used to build it, in your own
-      words, and answer any AI question on the form truthfully]**
-- [ ] Every teammate is added on Devpost and is in the Discord server
-- [ ] Press submit by 5:40, then open the project page and check it. The hard
-      cutoff is 6:00 PM IST
+**5:40, submit**
+- [ ] Paste the text above, add the links and pictures, and press submit
+- [ ] Open the project page and check it. The hard cutoff is 6:00 PM IST
