@@ -53,7 +53,7 @@ type Screen = 'loading' | 'title' | 'hud' | 'picker' | 'pause' | 'summary';
 
 /** Every DOM screen: title, HUD, upgrade picker, pause, summary. Reads ctx, listens to the bus, calls actions. */
 export class UI {
-  private base: HTMLElement; private layer: HTMLElement; private wash: HTMLCanvasElement; private wash2: HTMLCanvasElement; private washJob = 0;
+  private base: HTMLElement; private layer: HTMLElement; private wash: HTMLCanvasElement; private washJob = 0;
   private hud: Hud; private nav: Nav; private menu: Menu; private booting = true; private asking = false; private horn = false; private touch: TouchPad | null = null;
   private screen: Screen = 'loading'; private under: Screen = 'title';
   private form: ReturnType<typeof settingsForm> | null = null; private formHost: { rows: HTMLElement[][]; r: number; c: number } | null = null;
@@ -66,9 +66,9 @@ export class UI {
   private openAt = 0; private show: RunShow | null = null; private picked = false; private washKind = ''; private booted = false;
 
   constructor(private root: HTMLElement, private ctx: GameCtx, private input: Input, private store: Store, private actions: UiActions) {
-    this.base = el(`<div class="ofd"><svg class="defs" aria-hidden="true"><filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".3" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -10 6.9"/><feComposite in="d" in2="" operator="in"/></filter></svg><canvas class="wash"></canvas><canvas class="wash"></canvas><div class="layer"></div></div>`);
+    this.base = el(`<div class="ofd"><svg class="defs" aria-hidden="true"><filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".3" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -10 6.9"/><feComposite in="d" in2="" operator="in"/></filter></svg><canvas class="wash"></canvas><div class="layer"></div></div>`);
     root.replaceChildren(this.base);
-    [this.wash, this.wash2] = this.base.querySelectorAll<HTMLCanvasElement>('.wash'); this.layer = this.base.querySelector('.layer')!;
+    this.wash = this.base.querySelector('.wash')!; this.layer = this.base.querySelector('.layer')!;
     this.base.style.setProperty('--torn', torn(26, 5, 7)); this.base.style.setProperty('--zig', zig(34));
     this.progress = new Progress(ctx, store); this.progress.onPaint = () => this.repaint(); watchRuns(ctx.bus);
     this.hud = new Hud(ctx, store, this.progress);
@@ -126,17 +126,13 @@ export class UI {
     document.documentElement.style.fontSize = `${rem}px`;
     this.base.style.setProperty('--fit', String(Math.max(1, Math.min(1.6, h / rem / 45, w / rem / 79))));
     this.menu.layout(w, h); this.hud.resize(w, h, rem);
-    this.printWashes(w, h);
+    this.printWash(w, h);
     this.atlas.resize();
   }
 
-  /** Both halftone layers are printed ahead in idle time and kept, so opening the picker mid-ride only fades one in. */
-  private printWashes(W: number, H: number): void {
-    const id = ++this.washJob, ink = '#2a2050', flat = W <= 1000 || H <= 500, [a, b] = [this.wash, this.wash2];
-    const job = (function* () {
-      yield* halftoneRows(a, W, H, ink, 11, (_u, v) => 0.12 + v * 1.05, true);
-      yield* halftoneRows(b, W, H, ink, 11, (u, v) => (flat ? 1.1 : 0.62 + Math.min(1, Math.max(0, (u - 0.3 + v * 0.06) / 0.3)) * 0.42), true);
-    })();
+  /** The picker's halftone is printed ahead in idle time and kept, so opening it mid-ride only fades it in. */
+  private printWash(W: number, H: number): void {
+    const id = ++this.washJob, job = halftoneRows(this.wash, W, H, '#2a2050', 11, (_u, v) => 0.12 + v * 1.05, true);
     const idle: (fn: (d?: IdleDeadline) => void) => void = 'requestIdleCallback' in window ? (fn) => requestIdleCallback(fn, { timeout: 200 }) : (fn) => setTimeout(fn, 24);
     const turn = (d?: IdleDeadline): void => {
       if (id !== this.washJob) return;
@@ -151,7 +147,7 @@ export class UI {
   private setWash(kind: string): void {
     if (kind === this.washKind) return;
     this.washKind = kind;
-    this.wash.classList.toggle('on', kind === 'picker'); this.wash2.classList.toggle('on', kind === 'summary');
+    this.wash.classList.toggle('on', kind === 'picker');
   }
 
   private open(screen: Screen, node: HTMLElement | null, wash: string): void {
@@ -285,7 +281,7 @@ export class UI {
     this.hud.hide();
     const go = this.actions;
     this.show = new RunShow(s, d, this.progress.last, { again: () => go.restart(), title: () => go.title(), rows: (r) => this.nav.set(r), bus: this.ctx.bus, worn: () => this.store.data.paint, daily: () => this.store.data.dailyRun });
-    this.open('summary', this.show.node, 'summary'); this.show.play();
+    this.open('summary', this.show.node, ''); this.show.play();
   }
 
   updateDebrief(d: Debrief): void { if (this.screen === 'summary') this.show?.update(d); }
