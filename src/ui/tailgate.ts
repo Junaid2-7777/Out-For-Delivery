@@ -9,7 +9,7 @@ export const COATS: Record<ModeId, string> = { shift: '#ffb02e', daily: '#9fd8b8
 /** The truck already stands in index.html; taken before the interface clears its host. */
 const BOOT = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('#boot > .tg');
 /** share of the load at which each coat goes on: name board, lettering, body, lotuses and posts, panels, small plates */
-const STAGES = [0.05, 0.2, 0.42, 0.58, 0.7, 0.86];
+const STAGES = [0.05, 0.2, 0.45, 0.65, 0.84, 0.92];
 const FROM = 45;
 
 /**
