@@ -6,6 +6,7 @@ import { Stage } from './render/scene';
 import { City } from './render/city';
 import { ActorViews } from './render/views';
 import { Fx } from './render/fx';
+import { Night } from './render/night';
 import { Markers } from './render/markers';
 import { loadModels } from './render/models';
 import { GameAudio } from './audio/audio';
@@ -29,7 +30,7 @@ async function boot(): Promise<void> {
   ui.loading(0.1);
   await loadModels();
   ui.loading(0.6);
-  const city = new City(ctx.map), views = new ActorViews(), fx = new Fx(ctx), markers = new Markers(ctx);
+  const night = new Night(ctx.map), city = new City(ctx.map), views = new ActorViews(), fx = new Fx(ctx), markers = new Markers(ctx);
   game.street.build(ctx);
   stage.scene.add(city.group, views.group, fx.group, markers.group, game.street.group);
   ui.loading(0.85);
@@ -87,6 +88,7 @@ async function boot(): Promise<void> {
     fx.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, vis);
     markers.update(ctx, game.route, ppos.x, ppos.z, vis);
     game.street.update(ctx, vis); city.update(ctx, vis);
+    night.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, real, params.has('night') ? Number(params.get('night')) : undefined);
     audio.update(ctx, real, game.timeScale);
     ui.update(ctx, rig.cam, game.route, real);
     stage.speed += ((p.nitro > 0 && !ctx.settings.reducedMotion ? 1 : 0) - stage.speed) * damp(8, real);

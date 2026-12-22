@@ -17,6 +17,12 @@ export const PRINT = {
   uLit: { value: new THREE.Color(1.0, 0.985, 0.95) },
   uDot: { value: 0.4 },
   uCut: { value: 1 },
+  /** 0 evening, 1 night */
+  uNight: { value: 0 },
+  /** street-lamp pools, one texel per metre, centred on the origin */
+  uLamps: { value: null as THREE.Texture | null },
+  /** moving lights: x, z, heading, kind (0 off, 1 headlight cone, 2 blue beacon, 3 red beacon) */
+  uLights: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
 };
 
 /** Direction from the ground toward the sun. Low and from the north-west, so shadows fall down-right toward the viewer. */
@@ -67,11 +73,32 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vPw;
-        uniform vec3 uShade, uLit, uPlayer, uCamPos; uniform float uDot, uCut, uTime;
+        uniform vec3 uShade, uLit, uPlayer, uCamPos; uniform float uDot, uCut, uTime, uNight;
+        uniform sampler2D uLamps; uniform vec4 uLights[8];
         float dotField(vec2 p, float pitch) {
           p = mat2(0.866, -0.5, 0.5, 0.866) * p / pitch;
           vec2 q = fract(p) - 0.5;
           return length(q) * 1.4142;
+        }
+        // Night: how much lamp ink reaches a point (rgb tint, a amount).
+        vec4 nightLight(vec3 p) {
+          float amt = texture2D(uLamps, p.xz / 320.0 + 0.5).r * smoothstep(9.0, 2.0, p.y);
+          vec3 tint = vec3(1.42, 1.06, 0.62);
+          for (int i = 0; i < 8; i++) {
+            vec4 l = uLights[i];
+            if (l.w < 0.5) continue;
+            vec2 d = p.xz - l.xy; float r = length(d);
+            if (r > 24.0) continue;
+            if (l.w < 1.5) {
+              float c = dot(d / max(r, 0.001), vec2(sin(l.z), cos(l.z)));
+              float a = max(smoothstep(0.86, 0.97, c) * smoothstep(23.0, 7.0, r), smoothstep(3.6, 1.2, r)) * smoothstep(5.0, 1.5, p.y);
+              amt = max(amt, a);
+            } else {
+              float a = smoothstep(9.0, 1.0, r) * smoothstep(7.0, 2.0, p.y);
+              if (a > amt) { tint = mix(tint, l.w < 2.5 ? vec3(0.42, 0.6, 1.5) : vec3(1.4, 0.42, 0.42), smoothstep(0.0, 0.3, a - amt)); amt = a; }
+            }
+          }
+          return vec4(tint, amt);
         }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         ${cut ? `if (uCut > 0.5 && vPw.y > 1.2) {
@@ -97,7 +124,18 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
         float cover = smoothstep(d - aa, d + aa, ink * 1.26 - 0.07);
         ink = mix(cover, 1.0, step(0.999, ink)) * (ink > 0.9 ? mix(0.80, 1.0, smoothstep(0.34 - aa, 0.34 + aa, d)) : 1.0);
         ` : `ink = smoothstep(0.35, 0.65, ink);`}
-        outgoingLight = diffuseColor.rgb * mix(uLit, uShade, ink) + totalEmissiveRadiance;
+        vec3 day = mix(uLit, uShade, ink);
+        if (uNight > 0.001) {
+          vec4 nl = nightLight(vPw);
+          ${dots ? `
+          // Darkness is one more ink pulled over the sheet; the lamps are where the screen was masked off.
+          float glow = smoothstep(d - aa, d + aa, nl.a * 1.24 - 0.05);
+          float fall = smoothstep(d - aa, d + aa, uNight * 1.3 - 0.02);` : `
+          float glow = smoothstep(0.32, 0.55, nl.a); float fall = uNight;`}
+          vec3 dark = vec3(0.22, 0.2, 0.54) * mix(1.0, 0.72, ink);
+          day = mix(day, mix(dark, nl.rgb * mix(1.0, 0.86, ink), glow), fall);
+        }
+        outgoingLight = diffuseColor.rgb * day + totalEmissiveRadiance;
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `print-${dots}-${cut}`;
