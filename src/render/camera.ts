@@ -24,6 +24,8 @@ export class ChaseCamera {
   shot: Shot | null = null;
   /** share of the screen the picture sits higher, for the tall title */
   lift = 0;
+  /** the street behind the menu fills the whole picture: no sliding */
+  plain = false;
   private pitch: number = C.pitch; private yaw = 0;
   private lookX = 0; private lookZ = 0;
   private dist: number = C.distance;
@@ -100,6 +102,7 @@ export class ChaseCamera {
   /** Slides the picture sideways by a share of the screen, so the title can sit beside the action. */
   private shiftNow = 0; private liftNow = 0;
   shift(want: number, dt: number): void {
+    if (this.plain) { if (this.cam.view?.enabled) this.cam.clearViewOffset(); this.shiftNow = this.liftNow = 0; return; }
     const up = this.shot ? this.shot.lift : this.lift; want = this.shot ? this.shot.side : want;
     if (Math.abs(this.shiftNow - want) < 0.001 && !want && Math.abs(this.liftNow - up) < 0.001 && !up) { if (this.cam.view?.enabled) this.cam.clearViewOffset(); this.shiftNow = this.liftNow = 0; return; }
     this.shiftNow += (want - this.shiftNow) * damp(4, dt); this.liftNow += (up - this.liftNow) * damp(4, dt);
