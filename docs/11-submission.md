@@ -152,7 +152,7 @@ the address bar in view and a press on the proof sheet at the end.
 
 - [ ] Team names and Devpost handles: **[names]**. Everyone is registered on
       Devpost and in the Discord server
-- [ ] Live address: **[address]**
+- [x] Live address: **https://out-for-delivery-six.vercel.app**
 - [ ] Video link, or a decision to go without: **[link]**
 - [ ] The AI tools used to build it, in your own words: **[tools]**
 - [ ] The repository, <https://github.com/Junaid2-7777/Out-For-Delivery>, is public
