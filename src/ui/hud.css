@@ -1,7 +1,6 @@
 /* The edge of the sheet. Lengths are in --p, one design pixel, set by Hud.resize along with the class desk, port or land. */
 .hud { position: absolute; inset: 0; isolation: isolate; --p: 1px; --slam: cubic-bezier(.2, 1.5, .35, 1); --say: 'Passion One', sans-serif; }
 .hud > * { position: absolute; }
-.ofd .frame { display: none !important; }
 .hd-edge { z-index: -1; inset: 0; width: 100%; height: 100%; opacity: 0; }
 
 /* the order strip */

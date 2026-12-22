@@ -27,6 +27,7 @@ export const cells = (s: string): string => s.replace(/\d/g, '<i class="dg">$&</
 export function digits(e: Element, n: number, fmt: (n: number) => string): boolean { if (!changed(e, 'n', n)) return false; e.innerHTML = cells(fmt(n)); return true; }
 export function flag(e: Element, cls: string, on: boolean): void { if (changed(e, `c${cls}`, on)) e.classList.toggle(cls, on); }
 export function cssVar(e: HTMLElement | SVGElement, k: string, n: number): void { const v = Math.round(n * 200) / 200; if (changed(e, k, v)) e.style.setProperty(k, String(v)); }
+export function css(e: HTMLElement | SVGElement, k: string, v: string): void { if (changed(e, k, v)) e.style.setProperty(k, v); }
 
 let calm = false;
 export function setCalm(v: boolean): void { calm = v; }
@@ -36,6 +37,15 @@ export function setCoarse(v: boolean): void { coarse = v; }
 /** Riding by thumb: copy and layout follow this, not the screen size. */
 export const isCoarse = (): boolean => coarse;
 export const SPRING = 'cubic-bezier(.2,1.6,.4,1)', OUT = 'cubic-bezier(.2,.9,.25,1)';
+
+const watching = new Map<string, () => void>();
+let listening = false;
+/** One resize watcher per name. A later caller takes the place of the last, so screens that come and go leave nothing behind. */
+export function onResize(name: string, f: () => void): void {
+  watching.set(name, f);
+  if (!listening) { listening = true; addEventListener('resize', () => { for (const w of watching.values()) w(); }); }
+}
+export function offResize(name: string): void { watching.delete(name); }
 
 /** One-shot motion on transform and opacity. Reduced motion keeps only the fade. */
 export function play(e: Element, frames: Keyframe[], ms: number, easing = SPRING, delay = 0): Animation {

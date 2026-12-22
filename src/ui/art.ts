@@ -119,17 +119,22 @@ export const TOY_ART: Record<'kite' | 'rangoli' | 'nodder' | 'streamers', { plat
 
 /** Halftone laid by a coverage function: 0 leaves paper, 1 is solid. Drawn once per resize. */
 export function halftone(c: HTMLCanvasElement, w: number, h: number, colour: string, pitch: number, cover: (u: number, v: number) => number): void {
+  for (const _ of halftoneRows(c, w, h, colour, pitch, cover));
+}
+/** The same screen a few rows at a time, for printing in idle moments. It rasters on the CPU, so each step costs what it takes and nothing is left for the frame that shows it. */
+export function* halftoneRows(c: HTMLCanvasElement, w: number, h: number, colour: string, pitch: number, cover: (u: number, v: number) => number, idle = false): Generator<void> {
   c.width = w; c.height = h;
-  const g = c.getContext('2d')!;
+  const g = c.getContext('2d', { willReadFrequently: idle })!, half = pitch * Math.SQRT1_2;
   g.fillStyle = colour; g.beginPath();
-  const n = Math.ceil((w + h) / pitch) + 2, co = Math.SQRT1_2;
-  for (let i = -n; i < n; i++) for (let j = -n; j < n; j++) {
-    const x = (i - j) * pitch * co, y = (i + j) * pitch * co;
-    if (x < -pitch || y < -pitch || x > w + pitch || y > h + pitch) continue;
-    const k = cover(x / w, y / h);
-    if (k <= 0.02) continue;
-    const r = Math.min(1, k) * pitch * 0.74;
-    g.moveTo(x + r, y); g.arc(x, y, r, 0, Math.PI * 2);
+  for (let row = -1; row * half <= h + pitch; row++) {
+    const y = row * half;
+    for (let i = row & 1 ? -1 : 0; i * half <= w + pitch; i += 2) {
+      const x = i * half, k = cover(x / w, y / h);
+      if (k <= 0.02) continue;
+      const r = Math.min(1, k) * pitch * 0.74;
+      g.moveTo(x + r, y); g.arc(x, y, r, 0, Math.PI * 2);
+    }
+    if (idle && row % 3 === 0) { g.fill(); g.beginPath(); yield; }
   }
   g.fill();
 }

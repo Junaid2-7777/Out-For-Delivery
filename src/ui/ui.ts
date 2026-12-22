@@ -16,8 +16,8 @@ import type { Action, Input } from '../game/input';
 import type { Store } from '../save/store';
 import type { FlowField } from '../world/flow';
 import type { ChaseCamera } from '../render/camera';
-import { halftone } from './art';
-import { Nav, OUT, SPRING, cssVar, el, flag, isCalm, play, refs, setCalm, setCoarse } from './dom';
+import { halftoneRows } from './art';
+import { Nav, OUT, SPRING, el, isCalm, play, refs, setCalm, setCoarse } from './dom';
 import { Atlas } from './atlas';
 import { Hud } from './hud';
 import { garagePanel } from './cards';
@@ -49,7 +49,7 @@ type Screen = 'loading' | 'title' | 'hud' | 'picker' | 'pause' | 'summary';
 
 /** Every DOM screen: title, HUD, upgrade picker, pause, summary. Reads ctx, listens to the bus, calls actions. */
 export class UI {
-  private base: HTMLElement; private layer: HTMLElement; private wash: HTMLCanvasElement; private frame: HTMLCanvasElement;
+  private base: HTMLElement; private layer: HTMLElement; private wash: HTMLCanvasElement; private wash2: HTMLCanvasElement; private washJob = 0;
   private hud: Hud; private nav: Nav; private press: Press; private booting = true; private asking: HTMLElement | null = null; private hush = 0; private touch: TouchPad | null = null;
   private screen: Screen = 'loading'; private under: Screen = 'title';
   private form: ReturnType<typeof settingsForm> | null = null; private formHost: { rows: HTMLElement[][]; r: number; c: number } | null = null;
@@ -64,9 +64,9 @@ export class UI {
   private openAt = 0; private show: RunShow | null = null; private picked = false; private washKind = ''; private booted = false; private fresh = false;
 
   constructor(private root: HTMLElement, private ctx: GameCtx, private input: Input, private store: Store, private actions: UiActions) {
-    this.base = el(`<div class="ofd"><svg class="defs" aria-hidden="true"><filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".3" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -10 6.9"/><feComposite in="d" in2="" operator="in"/></filter></svg><canvas class="frame"></canvas><canvas class="wash"></canvas><div class="layer"></div></div>`);
+    this.base = el(`<div class="ofd"><svg class="defs" aria-hidden="true"><filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".3" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -10 6.9"/><feComposite in="d" in2="" operator="in"/></filter></svg><canvas class="wash"></canvas><canvas class="wash"></canvas><div class="layer"></div></div>`);
     root.replaceChildren(this.base);
-    this.frame = this.base.querySelector('.frame')!; this.wash = this.base.querySelector('.wash')!; this.layer = this.base.querySelector('.layer')!;
+    [this.wash, this.wash2] = this.base.querySelectorAll<HTMLCanvasElement>('.wash'); this.layer = this.base.querySelector('.layer')!;
     this.base.style.setProperty('--torn', torn(26, 5, 7)); this.base.style.setProperty('--zig', zig(34));
     this.progress = new Progress(ctx, store); this.progress.onPaint = () => this.repaint(); watchRuns(ctx.bus);
     this.hud = new Hud(ctx, store, this.progress);
@@ -127,22 +127,32 @@ export class UI {
     document.documentElement.style.fontSize = `${rem}px`;
     this.base.style.setProperty('--fit', String(Math.max(1, Math.min(1.6, h / rem / 45, w / rem / 79))));
     this.press.layout(w, h); this.hud.resize(w, h, rem);
-    // The damage frame: red dots that swell toward the edge of the sheet.
-    halftone(this.frame, Math.round(w / 1.5), Math.round(h / 1.5), '#e8342f', 9, (u, v) => { const e = Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) * 2; return (e - 0.8) * 4.6 * (0.75 + 0.25 * Math.sin((u + v) * 40)); });
-    const kind = this.washKind; this.washKind = ''; if (kind) this.setWash(kind);
+    this.printWashes(w, h);
     this.atlas.resize();
+  }
+
+  /** Both halftone layers are printed ahead in idle time and kept, so opening the picker mid-ride only fades one in. */
+  private printWashes(W: number, H: number): void {
+    const id = ++this.washJob, ink = '#2a2050', flat = W <= 1000 || H <= 500, [a, b] = [this.wash, this.wash2];
+    const job = (function* () {
+      yield* halftoneRows(a, W, H, ink, 11, (_u, v) => 0.12 + v * 1.05, true);
+      yield* halftoneRows(b, W, H, ink, 11, (u, v) => (flat ? 1.1 : 0.62 + Math.min(1, Math.max(0, (u - 0.3 + v * 0.06) / 0.3)) * 0.42), true);
+    })();
+    const idle: (fn: (d?: IdleDeadline) => void) => void = 'requestIdleCallback' in window ? (fn) => requestIdleCallback(fn, { timeout: 200 }) : (fn) => setTimeout(fn, 24);
+    const turn = (d?: IdleDeadline): void => {
+      if (id !== this.washJob) return;
+      const end = performance.now() + Math.min(6, Math.max(2, d?.timeRemaining() ?? 3));
+      do if (job.next().done) return; while (performance.now() < end);
+      idle(turn);
+    };
+    idle(turn);
   }
 
   /** The halftone layer between the city and a menu. */
   private setWash(kind: string): void {
     if (kind === this.washKind) return;
     this.washKind = kind;
-    this.wash.classList.toggle('on', !!kind);
-    if (!kind) return;
-    const W = innerWidth, H = innerHeight, s = 1;
-    const ink = '#2a2050';
-    if (kind === 'picker') halftone(this.wash, W * s, H * s, ink, 11, (_u, v) => 0.12 + v * 1.05);
-    else halftone(this.wash, W * s, H * s, ink, 11, (u, v) => W <= 1000 || H <= 500 ? 1.1 : 0.62 + Math.min(1, Math.max(0, (u - 0.3 + v * 0.06) / 0.3)) * 0.42);
+    this.wash.classList.toggle('on', kind === 'picker'); this.wash2.classList.toggle('on', kind === 'summary');
   }
 
   private open(screen: Screen, node: HTMLElement | null, wash: string): void {
@@ -346,9 +356,8 @@ export class UI {
   update(ctx: GameCtx, camera: THREE.PerspectiveCamera, route: FlowField, dt: number): void {
     this.intro.update(dt, this.input.held); this.progress.step(dt); this.touch?.update(this.ctx);
     this.route = route;
-    if (this.hud.root.hidden) { cssVar(this.frame, 'opacity', 0); flag(this.frame, 'on', false); return; }
-    this.hud.update(camera, route, dt); this.atlas.update(ctx, route, dt); this.lesson.update(ctx, route, dt); this.route = route;
-    const h = this.hud.hurt; flag(this.frame, 'on', h > 0); cssVar(this.frame, 'opacity', Math.min(1, h * 1.4));
+    if (this.hud.root.hidden) return;
+    this.hud.update(camera, route, dt); this.atlas.update(ctx, route, dt); this.lesson.update(ctx, route, dt);
   }
 }
 

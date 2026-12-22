@@ -11,7 +11,7 @@ import { clearEvidence, evidence, shoot, turntable } from '../render/photo';
 import { TOY_ART, UPGRADE_ART, stars } from './art';
 import { sMark } from './brand';
 import { goalLine, loyaltyCard, prizeName } from './cards';
-import { OUT, SPRING, cells, el, isCalm, isCoarse, play, refs } from './dom';
+import { OUT, SPRING, cells, el, isCalm, isCoarse, offResize, onResize, play, refs } from './dom';
 import { FACE_PLATE, face, type Mood, type Who } from './faces';
 import { proof } from './proof';
 import { sheetCanvas } from './sheet';
@@ -145,7 +145,7 @@ export class RunShow {
     this.faces = faceKey(s, d); k.say.dataset.was = sayPlate(s, d); k.headline.dataset.was = titleLine(d); k.review.dataset.was = oneReview(s);
     k.again.onclick = () => host.again(); k.title.onclick = () => host.title(); k.more.onclick = () => this.unfold(); k.copy.onclick = () => void this.copy();
     if (prize?.kind === 'paint') k.turn.append(turntable(() => prize.id, host.worn, isCalm()));
-    this.fit(); const fit = (): void => { if (this.node.isConnected) this.fit(); else removeEventListener('resize', fit); }; addEventListener('resize', fit);
+    this.fit(); onResize('summary', () => { if (this.node.isConnected) this.fit(); else offResize('summary'); });
     this.node.onpointerdown = () => { if (this.over && performance.now() - this.born > 250) this.reveal(); };
   }
 

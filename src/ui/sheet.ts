@@ -1,3 +1,5 @@
+import { offResize, onResize } from './dom';
+
 /** The poster under the end of a run and the garage: warm paper, a raked slab of ink with a halftone tooth, and a printed ground. */
 export interface Inks { slab: string; ground: string; dots: string }
 
@@ -29,8 +31,7 @@ export function paintSheet(c: HTMLCanvasElement, ink: Inks, a = 0.565, b = 0.425
 
 /** The paint, plus a repaint whenever the window changes size. Lets go of the window once it has left the page. */
 export function sheetCanvas(ink: Inks, a?: number, b?: number, band?: number): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.className = 'en-bg'; let seen = false;
-  const draw = (): void => { if (c.isConnected) seen = true; else if (seen) { removeEventListener('resize', draw); return; } paintSheet(c, ink, a, b, band); };
-  draw(); addEventListener('resize', draw);
+  const c = document.createElement('canvas'); c.className = 'en-bg'; paintSheet(c, ink, a, b, band);
+  onResize('sheet', () => { if (c.isConnected) paintSheet(c, ink, a, b, band); else offResize('sheet'); }); // one sheet is up at a time
   return c;
 }

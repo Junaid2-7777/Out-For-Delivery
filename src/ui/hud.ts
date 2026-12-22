@@ -8,7 +8,7 @@ import { KIND_COLOUR, KIND_ICON, UPGRADE_ART, bagIcon, scooterIcon, stars } from
 import { Callouts, SLAM, worth } from './callout';
 import './callout.css';
 import './hud.css';
-import { type Refs, bump, cssVar, digits, el, flag, isCalm, num, play, refs, text } from './dom';
+import { type Refs, bump, css, cssVar, digits, el, flag, isCalm, num, play, refs, text } from './dom';
 import { goalsCard } from './cards';
 import { proof } from './proof';
 import type { Progress } from '../play/progress-run';
@@ -164,7 +164,7 @@ export class Hud {
 
   private traits(o: ActiveOrder): string { return o.spec.traits.map((t) => `<p><b class="hd-tag">${TRAIT_WORDS[t][0]}</b> ${TRAIT_WORDS[t][1]}</p>`).join(''); }
   /** The one fold-out under the order strip. A newer note takes its place. */
-  private note(html: string, hold: number, of: ActiveOrder | null): void { this.k.note.innerHTML = html; this.noteT = hold; this.noteOf = of; this.boxT = 0; }
+  private note(html: string, hold: number, of: ActiveOrder | null): void { this.k.note.innerHTML = html; this.noteT = hold; this.noteOf = of; this.boxT = 0.03; }
   private newNote(o: ActiveOrder): void { this.note(`<p>Pays <b>Rs <span data-k="pay">${money(this.pay)}</span></b></p>${this.traits(o)}`, 2.6, o); }
 
   /** The sum prints beside the scooter, then flies into the money box and pays. */
@@ -190,6 +190,7 @@ export class Hud {
 
   update(camera: THREE.PerspectiveCamera, route: FlowField, dt: number): void {
     const { ctx, k } = this, r = ctx.run, p = ctx.player, playing = r.phase === 'playing', live = playing || r.phase === 'ending', step = playing ? dt : 0;
+    this.measure(dt); // first: nothing has been written yet this frame, so the boxes cost no extra layout
     // Heat
     for (let i = 0; i < 5; i++) cssVar(this.steps[i], '--f', Math.max(0, Math.min(1, r.heat - i)));
     // Money rolls up like a meter
@@ -212,9 +213,9 @@ export class Hud {
     const sx = (v3.x * 0.5 + 0.5) * this.w, sy = (-v3.y * 0.5 + 0.5) * this.h; this.sx = sx; this.sy = sy;
     const bust = playing && r.bust > 0.02;
     flag(k.pull, 'on', bust);
-    if (bust) { cssVar(k.bust, '--v', r.bust); k.pull.style.transform = `translate3d(${sx.toFixed(1)}px,${(sy + this.p * 56).toFixed(1)}px,0) translateX(-50%)`; }
+    if (bust) { cssVar(k.bust, '--v', r.bust); css(k.pull, 'transform', `translate3d(${sx.toFixed(1)}px,${(sy + this.p * 56).toFixed(1)}px,0) translateX(-50%)`); }
     if (playing) this.calls.step(dt, bust, this.kind === 'port' && this.noteT > 0);
-    this.measure(dt); this.pointers(camera, playing, sx, sy, route, dt);
+    this.pointers(camera, playing, sx, sy, route, dt);
     flag(this.root, 'over', r.phase === 'ending' || r.phase === 'summary');
     // The crash plays clean for a moment before the stamp lands under it.
     if (r.phase === 'ending' && this.cause && !k.slam.firstChild && (this.endT += dt) > 0.45) {
@@ -317,7 +318,7 @@ export class Hud {
     }
     const t = this.tabs[0], at = thief ?? (o ? (o.phase === 'toPickup' ? o.pickup : o.drop) : null);
     if (playing && at && this.place(t, camera, at.x, at.z, sx, sy, dt, thief ? 0 : 7.5)) {
-      t.icon.style.transform = `rotate(${Math.atan2(at.x - p.x, -(at.z - p.z) * 0.84).toFixed(2)}rad)`;
+      css(t.icon, 'transform', `rotate(${Math.atan2(at.x - p.x, -(at.z - p.z) * 0.84).toFixed(2)}rad)`);
       const m = thief ? 1e9 : route.metres(p.x, p.z);
       digits(t.root.children[2], Math.round((m > 1e6 ? Math.hypot(at.x - p.x, at.z - p.z) : m) / 10) * 10, (n) => `${n} m`);
     } else this.off(t);
@@ -347,7 +348,7 @@ export class Hud {
     if (v < 0) return false;
     if (a.edge === e) v = a.at + (v - a.at) * Math.min(1, dt * 14);
     a.at = v;
-    a.root.style.transform = `translate3d(${(e === 'l' ? pad : e === 'r' ? w - pad : v).toFixed(1)}px,${(e === 't' ? pad : e === 'b' ? h - pad : v).toFixed(1)}px,0)`;
+    css(a.root, 'transform', `translate3d(${(e === 'l' ? pad : e === 'r' ? w - pad : v).toFixed(1)}px,${(e === 't' ? pad : e === 'b' ? h - pad : v).toFixed(1)}px,0)`);
     if (a.edge !== e) { a.root.classList.remove('l', 'r', 't', 'b'); a.root.classList.add('on', e); a.edge = e; }
     return true;
   }

@@ -1,7 +1,7 @@
 /** Teaching by doing. Each lesson waits for the moment it helps, asks for one thing, and ends with a tick. */
 import type { GameCtx } from '../types';
 import type { FlowField } from '../world/flow';
-import { OUT, SPRING, el, flag, isCoarse, play } from './dom';
+import { OUT, SPRING, css, el, flag, isCoarse, play } from './dom';
 
 const KEY = 'out-for-delivery-lessons';
 type Id = 'steer' | 'drift' | 'kick' | 'close' | 'horn' | 'drop' | 'brake' | 'use';
@@ -106,7 +106,7 @@ export class Lesson {
   update(ctx: GameCtx, route: FlowField, dt: number): void {
     if (!this.ctx) return;
     const r = ctx.run, p = ctx.player, on = r.phase === 'playing' && r.bust < 0.15; // PULL AWAY has the floor
-    flag(this.root, 'mute', !on); this.root.style.visibility = on || this.won ? '' : 'hidden';
+    flag(this.root, 'mute', !on); css(this.root, 'visibility', on || this.won ? '' : 'hidden');
     if (r.phase !== 'playing') return;
     if (this.won > 0) { if ((this.won -= dt) <= 0) this.leave(REST * 0.5); return; }
     if (Math.abs(p.steer) > 0.3) this.steerT += dt;
