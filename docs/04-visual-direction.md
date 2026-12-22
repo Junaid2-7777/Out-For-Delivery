@@ -24,13 +24,19 @@ bars in the margin.
 3. **Bold silhouettes.** Everything is read from above at about 24 pixels per
    metre. Exaggerate: big helmets, big ears, fat tyres, chunky boxes. Detail
    smaller than 8 cm is invisible, so leave it out.
-4. **Big shapes, then a few true details.** Water tanks, tangled wires, washing
+4. **Big shapes, then a few true details.** Water tanks, a sagging wire, washing
    lines, shutters, a tiled roof, a chai stall. Indian by observation, not by
    pattern: no truck-art borders, no paisley, no clip-art motifs.
 5. **Long evening shadows are the drama.** Leave open ground for them to fall
    across. Palms, wires, water tanks and the viaduct are there for their shadows.
 6. **Quiet ground, loud actors.** Roads and roofs stay calm and mid-toned;
-   things that move or matter get the saturated inks.
+   things that move or matter get the saturated inks. The eye goes to the rider,
+   the route arrows, threats, traffic, roads, and buildings last. So halftone
+   dots live only on the narrow rim of a shadow or a light pool on the ground:
+   shadow interiors, roofs and walls are flat. Buildings get key-lines at half
+   strength, their fittings are pulled toward the roof or wall behind them
+   (`QUIET` in `city-buildings.ts`), and nothing hangs over a lane. Paper grain
+   and plate slip are next to nothing until something hits.
 7. **Motion is authored.** Squash, lean, bob and overshoot, never linear.
 
 ## Inks (see `COLOURS` in `src/game/config.ts`)
@@ -92,8 +98,9 @@ calls, and next to nothing while idle.
   heat five, hot dots throb in the margins.
 - **District tint.** The shadow ink leans plum in the market, green in the
   colony, teal at the beach and umber on the maidan.
-- **Monsoon.** One 25 second burst after nightfall: puddles, lamps dragged into
-  long dots, rings and carved rain at twelve drawings a second. Looks only; grip
+- **Monsoon.** One 25 second burst after nightfall: puddles a shade off the road,
+  one short flat streak under each light, a few rings and thin carved rain at
+  twelve drawings a second. Looks only; grip
   never changes. Off on the low tier.
 - **Wipe.** A run opens behind a halftone front in 0.26 seconds. The swap has
   already happened, so it never delays a restart.

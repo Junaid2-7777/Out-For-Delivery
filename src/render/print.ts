@@ -185,7 +185,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
           day *= mix(vec3(1.0), vec3(1.6, 1.34, 0.72), smoothstep(d - aa, d + aa, nl.a * 1.24 - 0.08) * dusk * 0.85);` : ''}
           ${dots ? `
           // Darkness is one more ink pulled over the sheet; the lamps are where the screen was masked off.
-          float pool2 = smoothstep(0.2, 0.52, nl.a), glow = smoothstep(d - aa, d + aa, pool2 * 1.24 - 0.05); glow = mix(glow, pool2, blur);
+          float pool2 = smoothstep(0.27, 0.43, nl.a), glow = smoothstep(d - aa, d + aa, pool2 * 1.24 - 0.05); glow = mix(glow, pool2, blur);
           float fall = smoothstep(d - aa, d + aa, nite * 1.42 - 0.16); fall = mix(fall, nite, blur);` : `
           float glow = smoothstep(0.32, 0.55, nl.a); float fall = nite;`}
           vec3 dark = vec3(0.22, 0.2, 0.54) * mix(1.0, 0.72, ink) * mix(vec3(1.0), shade / vec3(0.47, 0.36, 0.72), 0.45);
@@ -197,27 +197,26 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
         }
         day = mix(day, vec3(1.5, 0.5, 0.75), lip * 0.7);
         ${dots ? `if (uWet > 0.01 && an.y > 0.9 && abs(vPw.y) < 0.4) {
-          // Rain on the road: a darker sheet, puddles with an ink lip, lamps dragged toward the eye in long dots, rings where drops land.
+          // Rain on the road: a darker sheet, puddles a shade off it, one short flat streak under each light, a few rings where drops land.
           vec3 dw = max(diffuseColor.rgb, vec3(0.03)); vec2 w = vPw.xz; float t12 = floor(uTime * 12.0);
           float pool = cloud(w * 0.13) + 0.25 * cloud(w * 0.6) - (0.98 - 0.36 * uWet), pix = max(step2.x, step2.y), pw = max(pix * 0.4, 0.004);
           float in1 = smoothstep(-pw, pw, pool), lipP = in1 * (1.0 - smoothstep(0.022, 0.022 + pw, pool));
           day *= mix(1.0, 0.8, uWet);
-          day = mix(day, vec3(0.34, 0.30, 0.62) * mix(1.0, 0.42, uNight) / dw, in1 * 0.6 * uWet);
+          day = mix(day, vec3(0.34, 0.30, 0.62) * mix(1.0, 0.42, uNight) / dw, in1 * 0.26 * uWet);
           vec2 s = w + vec2(0.22 * sin(w.y * 2.6 + t12 * 1.9) + 0.12 * sin(w.y * 6.1 - t12 * 2.7), 0.0);
           float ref = 0.0; vec3 hue = vec3(1.0, 0.72, 0.26);
-          for (int i = 1; i < 4; i++) { float f = float(i), v = lampAt(s - vec2(0.0, f * 4.2)); ref = max(ref, smoothstep(0.78 , 1.0, v) * (1.15 - f * 0.2)); }
+          ref = smoothstep(0.78, 1.0, lampAt(s - vec2(0.0, 4.2)));
           for (int i = 0; i < 8; i++) {
             vec4 l = uLights[i]; if (l.w < 0.5) break;
-            vec2 e = s - l.xy; float r = smoothstep(1.3, 0.3, abs(e.x)) * smoothstep(-0.5, 1.0, e.y) * smoothstep(13.0, 3.0, e.y);
+            vec2 e = s - l.xy; float r = smoothstep(0.8, 0.2, abs(e.x)) * smoothstep(-0.5, 1.0, e.y) * smoothstep(6.0, 2.0, e.y);
             if (r > ref) { ref = r; hue = l.w < 1.5 ? vec3(1.0, 0.86, 0.6) : (l.w < 2.5 ? vec3(0.22, 0.42, 1.0) : vec3(1.0, 0.2, 0.2)); }
           }
-          vec2 g = fract(vec2(w.x, w.y * 0.36) / uDot) - 0.5; float ld = length(g) * 1.4142, la = max(1.4 * pix / uDot, 0.03);
-          float smear = smoothstep(ld - la, ld + la, min(ref, 0.92) * mix(0.55, 0.84, in1) * uNight);
+          float smear = smoothstep(0.45, 0.55, ref) * mix(0.7, 1.0, in1) * uNight;
           vec2 cell = floor(w / 1.7), c2 = (fract(w / 1.7) - 0.5) * 1.7; float seed = grain(cell), age = fract(t12 / 12.0 * 1.4 + seed);
           float ring = length(c2 - (vec2(grain(cell + 3.1), grain(cell + 7.7)) - 0.5) * 0.8) - age * 0.5;
-          float rip = step(abs(ring), 0.045) * step(age, 0.85) * step(0.45, grain(cell + floor(t12 / 12.0 * 1.4 + seed))) * (1.0 - blur);
-          vec3 wet = mix(day, hue / dw, smear * 0.9);
-          wet = mix(wet, vec3(0.05, 0.03, 0.14) / dw, lipP * 0.7);
+          float rip = step(abs(ring), 0.045) * step(age, 0.85) * step(0.76, grain(cell + floor(t12 / 12.0 * 1.4 + seed))) * (1.0 - blur);
+          vec3 wet = mix(day, hue / dw, smear * 0.2);
+          wet = mix(wet, vec3(0.05, 0.03, 0.14) / dw, lipP * 0.14);
           wet = mix(wet, vec3(1.0, 0.88, 0.7) * mix(0.75, 0.5, uNight) / dw, rip * 0.35);
           day = mix(day, wet, uWet);
         }` : ''}
@@ -300,7 +299,7 @@ export class PrintEffect extends Effect {
             float f = float(i), lane = 46.0 + f * 38.0; vec2 c = vec2(floor(q.x * lane), 0.0); float drop = hash(c + beat * 1.7 + f * 31.0);
             float y = fract(q.y * (1.6 + f) + hash(c * 3.1 + f + beat * 0.37) * 7.0), x = abs(fract(q.x * lane) - 0.5) / lane * resolution.y;
             float len = 0.10 + 0.16 * hash(c + 9.0), cut = step(y, len) * step(x, (1.1 - f * 0.35) * uLine * (0.35 + 0.65 * sin(y / len * 3.14159)));
-            col = mix(col, uPaperCol, cut * step(1.0 - 0.34 * uRain, drop) * (0.46 - f * 0.14));
+            col = mix(col, uPaperCol, cut * step(1.0 - 0.17 * uRain, drop) * (0.46 - f * 0.14));
           }
         }
         if (uFever > 0.01) { // everyone is after you: hot dots crawl in from the margins and throb

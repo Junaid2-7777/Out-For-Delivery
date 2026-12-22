@@ -8,7 +8,7 @@ export const shoreX = (z: number) => -134.2 + 0.8 * Math.sin(z * 0.13) + 0.45 * 
 
 const ASPHALT = ink(C.asphalt), ROUGH = ink(C.asphaltDark), PAINT = ink(C.paint, 0.97), FADED = ink(C.paint, 1, C.asphalt, 0.3);
 /** Wear and lettering stay close to the road they lie on; lane lines, crossings and breakers carry the contrast. */
-const WORN = ink(C.asphaltDark, 1, C.asphalt, 0.6), CRACK = ink(C.asphaltDark, 0.94, C.asphalt, 0.45), LETTER = ink(C.paint, 1, C.asphalt, 0.58), STRIPE = ink(C.paint, 1, C.asphalt, 0.2);
+const WORN = ink(C.asphaltDark, 1, C.asphalt, 0.6), CRACK = ink(C.asphaltDark, 0.94, C.asphalt, 0.45), LETTER = ink(C.paint, 1, C.asphalt, 0.58), STRIPE = ink(C.paint, 1, C.asphalt, 0.2), LATTICE = ink(C.paint, 1, C.asphalt, 0.7);
 const MARKET = ink(0xdba184), COLONY = ink(0xb3bfae), PLAZA = ink(0xe0c9b4), WALK = ink(C.pavement), KERBTOP = ink(0xefe0cf);
 
 /** Everything that lies flat: roads, paint, paving, dust, sand, and the sheet the town is printed on. */
@@ -110,7 +110,7 @@ function junctions(map: WorldMap, L: Layers, words: WordAtlas): void {
     for (const o of [2.6, 7.3]) arrow(g, sx + dx * 6 + lx * o, sz + dz * 6 + lz * o, Math.atan2(-dx, -dz), o > 5);
   }
   // yellow box of the junction, drawn as a worn cream lattice
-  for (let i = -8; i <= 8; i += 4) { const a = Math.max(-8, i - 8), b = Math.min(8, i + 8); g.stroke([[s.x + a, s.z + i - a], [s.x + b, s.z + i - b]].filter((p) => Math.abs(p[1] - s.z) <= 8.1) as [number, number][], 0.12, Y.paint, FADED); g.stroke([[s.x + a, s.z - i + a], [s.x + b, s.z - i + b]].filter((p) => Math.abs(p[1] - s.z) <= 8.1) as [number, number][], 0.12, Y.paint, FADED); }
+  for (let i = -8; i <= 8; i += 4) { const a = Math.max(-8, i - 8), b = Math.min(8, i + 8); g.stroke([[s.x + a, s.z + i - a], [s.x + b, s.z + i - b]].filter((p) => Math.abs(p[1] - s.z) <= 8.1) as [number, number][], 0.12, Y.paint, LATTICE); g.stroke([[s.x + a, s.z - i + a], [s.x + b, s.z - i + b]].filter((p) => Math.abs(p[1] - s.z) <= 8.1) as [number, number][], 0.12, Y.paint, LATTICE); }
   }
   for (const a of map.roads) for (const b of map.roads) {
     if (a.axis === b.axis || (a.main && b.main)) continue;
