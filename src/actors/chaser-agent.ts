@@ -62,6 +62,8 @@ export class Agent implements Chaser {
   stamina = 1; age = 0; farT = 0;
   homeX = 0; homeZ = 0;
   carryT = 0;
+  /** closest this charge or leap has come, and whether it touched */
+  missD = 1e9; missHp = 0;
   /** in the air on the way to somebody's ankle */
   pouncing = false;
 

@@ -1,5 +1,6 @@
 import type { GameCtx, System, UpgradeId } from '../types';
 import { CFG } from '../game/config';
+import { addHeat } from '../game/heat';
 import { Rng } from '../game/rng';
 
 const U = CFG.upgrades;
@@ -65,7 +66,7 @@ export class Upgrades implements System {
       ctx.bus.emit('horn', { x: p.x, z: p.z, radius });
       const o = run.order;
       if (o?.phase === 'toDrop' && Math.hypot(o.drop.x - p.x, o.drop.z - p.z) < 40) o.honkedAtDrop = true;
-      run.heat = Math.min(5, run.heat + CFG.heat.horn);
+      addHeat(run, CFG.heat.horn);
     }
     this.hornHeld = horn;
 

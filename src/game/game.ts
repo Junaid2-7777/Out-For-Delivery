@@ -4,6 +4,7 @@ import { FlowField } from '../world/flow';
 import { Traffic } from '../world/traffic';
 import { StreetLife } from '../world/street';
 import { Director } from '../actors/director';
+import { Parade } from '../actors/parade';
 import { Scooter, type Controls } from '../actors/scooter';
 import { Orders } from '../play/orders';
 import { Scoring } from '../play/scoring';
@@ -12,6 +13,7 @@ import { ShiftWriter } from '../ai/writer';
 import { Store } from '../save/store';
 import { Bus } from './bus';
 import { CFG } from './config';
+import { addHeat } from './heat';
 import { angleDelta, clamp } from './math';
 import { Rng, daySeed } from './rng';
 
@@ -23,7 +25,7 @@ export function freshRun(mode: ModeId, seed: number): RunState {
     scooterHp: CFG.scooter.hp, maxHp: CFG.scooter.hp, bust: 0, ended: null, order: null, deliveries: 0, failures: 0, results: [], upgrades: [], active: null,
     stats: { nearMisses: 0, wrecks: 0, chaserOnChaser: 0, redLights: 0, bites: 0, topSpeed: 0, bestMultiplier: 1, bestDrift: 0, propsBroken: 0, distance: 0 },
     style: { leftTurns: 0, rightTurns: 0, driftTime: 0, zoneTime: {}, lostChasersAt: {} },
-    metKinds: [], condition: 'clear_evening', calm: 0,
+    metKinds: [], condition: 'clear_evening', calm: 0, first: false, specialPay: 0, rescued: false,
   };
 }
 
@@ -36,6 +38,7 @@ export class Game {
   readonly traffic = new Traffic();
   readonly street = new StreetLife();
   readonly director = new Director();
+  private readonly parade = new Parade();
   readonly orders: Orders;
   readonly scoring: Scoring;
   readonly upgrades: Upgrades;
@@ -61,6 +64,7 @@ export class Game {
     this.scoring = new Scoring(this.ctx);
     this.upgrades = new Upgrades(this.ctx);
     this.wire();
+    this.store.leaving.push(() => this.bankBest());
   }
 
   private wire(): void {
@@ -69,7 +73,7 @@ export class Game {
       const o = ctx.run.order;
       if (ctx.run.phase !== 'playing') return;
       if (e.with === 'prop') return;
-      if (o && e.strength > 6) { o.hits++; this.orders.damage(ctx, clamp((e.strength - 6) * 1.5, 2, 20)); }
+      if (o && e.strength > 6) { o.hits++; this.orders.damage(ctx, clamp((e.strength - 6) * CFG.order.knock, 2, 14)); }
       if (e.strength > 9) this.freeze(CFG.feel.hitStop * clamp(e.strength / 18, 0.5, 1.4));
       if (e.with === 'vehicle' && e.strength > 4) this.heat(H.vehicleHit);
       if (e.heavy) this.hurt(null); else if (e.strength > 7) this.scoring.halve(ctx, 'Ouch');
@@ -78,7 +82,7 @@ export class Game {
       const r = ctx.run; if (r.phase !== 'playing') return;
       this.freeze(0.03);
       r.stats.bites++; if (r.order) r.order.bites++;
-      ctx.player.slowed = 0.55; this.orders.damage(ctx, 7); this.scoring.halve(ctx, 'Bitten');
+      ctx.player.slowed = 0.55; this.orders.damage(ctx, CFG.order.bite); this.scoring.halve(ctx, 'Bitten');
     });
     bus.on('land', (e) => { if (e.strength > 5.5) this.orders.damage(ctx, (e.strength - 5) * 2.5); });
     bus.on('redLight', () => { if (!ctx.run.upgrades.includes('tatkal')) this.heat(H.redLight); });
@@ -112,7 +116,7 @@ export class Game {
   }
 
   private met(k: ChaserKind): void { if (!this.ctx.run.metKinds.includes(k)) this.ctx.run.metKinds.push(k); }
-  heat(v: number): void { if (this.ctx.run.mode !== 'free') this.ctx.run.heat = clamp(this.ctx.run.heat + v, 0, 5); }
+  heat(v: number): void { addHeat(this.ctx.run, v); }
   freeze(s: number): void { this.hitStop = Math.max(this.hitStop, s); }
   slow(to: number, s: number): void { this.slowTo = to; this.slowT = Math.max(this.slowT, s); }
 
@@ -124,7 +128,7 @@ export class Game {
     if (!r.deliveries && r.scooterHp === 1 && r.time < 60) { p.invuln = CFG.scooter.invuln; return; }
     r.scooterHp--; p.invuln = CFG.scooter.invuln;
     this.scoring.halve(this.ctx, 'Wrecked');
-    this.orders.damage(this.ctx, 18);
+    this.orders.damage(this.ctx, CFG.order.hurt);
     if (r.phase !== 'playing') return;
     const near = by ?? this.nearestChaser(5);
     bus.emit('playerHurt', { hp: r.scooterHp, by: near?.kind ?? null, byName: near?.name ?? null });
@@ -137,8 +141,15 @@ export class Game {
     return best;
   }
 
+  /** Whoever is actually alongside, never the bikes parked across the road. */
+  private arrester(): Chaser | null {
+    const p = this.ctx.player; let best: Chaser | null = null, bd = 1e9;
+    for (const c of this.ctx.chasers) { if (c.kind !== 'cop' || c.dead || c.parked) continue; const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < bd) { bd = d; best = c; } }
+    return best;
+  }
+
   /** Attract mode: the real game, ridden by the autopilot, behind the title. */
-  attract(): void { this.setup('free'); this.autopilot = true; this.setPhase('title'); }
+  attract(): void { this.setup('free'); this.autopilot = true; this.setPhase('title'); this.parade.start(this.ctx); }
 
   start(mode: ModeId): void {
     this.setup(mode); this.autopilot = false;
@@ -162,6 +173,9 @@ export class Game {
     this.bankBest();
     const { ctx } = this, seed = mode === 'daily' ? daySeed() : (Math.random() * 2 ** 31) | 0;
     ctx.rng = new Rng(seed); ctx.time = 0; ctx.run = freshRun(mode, seed);
+    // Only the plain shift goes easy on newcomers: the daily is the same city for everyone.
+    const runs = mode === 'shift' ? this.store.data.runs : 99;
+    ctx.run.first = runs === 0; this.director.patience = runs < 2 ? 2 : 1;
     const s = ctx.map.spawn; ctx.player.place(s.x, s.z, s.h, 9);
     this.hitStop = this.slowT = this.endT = this.slowReady = 0; this.offerT = -1; this.acc = 0; this.summary = null; this.patched = false;
     this.lastHeat = Math.floor(ctx.run.heat);
@@ -198,7 +212,7 @@ export class Game {
     this.summary = {
       mode: r.mode, cause, by: by?.kind ?? null, byName: by?.name ?? null, zone: map.zone(p.x, p.z), earnings: r.earnings,
       best: Math.max(best, r.earnings), isBest: r.earnings > best && r.earnings > 0, time: r.time, deliveries: r.deliveries, results: r.results,
-      stats: r.stats, style: r.style, metKinds: r.metKinds, ratingBefore: before, ratingAfter: d.rating,
+      stats: r.stats, style: r.style, metKinds: r.metKinds, specialPay: r.specialPay, ratingBefore: before, ratingAfter: d.rating,
     };
     this.endT = cause === 'quit' ? 0.01 : 1.9;
     this.setPhase('ending');
@@ -232,7 +246,7 @@ export class Game {
     ctx.player.step(ctx, c, STEP);
     this.traffic.step(ctx, STEP);
     this.street.step(ctx, STEP);
-    if (r.phase !== 'title') this.director.step(ctx, STEP);
+    if (r.phase !== 'title') this.director.step(ctx, STEP); else this.parade.step(ctx, STEP);
     if (!playing || r.phase !== 'playing') return;
     r.time += STEP; r.calm = Math.max(0, r.calm - STEP);
     this.upgrades.control(ctx, c.use, c.horn, c.brake, STEP);
@@ -241,7 +255,7 @@ export class Game {
     this.heat(CFG.heat.perSecond * STEP);
     const level = Math.floor(r.heat);
     if (level !== this.lastHeat) { ctx.bus.emit('heat', { level, up: level > this.lastHeat }); this.lastHeat = level; }
-    if (r.bust >= 1) { this.end('busted', ctx.chasers.find((k) => k.kind === 'cop' && !k.dead) ?? null); return; }
+    if (r.bust >= 1) { this.end('busted', this.arrester()); return; }
     if (this.offerT > 0) {
       this.offerT -= STEP;
       if (this.offerT <= 0) {
@@ -256,16 +270,13 @@ export class Game {
   /** Rides toward the order, or wanders between drops on the title screen. Also used by the test harness. */
   private drive(): Controls {
     const { ctx } = this, p = ctx.player, c = this.pilot, t = this.orders.target(ctx);
-    if (!t) {
-      const d = ctx.map.drops[Math.floor(ctx.time / 14) % ctx.map.drops.length];
-      this.route.aim(d.x, d.z);
-    }
+    if (!t) { const d = this.parade.goal(ctx); this.route.aim(d.x, d.z); }
     if (!this.route.next(p.x, p.z, this.pilotAim, 3)) { this.pilotAim.x = 0; this.pilotAim.z = 0; }
     if (t && Math.hypot(t.x - p.x, t.z - p.z) < 14) { this.pilotAim.x = t.x; this.pilotAim.z = t.z; }
     const want = Math.atan2(this.pilotAim.x - p.x, this.pilotAim.z - p.z), d = angleDelta(p.h, want);
     this.stuck = p.speed < 2 ? this.stuck + 1 : 0;
     c.steer = this.stuck > 40 ? 1 : clamp(-d * 2.2, -1, 1);
-    c.drift = Math.abs(d) > 0.75 && p.speed > 9; c.brake = false; c.use = !!ctx.run.active && ctx.run.active.charge >= 1 && Math.floor(ctx.time * 2) % 2 === 0;
+    c.drift = Math.abs(d) > 0.75 && p.speed > 9; c.brake = !t && p.speed > 11.5; c.use = !!ctx.run.active && ctx.run.active.charge >= 1 && Math.floor(ctx.time * 2) % 2 === 0;
     if (ctx.run.order?.spec.traits.includes('cash') && t && ctx.run.order.phase === 'toDrop' && Math.hypot(t.x - p.x, t.z - p.z) < 9) c.brake = true;
     return c;
   }

@@ -124,6 +124,10 @@ export function readSave(raw: string | null): SaveData {
 
 /** Takes over whatever another tab has earned, so two open tabs never wipe each other's records. */
 export function absorb(mine: SaveData, theirs: SaveData): void {
+  // Whoever has earned more has the garage, the goals and the grudges that go with it.
+  if (theirs.lifetime > mine.lifetime || (theirs.lifetime === mine.lifetime && theirs.runs > mine.runs)) {
+    mine.paint = theirs.paint; mine.pocket = theirs.pocket; mine.goals = theirs.goals; mine.nemeses = theirs.nemeses; mine.rating = theirs.rating;
+  }
   for (const [k, n] of Object.entries(theirs.best)) mine.best[k] = Math.max(mine.best[k] ?? 0, n);
   mine.lifetime = Math.max(mine.lifetime, theirs.lifetime);
   mine.deliveries = Math.max(mine.deliveries, theirs.deliveries); mine.runs = Math.max(mine.runs, theirs.runs);
@@ -138,6 +142,8 @@ export class Store {
   data: SaveData;
   /** true while the current Daily Shift is a practice ride */
   practice = false;
+  /** run before the last write when the page goes away, so a run in progress is banked */
+  readonly leaving: (() => void)[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
@@ -147,7 +153,7 @@ export class Store {
     this.data = readSave(raw);
     if (typeof window === 'undefined') return;
     if (first && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { this.data.settings.reducedMotion = true; this.data.settings.shake = false; }
-    window.addEventListener('pagehide', () => this.flush());
+    window.addEventListener('pagehide', () => { for (const f of this.leaving) f(); this.flush(); });
     window.addEventListener('storage', (e) => { if (e.key === KEY && e.newValue) absorb(this.data, readSave(e.newValue)); });
   }
 

@@ -2,6 +2,7 @@ import type { ActiveOrder, GameCtx, OrderOutcome, OrderResult, OrderSpec, Spot, 
 import type { ShiftWriter } from '../ai/writer';
 import type { FlowField } from '../world/flow';
 import { CFG } from '../game/config';
+import { addHeat } from '../game/heat';
 import { clamp, dist } from '../game/math';
 import { Rng } from '../game/rng';
 
@@ -14,9 +15,12 @@ const FIRST: Omit<OrderSpec, 'id'>[] = [
   { customer: 'Night-shift Priya', dish: 'Filter coffee x4', note: 'Stand-up in ten minutes. Please.', traits: [], tipMult: 1.1, source: 'handmade' },
 ];
 
+/** The first order of the first shift: right at Station Road, then left at the college. Two corners in nine seconds. */
+const VERY_FIRST: Omit<OrderSpec, 'id'> = { customer: 'Ammini Teacher', dish: 'Masala dosa, extra chutney', note: 'Right at Station Road, then left. Do not dawdle.', traits: [], tipMult: 1, source: 'handmade' };
+
 /** Order lifecycle: pickup, drop, clock, condition, theft, pay and stars. */
 export class Orders implements System {
-  private near = false; private thief: Spot = { id: 'thief', name: '', zone: 'street', x: 0, z: 0, doorX: 0, doorZ: 0 };
+  private near = false; private saved = false; private thief: Spot = { id: 'thief', name: '', zone: 'street', x: 0, z: 0, doorX: 0, doorZ: 0 };
   private lastDrop = '';
   /** Its own stream, one per order, so a run's jobs never depend on how it was ridden. */
   private rng = new Rng(1);
@@ -27,8 +31,9 @@ export class Orders implements System {
     ctx.run.order = null; this.lastDrop = ''; this.near = false;
     this.count = 0; this.reseed(ctx);
     if (ctx.run.phase === 'title') return;
-    const spec: OrderSpec = { id: 'first', ...FIRST[this.rng.int(0, FIRST.length - 1)] };
-    const pickup = ctx.map.pickups[0], drop = ctx.map.drops[0];
+    const lesson = ctx.run.first ? ctx.map.drops.find((d) => d.id === 'd_college') : undefined;
+    const spec: OrderSpec = { id: 'first', ...(lesson ? VERY_FIRST : FIRST[this.rng.int(0, FIRST.length - 1)]) };
+    const pickup = ctx.map.pickups[0], drop = lesson ?? ctx.map.drops[0];
     this.make(ctx, spec, pickup, drop);
     this.collect(ctx, ctx.run.order!);
   }
@@ -41,7 +46,7 @@ export class Orders implements System {
       baseFare: Math.round((O.baseFare + d * O.farePerMetre) / 5) * 5,
       stopTimer: 0, stolenBy: null, honkedAtDrop: false, bites: 0, hits: 0, nearMisses: 0,
     };
-    ctx.run.order = order; this.near = false; this.lastDrop = drop.id;
+    ctx.run.order = order; this.near = this.saved = false; this.lastDrop = drop.id;
     ctx.bus.emit('orderNew', { order });
   }
 
@@ -65,7 +70,7 @@ export class Orders implements System {
     const t = o.spec.traits;
     ctx.player.turnMul = t.includes('heavy') ? 0.84 : 1;
     ctx.player.ramMul = t.includes('heavy') ? 1.6 : 1;
-    if (t.includes('vip')) ctx.run.heat = Math.min(5, ctx.run.heat + CFG.heat.vip);
+    if (t.includes('vip')) addHeat(ctx.run, CFG.heat.vip);
     ctx.bus.emit('orderPickup', { order: o });
   }
 
@@ -79,7 +84,9 @@ export class Orders implements System {
   damage(ctx: GameCtx, amount: number): void {
     const o = ctx.run.order;
     if (!o || o.phase !== 'toDrop' || o.stolenBy !== null || o.condition <= 0) return;
-    const a = amount * (o.spec.traits.includes('fragile') ? 2 : 1);
+    let a = amount * (o.spec.traits.includes('fragile') ? O.fragile : 1);
+    // One knock too many leaves the bag hanging by a handle, once per order: a last chance instead of a surprise.
+    if (!this.saved && o.condition - a <= 0) { this.saved = true; a = Math.max(0, o.condition - O.thread); ctx.bus.emit('popup', { text: 'Bag hanging by one handle', tone: 'bad' }); }
     // The opening order gets battered but never lost: the first customer always answers the door.
     o.condition = Math.max(o.spec.id === 'first' ? 8 : 0, o.condition - a);
     ctx.bus.emit('orderDamage', { amount: a, condition: o.condition });

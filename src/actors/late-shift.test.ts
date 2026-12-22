@@ -9,7 +9,8 @@ const idle = { steer: 0, drift: false, brake: false, horn: false, use: false };
 /** A shift on autopilot that cannot be lost. */
 function ride(kind: ChaserKind | null, time: number) {
   const g = new Game(), { ctx } = g, said: string[] = [];
-  g.onOffer = (c) => g.pick(c[0]); ctx.bus.on('popup', (e) => said.push(e.text));
+  g.store.data.runs = 5; g.onOffer = (c) => g.pick(c[0]);
+  ctx.bus.on('special', (e) => said.push(e.call)); ctx.bus.on('specialEnd', (e) => said.push(`${e.name} Rs ${e.pay}`));
   g.start('shift'); g.autopilot = true; ctx.run.time = time;
   // The seed decides who comes first.
   if (kind) { ctx.run.heat = 4.5; ctx.run.seed = SPECIALS.findIndex((s) => s.kind === kind) << 3; }

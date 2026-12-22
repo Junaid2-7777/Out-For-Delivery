@@ -199,6 +199,12 @@ export interface RunState {
   condition: Condition;
   /** set while a relax window blocks spawns */
   calm: number;
+  /** the very first shift on this device: one new kind of chaser per delivery, heat held at 3 until the third */
+  first: boolean;
+  /** cash from late-shift groups, already inside earnings */
+  specialPay: number;
+  /** the one time per run the police let go has been used */
+  rescued: boolean;
 }
 
 export interface RunSummary {
@@ -216,6 +222,7 @@ export interface RunSummary {
   stats: RunStats;
   style: RidingStyle;
   metKinds: ChaserKind[];
+  specialPay: number;
   ratingBefore: number;
   ratingAfter: number;
 }

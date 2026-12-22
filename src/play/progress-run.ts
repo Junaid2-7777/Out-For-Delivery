@@ -32,7 +32,7 @@ export class Progress {
   onGoal: (g: LiveGoal) => void = () => {};
   onPaint: () => void = () => {};
   private watch: ReturnType<typeof watchFacts>;
-  private t = 0; private unpaid = 0; private goalPay = 0; private tries: number[] = [];
+  private t = 0; private unpaid = 0; private paid = 0; private goalPay = 0; private tries: number[] = [];
 
   constructor(private ctx: GameCtx, private store: Store) {
     const { bus } = ctx;
@@ -45,13 +45,15 @@ export class Progress {
       this.logDaily(MARK[e.result.outcome], false);
     });
     bus.on('runEnd', (s) => this.finish(s));
+    // Closing the tab pays out so far; if the page comes back, only the rest is still owed.
+    store.leaving.push(() => { if (this.unpaid > 0) { this.paid += this.unpaid; this.credit(this.unpaid); this.unpaid = 0; } });
   }
 
   private begin(): void {
     const { ctx, store } = this, d = store.data, mode = ctx.run.mode, daily = mode === 'daily';
     this.abandon();
     store.practice = daily && riddenToday(store);
-    this.watch.reset(); this.t = this.goalPay = 0; this.last = null;
+    this.watch.reset(); this.t = this.goalPay = this.paid = 0; this.last = null;
     // The daily deals everyone the same three; other modes keep what you have not finished.
     const card = mode === 'free' ? [] : drawGoals(new Rng(daily ? daySeed() * 7 + 3 : (Math.random() * 2 ** 31) | 0), daily ? [] : d.goals);
     if (!daily && mode !== 'free') { d.goals = card; store.save(); }
@@ -99,13 +101,13 @@ export class Progress {
       if (g.got < g.def.need) continue;
       g.done = true; r.earnings += g.pay; this.goalPay += g.pay; this.onGoal(g);
     }
-    if (r.mode !== 'free') this.unpaid = r.earnings;
+    if (r.mode !== 'free') this.unpaid = r.earnings - this.paid;
   }
 
   private finish(s: RunSummary): void {
     const { store } = this, d = store.data, before = cardState(d.lifetime);
     this.unpaid = 0;
-    const won = s.mode === 'free' ? [] : this.credit(s.earnings), after = cardState(d.lifetime);
+    const won = s.mode === 'free' ? [] : this.credit(s.earnings - this.paid), after = cardState(d.lifetime);
     if (s.mode === 'daily' && !store.practice) this.logDaily('', true);
     if (s.mode === 'shift' || s.mode === 'rush') d.goals = this.goals.map((g, i) => ({ id: g.def.id, tries: g.done ? 99 : this.tries[i] + 1 }));
     store.save();

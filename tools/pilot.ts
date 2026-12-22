@@ -41,7 +41,7 @@ export class HumanPilot {
       if (along > 0 && along < near && Math.abs(side) < wide) { near = along; dodge = (side > 0 ? -1 : 1) * Math.min(0.75, (wide - Math.abs(side) + 0.7) / along * 1.6); }
     };
     for (const v of ctx.vehicles) threat(v.x - v.vx * 0.1, v.z - v.vz * 0.1, v.r + v.halfLen * Math.abs(Math.sin(v.h - h)) + 1.1);
-    for (const a of ctx.chasers) if (a.state === 'wrecked' || (a.kind === 'cop' && a.name === 'Police naka')) threat(a.x, a.z, a.r + 1.2);
+    for (const a of ctx.chasers) if (a.state === 'wrecked' || (a.kind === 'cop' && a.name === 'Police roadblock')) threat(a.x, a.z, a.r + 1.2);
     if (dodge) { const w = h + dodge; if (ctx.map.drivable(x + Math.sin(w) * 9, z + Math.cos(w) * 9)) want = w; }
     const d = angleDelta(h, want);
     c.steer = Math.abs(d) < 0.1 ? 0 : d > 0 ? -1 : 1;

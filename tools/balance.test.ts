@@ -19,6 +19,8 @@ function report(who: 'human' | 'robot', N: number): string {
     const g = new Game(), { ctx } = g, { bus } = ctx; let done = false, pickT = 0, how = 'alive';
     const at: Record<string, number> = {}, first = (k: string) => { at[k] ??= ctx.run.time; };
     g.onOffer = (c) => { if (who === 'robot') g.pick(c[0]); else pickT = 1.2; }; g.onSummary = () => { done = true; };
+    // FIRST=1 rides as somebody's first ever shift; otherwise they have done a few.
+    g.store.data.runs = process.env.FIRST ? 0 : 6;
     g.street.build(ctx); g.start('shift'); g.autopilot = who === 'robot';
     const pilot = new HumanPilot(g, i + 1, (i % 5) / 4);
     let flag: string | null = null, hot = 0, hotWrecks = 0, dogT = 0, stuck = 0, stuckMax = 0, walls = 0, over = 0, frames = 0, lastBeat = 0, gapBeat = 0;
@@ -29,17 +31,19 @@ function report(who: 'human' | 'robot', N: number): string {
     bus.on('chaserWreck', (e) => { const k = `${e.chaser.kind}:${e.by}`; wreckBy[k] = (wreckBy[k] ?? 0) + 1; if (ctx.run.heat >= 3) hotWrecks++; });
     bus.on('chaserSpawn', beat); bus.on('heat', beat); bus.on('chaserWake', beat);
     // Anything worth a gasp: how long does the player ever go without one, and does the theft story get told?
-    let thrillAt = 0, dull = 0; const thrill = () => { dull = Math.max(dull, ctx.run.time - thrillAt); thrillAt = ctx.run.time; };
-    for (const k of ['nearMiss', 'bite', 'chaserWreck', 'orderStolen', 'orderRecovered', 'orderDone', 'chaserWake', 'playerHurt'] as const) bus.on(k, thrill);
+    let thrillAt = 0, dull = 0; let dullAt = ''; const thrill = () => { const d = ctx.run.time - thrillAt; if (d > dull) { dull = d; dullAt = `@${thrillAt.toFixed(0)}`; } thrillAt = ctx.run.time; };
+    for (const k of ['nearMiss', 'bite', 'chaserWreck', 'orderStolen', 'orderRecovered', 'orderDone', 'chaserWake', 'playerHurt', 'special'] as const) bus.on(k, thrill);
     let steals = 0, back = 0; bus.on('orderStolen', () => { steals++; first('steal'); }); bus.on('orderRecovered', () => { back++; });
-    const specials: string[] = []; bus.on('popup', (e) => { if (e.tone === 'bad' || / Rs |police/.test(e.text)) specials.push(`${ctx.run.time.toFixed(0)}:${e.text.split(/[!:]/)[0]}`); });
+    const specials: string[] = []; bus.on('special', (e) => specials.push(`${ctx.run.time.toFixed(0)}:${e.name}`)); bus.on('specialEnd', (e) => specials.push(`${ctx.run.time.toFixed(0)}:${e.wiped ? 'WIPED' : 'outlasted'} ${e.pay}`));
+    let most = 0; bus.on('chaserWake', (e) => { if (/Strays|Three|Back Lane|Regulars/.test(e.chaser.name)) specials.push(`${ctx.run.time.toFixed(0)}:strays`); });
+    bus.on('popup', (e) => { if (e.tone === 'bad' || /police|challan/.test(e.text)) specials.push(`${ctx.run.time.toFixed(0)}:${e.text.split(/[!:]/)[0]}`); });
     bus.on('runEnd', (e) => { how = e.cause; });
     const idle = { steer: 0, drift: false, brake: false, horn: false, use: false };
     for (let f = 0; f < (LIMIT + 60) / DT && !done && ctx.run.time < LIMIT; f++) {
       if (ctx.run.phase === 'picking' && who === 'human') { if ((pickT -= DT) <= 0) { const o = ctx.run.upgrades; g.pick(rng.pick(['nitro', 'biscuits', 'oil', 'helmet', 'airhorn', 'longarm'].filter((u) => !o.includes(u as never))) as never); } }
       g.frame(DT, who === 'human' ? pilot.step(DT) : idle);
       if (ctx.run.phase !== 'playing') continue;
-      if (ctx.run.heat >= 3) hot += DT;
+      if (ctx.run.heat >= 3) hot += DT; most = Math.max(most, ctx.chasers.length);
       const p = ctx.player;
       if (f % 30 === 0) { // pairs of vehicles drawn inside each other, on screen
         frames++; const vs = ctx.vehicles.filter((v) => Math.abs(v.x - p.x) < 45 && Math.abs(v.z - p.z) < 32);
@@ -53,7 +57,7 @@ function report(who: 'human' | 'robot', N: number): string {
     put('time', r.time); put('del', r.deliveries); put('rs', r.earnings); put('near', s.nearMisses); put('bites', s.bites); put('mult', s.bestMultiplier); put('stuckMax', stuckMax); put('wallsPerMin', walls / r.time * 60);
     put('overlapPct', 100 * over / Math.max(1, frames)); put('hot', hot); put('hotWrecks', hotWrecks); put('quiet', gapBeat); put('dull', dull); put('steals', steals); put('back', back);
     for (const k of ['near', 'dog', 'bite', 'drop', 'hit']) if (at[k] !== undefined) put(`first_${k}`, at[k]);
-    rows.push(`${r.time.toFixed(0)}s ${how} del=${r.deliveries} fail=${r.failures} rs=${r.earnings} heat=${f1(r.heat)} near=${s.nearMisses} wreck=${s.wrecks} bites=${s.bites} mult=${f1(s.bestMultiplier)} dogT=${f1(dogT)} stuck=${f1(stuckMax)} walls=${walls} dull=${f1(dull)} steals=${steals}/${back} first ${Object.entries(at).map(([k, v]) => `${k}=${f1(v)}`).join(' ')} | ${specials.join(', ')}`);
+    rows.push(`${r.time.toFixed(0)}s ${how} del=${r.deliveries} fail=${r.failures} rs=${r.earnings} heat=${f1(r.heat)} near=${s.nearMisses} wreck=${s.wrecks} bites=${s.bites} mult=${f1(s.bestMultiplier)} dogT=${f1(dogT)} stuck=${f1(stuckMax)} walls=${walls} dull=${f1(dull)}${dullAt} most=${most} steals=${steals}/${back} first ${Object.entries(at).map(([k, v]) => `${k}=${f1(v)}`).join(' ')} | ${specials.join(', ')}`);
   }
   Math.random = real;
   const sum = (k: string) => (col[k] ?? []).reduce((a, b) => a + b, 0);

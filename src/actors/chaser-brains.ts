@@ -189,7 +189,7 @@ export function rivalThink(ctx: GameCtx, a: Agent, s: Sense, d: number): void {
       }
     }
     travel(ctx, a, a.homeX, a.homeZ);
-    a.want = a.phase === 'leave' ? s.top : s.top * (d < 14 ? 0.86 : 0.78);
+    a.want = a.phase === 'leave' ? s.top : s.top * (d < 14 ? 0.83 : 0.74);
     return;
   }
   if (!o || o.phase !== 'toDrop' || o.stolenBy !== null) {

@@ -1,5 +1,6 @@
 import type { GameCtx, System } from '../types';
 import { CFG } from '../game/config';
+import { addHeat } from '../game/heat';
 
 const S = CFG.score;
 
@@ -14,9 +15,10 @@ export class Scoring implements System {
     });
     bus.on('drift', (e) => { ctx.run.stats.bestDrift = Math.max(ctx.run.stats.bestDrift, e.seconds); this.add(ctx, e.seconds * S.driftPerSecond, `Drift ${e.seconds.toFixed(1)}s`); });
     bus.on('chaserWreck', (e) => {
+      if (ctx.run.phase !== 'playing') return;
       ctx.run.stats.wrecks++; if (e.by === 'chaser') ctx.run.stats.chaserOnChaser++;
       ctx.run.earnings += S.wreckPay;
-      ctx.run.heat = Math.min(5, ctx.run.heat + CFG.heat.wreck);
+      addHeat(ctx.run, CFG.heat.wreck);
       // Two riders meeting head on is one joke: both pay cash, the multiplier rises once.
       if (e.by === 'chaser') { if (ctx.time - this.pairAt < 0.1) return; this.pairAt = ctx.time; }
       this.add(ctx, e.by === 'chaser' ? S.wreckByChaser : S.wreck, e.by === 'chaser' ? 'They hit each other' : e.by === 'traffic' ? 'Traffic got them' : 'Wrecked');
