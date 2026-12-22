@@ -10,12 +10,17 @@ import { Effect, EffectAttribute, BlendFunction } from 'postprocessing';
 // three rotates its shadow filter by per-pixel noise, which prints as fur that crawls with the screen.
 // A fixed rosette plus shadowShift, which lets a material read the shadow at the middle of its halftone dot:
 // every dot gets one value, so it prints perfectly round, sits still in the world and only changes size.
-const ROSETTE = [[0.18, 0.1], [-0.19, 0.12], [0.02, -0.24], [0.62, -0.1], [0.36, 0.56], [-0.4, 0.6], [-0.66, -0.12], [-0.22, -0.68], [0.42, -0.58]];
+// The first five taps settle nearly every pixel: all in or all out needs no more. Asked for by level, or Direct3D would take all nine regardless.
+const ROSETTE = [[0.62, -0.1], [0.36, 0.56], [-0.66, -0.12], [0.42, -0.58], [-0.19, 0.12], [0.18, 0.1], [0.02, -0.24], [-0.4, 0.6], [-0.22, -0.68]], FIRST = 5;
 {
   const src = THREE.ShaderChunk.shadowmap_pars_fragment, a = src.indexOf('float phi = interleavedGradientNoise'), b = src.indexOf(') * 0.2;', a);
-  if (a > 0 && b > a) THREE.ShaderChunk.shadowmap_pars_fragment = `vec3 shadowShift = vec3(0.0); float shadowEdge = 0.0;\n${src.slice(0, a)}shadowCoord.xyz += shadowShift; shadow = (
-    ${ROSETTE.map(([x, y]) => `texture( shadowMap, vec3( shadowCoord.xy + vec2( ${x.toFixed(2)}, ${y.toFixed(2)} ) * radius, shadowCoord.z ) )`).join(' +\n    ')}
-  ) * ${(1 / ROSETTE.length).toFixed(6)}; shadowEdge = step(0.001, shadow) * step(shadow, 0.999);${src.slice(b + 8)}`;
+  const taps = (l: number[][]): string => l.map(([x, y]) => `textureLod( shadowMap, vec3( shadowCoord.xy + vec2( ${x.toFixed(2)}, ${y.toFixed(2)} ) * radius, shadowCoord.z ), 0.0 )`).join(' +\n    ');
+  if (a > 0 && b > a) THREE.ShaderChunk.shadowmap_pars_fragment = `vec3 shadowShift = vec3(0.0); float shadowEdge = 0.0; bool shadowSkip = false;\n${src.slice(0, a)}shadowCoord.xyz += shadowShift;
+  if (!shadowSkip) {
+    shadow = ${taps(ROSETTE.slice(0, FIRST))};
+    if (shadow > 0.001 && shadow < ${FIRST - 0.001}) shadow = (shadow + ${taps(ROSETTE.slice(FIRST))}) * ${(1 / ROSETTE.length).toFixed(6)}; else shadow *= ${1 / FIRST};
+  }
+  shadowEdge = step(0.001, shadow) * step(shadow, 0.999);${src.slice(b + 8)}`;
 }
 
 /** Uniforms shared by every print material. main.ts updates them once a frame. */
@@ -42,7 +47,22 @@ export const PRINT = {
   uLamps: { value: null as THREE.Texture | null },
   /** moving lights: x, z, heading, kind (0 off, 1 headlight cone, 2 blue beacon, 3 red beacon) */
   uLights: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+  /** sine and cosine of each light's heading */
+  uBeams: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) },
+  /** random numbers on a grid of whole steps, so soft noise is one filtered lookup instead of four hashes */
+  uGrain: { value: grainMap() },
 };
+
+function grainMap(): THREE.DataTexture {
+  const N = 512, data = new Uint8Array(N * N), f = Math.fround, fr = (v: number) => f(v - Math.floor(v));
+  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+    const a = fr(f((x - N / 2) * f(123.34))), b = fr(f((z - N / 2) * f(456.21))), d = f(f(a * f(a + f(45.32))) + f(b * f(b + f(45.32))));
+    data[z * N + x] = 255 * fr(f(f(a + d) * f(b + d)));
+  }
+  const t = new THREE.DataTexture(data, N, N, THREE.RedFormat);
+  t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true;
+  return t;
+}
 
 /** Direction from the ground toward the sun. Low and from the north-west, so shadows fall down-right toward the viewer. */
 export const SUN_DIR = new THREE.Vector3(-0.72, 0.66, -0.34).normalize();
@@ -93,7 +113,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
       .replace('#include <common>', `#include <common>
         varying vec3 vPw;
         uniform vec3 uShade, uShadeB, uWave, uLit, uPlayer, uCamPos, uBlowBy; uniform float uDot, uCut, uTime, uNight, uWet;
-        uniform sampler2D uLamps; uniform vec4 uLampBox; uniform vec4 uLights[8];
+        uniform sampler2D uLamps, uGrain; uniform vec4 uLampBox; uniform vec4 uLights[8]; uniform vec2 uBeams[8];
         const mat2 DOT_TURN = mat2(0.866, -0.5, 0.5, 0.866);
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
           uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
@@ -105,20 +125,22 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
         }
         float grain(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float cloud(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(grain(i), grain(i + vec2(1, 0)), f.x), mix(grain(i + vec2(0, 1)), grain(i + vec2(1, 1)), f.x), f.y); }
+          return textureLod(uGrain, (i + f + 256.5) / 512.0, 0.0).r; }
         // Asked for by level: a plain lookup needs screen derivatives, and one of those inside a branch makes Direct3D run the branch always.
         float lampAt(vec2 p) { return textureLod(uLamps, (p - uLampBox.xy) * uLampBox.zw, 0.0).r; }
         // Night: how much lamp ink reaches a point (rgb tint, a amount).
         vec4 nightLight(vec3 p) {
-          float amt = lampAt(p.xz) * (1.0 - smoothstep(2.0, 9.0, p.y));
           vec3 tint = vec3(1.42, 1.06, 0.62);
+          if (p.y > 9.0) return vec4(tint, 0.0); // above every pool, cone and beacon
+          float amt = lampAt(p.xz) * (1.0 - smoothstep(2.0, 9.0, p.y));
           for (int i = 0; i < 8; i++) {
             vec4 l = uLights[i];
             if (l.w < 0.5) break; // packed: the first empty slot ends the list
-            vec2 d = p.xz - l.xy; float r = length(d);
-            if (r > 24.0) continue;
+            vec2 d = p.xz - l.xy; float r = dot(d, d), lamp = step(l.w, 1.5);
+            if (r > mix(81.0, 529.0, lamp)) continue;
+            r = sqrt(r);
             if (l.w < 1.5) {
-              float c = dot(d / max(r, 0.001), vec2(sin(l.z), cos(l.z)));
+              float c = dot(d / max(r, 0.001), uBeams[i]);
               float a = max(smoothstep(0.86, 0.97, c) * (1.0 - smoothstep(7.0, 23.0, r)), 1.0 - smoothstep(1.2, 3.6, r)) * (1.0 - smoothstep(1.5, 5.0, p.y));
               amt = max(amt, a);
             } else {
@@ -151,6 +173,9 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
           else hop = vec3(dq, -(fn.x * dq.x + fn.y * dq.y) / fn.z);
           shadowShift = (directionalShadowMatrix[0] * vec4(hop * street, 0.0)).xyz;
         #endif` : ''}
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          shadowSkip = dot(normal, directionalLights[0].direction) <= 0.0; // turned from the sun: dark whatever stands in the way
+        #endif
         #include <lights_fragment_begin>`)
       .replace('#include <opaque_fragment>', `
         float base = max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.001));
@@ -203,18 +228,23 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
           float in1 = smoothstep(-pw, pw, pool), lipP = in1 * (1.0 - smoothstep(0.022, 0.022 + pw, pool));
           day *= mix(1.0, 0.8, uWet);
           day = mix(day, vec3(0.34, 0.30, 0.62) * mix(1.0, 0.42, uNight) / dw, in1 * 0.26 * uWet);
-          vec2 s = w + vec2(0.22 * sin(w.y * 2.6 + t12 * 1.9) + 0.12 * sin(w.y * 6.1 - t12 * 2.7), 0.0);
-          float ref = 0.0; vec3 hue = vec3(1.0, 0.72, 0.26);
-          ref = smoothstep(0.78, 1.0, lampAt(s - vec2(0.0, 4.2)));
-          for (int i = 0; i < 8; i++) {
-            vec4 l = uLights[i]; if (l.w < 0.5) break;
-            vec2 e = s - l.xy; float r = smoothstep(0.8, 0.2, abs(e.x)) * smoothstep(-0.5, 1.0, e.y) * smoothstep(6.0, 2.0, e.y);
-            if (r > ref) { ref = r; hue = l.w < 1.5 ? vec3(1.0, 0.86, 0.6) : (l.w < 2.5 ? vec3(0.22, 0.42, 1.0) : vec3(1.0, 0.2, 0.2)); }
+          float ref = 0.0, smear = 0.0, rip = 0.0; vec3 hue = vec3(1.0, 0.72, 0.26);
+          if (uNight > 0.001) {
+            vec2 s = w + vec2(0.22 * sin(w.y * 2.6 + t12 * 1.9) + 0.12 * sin(w.y * 6.1 - t12 * 2.7), 0.0);
+            ref = smoothstep(0.78, 1.0, lampAt(s - vec2(0.0, 4.2)));
+            for (int i = 0; i < 8; i++) {
+              vec4 l = uLights[i]; if (l.w < 0.5) break;
+              vec2 e = s - l.xy; if (abs(e.x) > 0.8 || abs(e.y - 2.75) > 3.25) continue;
+              float r = smoothstep(0.8, 0.2, abs(e.x)) * smoothstep(-0.5, 1.0, e.y) * smoothstep(6.0, 2.0, e.y);
+              if (r > ref) { ref = r; hue = l.w < 1.5 ? vec3(1.0, 0.86, 0.6) : (l.w < 2.5 ? vec3(0.22, 0.42, 1.0) : vec3(1.0, 0.2, 0.2)); }
+            }
+            smear = smoothstep(0.45, 0.55, ref) * mix(0.7, 1.0, in1) * uNight;
           }
-          float smear = smoothstep(0.45, 0.55, ref) * mix(0.7, 1.0, in1) * uNight;
-          vec2 cell = floor(w / 1.7), c2 = (fract(w / 1.7) - 0.5) * 1.7; float seed = grain(cell), age = fract(t12 / 12.0 * 1.4 + seed);
-          float ring = length(c2 - (vec2(grain(cell + 3.1), grain(cell + 7.7)) - 0.5) * 0.8) - age * 0.5;
-          float rip = step(abs(ring), 0.045) * step(age, 0.85) * step(0.76, grain(cell + floor(t12 / 12.0 * 1.4 + seed))) * (1.0 - blur);
+          vec2 cell = floor(w / 1.7); float seed = grain(cell), beat = t12 / 12.0 * 1.4 + seed, age = fract(beat);
+          if (blur < 1.0 && age < 0.85 && grain(cell + floor(beat)) > 0.76) { // one cell in five has a drop in it
+            vec2 c2 = (fract(w / 1.7) - 0.5) * 1.7;
+            rip = step(abs(length(c2 - (vec2(grain(cell + 3.1), grain(cell + 7.7)) - 0.5) * 0.8) - age * 0.5), 0.045) * (1.0 - blur);
+          }
           vec3 wet = mix(day, hue / dw, smear * 0.2);
           wet = mix(wet, vec3(0.05, 0.03, 0.14) / dw, lipP * 0.14);
           wet = mix(wet, vec3(1.0, 0.88, 0.7) * mix(0.75, 0.5, uNight) / dw, rip * 0.35);
@@ -283,12 +313,10 @@ export class PrintEffect extends Effect {
           col = mix(col, col * uInkCol * 1.6 + uInkCol * 0.6, on.x * 0.85 * strength);
         }
         float e = edge(uv - mis * 0.6, px);
-        float wob = 0.72 + 0.28 * noise(uv * resolution * 0.035);
-        col = mix(col, uInkCol, e * wob * mix(0.42, 0.86, smoothstep(0.6, 0.95, inputColor.a))); // actors and the ground they stand on in full, buildings lightly
+        if (e > 0.0) col = mix(col, uInkCol, e * (0.72 + 0.28 * noise(uv * resolution * 0.035)) * mix(0.42, 0.86, smoothstep(0.6, 0.95, inputColor.a))); // actors and the ground they stand on in full, buildings lightly
         // Speed: the screen edge streaks like a dragged squeegee.
-        vec2 p = uv - 0.49999; float ang = atan(p.y, p.x); float rad = length(p * vec2(aspect, 1.0));
-        float streak = step(0.83, noise(vec2(ang * 42.0, floor(uSeed * 18.0) * 7.3))) * smoothstep(0.78, 1.05, rad);
-        col = mix(col, uPaperCol, streak * uSpeed * 0.45);
+        vec2 p = uv - 0.49999; float rad = length(p * vec2(aspect, 1.0));
+        if (uSpeed > 0.001 && rad > 0.78) col = mix(col, uPaperCol, step(0.83, noise(vec2(atan(p.y, p.x) * 42.0, floor(uSeed * 18.0) * 7.3))) * smoothstep(0.78, 1.05, rad) * uSpeed * 0.45);
         // Paper tooth: ink sits unevenly, and the margins are a touch heavier.
         float g = hash(floor(uv * resolution)) - 0.5, soft = noise(uv * resolution * 0.012) - 0.5;
         col *= 1.0 + g * 0.012 + soft * 0.02;

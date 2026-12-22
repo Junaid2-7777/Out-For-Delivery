@@ -73,5 +73,6 @@ export class Night {
       L[i++].set(v.x + Math.sin(v.h) * v.halfLen, v.z + Math.cos(v.h) * v.halfLen, v.h, 1);
     }
     while (i < 8) L[i++].w = 0;
+    PRINT.uBeams.value.forEach((b, k) => b.set(Math.sin(L[k].z), Math.cos(L[k].z)));
   }
 }
