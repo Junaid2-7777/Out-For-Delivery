@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { pack, type Geo, type Packed } from './city-geo';
 
-/** Metres from the focus (or from where the ride is heading) at which a block is fetched, and at which it is let go. The gap stops thrashing. */
-const NEAR = 62, FAR = 105;
+/** Metres from the focus (or from where the ride is heading) at which a block is fetched ahead of everything else. */
+const NEAR = 62;
 /** Seconds of travel to look ahead. */
 const AHEAD = 1.6;
 /** Metres round the view that count as seen: a roof just out of frame still drops its shadow into it. */
@@ -13,13 +13,14 @@ const SLICE = 4;
 interface Block { parts: Geo[] | null; made: Packed | null; mesh: THREE.Mesh | null; material: THREE.Material; cast: boolean; on: boolean; box: THREE.Box3; wide: THREE.Box3; d: number }
 
 /**
- * Keeps only the town round the rider on the graphics card. Every block waits in main memory as compact arrays,
- * so a block that comes into view can always be hung in the same frame: there is no way to see a hole.
+ * Hangs the town a block at a time, nearest first, and keeps it hung: the whole of it is some 15 MB, so letting blocks go
+ * and uploading them again mid-ride costs more than it saves. Out of view, a block is culled and costs nothing to draw.
+ * A block that comes into view before its turn is hung in the same frame: there is no way to see a hole.
  */
 export class CityStream {
   private blocks: Block[] = []; private view = new THREE.Frustum(); private m = new THREE.Matrix4();
-  /** what is on the card now, and how often blocks came, went, or had to come at the last moment */
-  readonly stats = { on: 0, total: 0, bytes: 0, allBytes: 0, came: 0, went: 0, late: 0, unpacked: 0 };
+  /** what is on the card now, and how often blocks came, or had to come at the last moment */
+  readonly stats = { on: 0, total: 0, bytes: 0, allBytes: 0, came: 0, late: 0, unpacked: 0 };
   constructor(private readonly home: THREE.Object3D) {}
 
   /** The first part throws the shadow; the rest only receives it. */
@@ -43,22 +44,20 @@ export class CityStream {
     this.make(b); b.on = true; b.mesh!.frustumCulled = false; this.home.add(b.mesh!);
     this.stats.on++; this.stats.came++; this.stats.bytes += b.made!.bytes;
   }
-  private drop(b: Block): void {
-    b.on = false; this.home.remove(b.mesh!); b.made!.geometry.dispose();
-    this.stats.on--; this.stats.went++; this.stats.bytes -= b.made!.bytes;
-  }
 
   /** Call once a frame before drawing, with the camera already in place. all: finish everything needed here now. */
   stream(focus: { x: number; z: number }, cam: THREE.Camera, vx = 0, vz = 0, all = false): void {
-    const t0 = performance.now(), ax = focus.x + vx * AHEAD, az = focus.z + vz * AHEAD; let next: Block | null = null, raw: Block | null = null;
-    cam.updateMatrixWorld(); this.view.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    cam.updateMatrixWorld(); if (this.stats.on === this.stats.total) return;
+    const t0 = performance.now(), ax = focus.x + vx * AHEAD, az = focus.z + vz * AHEAD; let next: Block | null = null, raw: Block | null = null, rest: Block | null = null;
+    this.view.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const b of this.blocks) {
+      if (b.on) continue;
       b.d = Math.min(away(b.box, focus.x, focus.z), away(b.box, ax, az));
-      if (b.on) { if (b.d > FAR && !this.view.intersectsBox(b.wide)) this.drop(b); continue; }
       if ((all && b.d < NEAR) || this.view.intersectsBox(b.wide)) { this.hang(b); if (!all) this.stats.late++; continue; }
-      if (b.d < NEAR) { if (!next || b.d < next.d) next = b; } else if (!b.made && (!raw || b.d < raw.d)) raw = b;
+      if (b.d < NEAR) { if (!next || b.d < next.d) next = b; } else if (!b.made) { if (!raw || b.d < raw.d) raw = b; } else if (!rest || b.d < rest.d) rest = b;
     }
     if (next) { this.hang(next); return; }
+    if (!raw && rest) this.hang(rest);
     while (raw && performance.now() - t0 < SLICE) {
       this.make(raw); raw = null;
       for (const b of this.blocks) if (!b.made && (!raw || b.d < raw.d)) raw = b;
