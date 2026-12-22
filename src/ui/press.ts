@@ -28,7 +28,7 @@ export class Menu {
   readonly root = this.gate.root;
   private modes = MODES.map(([, n]) => panel('tg-mode', n, '-')); private tabs = TABS.map(([, n]) => panel('tg-tab', n)); private all = [...this.modes, ...this.tabs];
   private answers = [panel('tg-mode', 'Show me how', 'A nine second tour, then hints as you ride'), panel('tg-mode tm-ride', 'Just ride', 'No hints. How to play has them for later')];
-  private words = el('<p role="status"></p>');
+  private words = el('<p role="status"></p>'); private news: HTMLElement | null = null; private full = '';
   private at = 0; private last = 0; private line = 0; private honked = 0;
   /** the truck is pulling away */
   busy = false; loading = true;
@@ -52,12 +52,39 @@ export class Menu {
   private say(s: string): void { this.words.textContent = s; }
 
   /** The live notice hangs on the slogan strip and covers the painted line once it has landed. */
-  notice(n: HTMLElement): void { this.gate.slots.slogan.append(n); }
+  notice(n: HTMLElement): void {
+    this.news = n; this.gate.slots.slogan.append(n);
+    new MutationObserver(() => { this.full = n.querySelector('p')?.textContent ?? ''; this.fit(); }).observe(n, { attributes: true, attributeFilter: ['data-id'] });
+    this.full = n.querySelector('p')?.textContent ?? ''; this.fit();
+  }
+  /** One line, a little smaller if it must be. On a phone it may take two. What still will not fit ends at a sentence or a word; the proof sheet has all of it. */
+  private fit(): void {
+    const p = this.news?.querySelector('p'); if (!p || !this.full || !p.clientWidth) return;
+    const lines = innerHeight > innerWidth ? 2 : 1, first = this.full.match(/^.*?[.!?](?= )/)?.[0] ?? '', words = this.full.split(' ');
+    const holds = (text: string): boolean => {
+      p.textContent = text;
+      for (let n = 1; n <= lines; n++) for (const k of [1, 0.9, 0.8, 0.7]) {
+        p.classList.toggle('two', n === 2); p.style.fontSize = `max(13px,${k}em)`;
+        if (p.scrollWidth <= p.clientWidth + 1 && (n === 1 || p.scrollHeight < parseFloat(getComputedStyle(p).fontSize) * 3)) return true;
+      }
+      return false;
+    };
+    if (holds(this.full) || (first && holds(first))) return;
+    while (words.length > 2 && !holds(`${words.join(' ').replace(/[,.;:]$/, '')}\u2026`)) words.pop();
+  }
 
   /** One design unit for every sheet that slides over the truck. */
   layout(W: number, H: number): void {
     const u = H > W && W <= 1100 ? Math.min(W / 390, H / 700) : Math.min(W / 1600, H / 900);
     for (const n of [this.root, this.root.parentElement]) n?.style.setProperty('--pu', `${u}px`);
+    this.fit(); this.stretch();
+  }
+  /** The two answers share the whole tailgate under the question. */
+  private stretch(): void {
+    const { modes, tabs } = this.gate.slots; modes.style.height = '';
+    if (!this.root.classList.contains('asking')) return;
+    this.root.classList.remove('asking'); const h = modes.offsetHeight + tabs.offsetHeight + (parseFloat(getComputedStyle(modes.parentElement!).rowGap) || 0);
+    this.root.classList.add('asking'); modes.style.height = `${h}px`;
   }
 
   /** Real scores, today's date and the rider's level, read fresh from the save each time the menu opens. */
@@ -114,11 +141,11 @@ export class Menu {
 
   // ---------------------------------------------------------------- the first shift's one question
   ask(): HTMLElement[] {
-    this.under = true; this.root.classList.add('asking'); this.gate.slots.modes.replaceChildren(...this.answers); this.say('First shift?');
+    this.under = true; this.root.classList.add('asking'); this.gate.slots.modes.replaceChildren(...this.answers); this.say('First shift?'); this.stretch();
     this.answers.forEach((n, i) => play(n, [{ transform: 'scale(.92)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200, PULL, i * 70));
     return this.answers;
   }
-  unask(): void { if (!this.root.classList.contains('asking')) return; this.under = false; this.root.classList.remove('asking'); this.gate.slots.modes.replaceChildren(...this.modes); this.say(LINES[this.line]); }
+  unask(): void { if (!this.root.classList.contains('asking')) return; this.under = false; this.root.classList.remove('asking'); this.stretch(); this.gate.slots.modes.replaceChildren(...this.modes); this.say(LINES[this.line]); }
 
   // ---------------------------------------------------------------- arriving and leaving
   /** The city's real progress paints the tailgate and runs the red light down. */
@@ -130,7 +157,7 @@ export class Menu {
   /** Back at the light after a run. */
   show(): void {
     this.busy = this.under = false; this.root.classList.remove('leaving'); this.unask(); this.refresh();
-    if (!this.loading) { this.root.hidden = false; this.gate.show(); }
+    if (!this.loading) { this.root.hidden = false; this.gate.show(); this.fit(); }
   }
   hide(): void { this.root.hidden = true; this.root.classList.remove('leaving'); this.busy = false; }
 
