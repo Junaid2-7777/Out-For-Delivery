@@ -120,9 +120,11 @@ export class Press {
   /** Real scores, today's city and the next prize, read fresh from the save each time the title opens. */
   refresh(): void {
     const d = this.store.data, best = d.best.shift ?? 0, rush = d.best.rush ?? 0, streak = streakNow(this.store), c = cardState(d.lifetime);
+    // The live notice already hangs at the top of a wide sheet; do not print the same words twice.
+    const told = this.kind !== 'port' && !!this.root.parentElement?.querySelector('.pf-notice:not([hidden])');
     this.info = [
       [best ? `Best Rs ${money(best)}` : 'New here', MODE_WORDS.shift[1]],
-      [riddenToday(this.store) ? `Rs ${money(d.dailyRun!.earnings)}. Now practice` : streak ? `${streak} day streak` : new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), d.daily?.date === dayKey() ? d.daily.headline : MODE_WORDS.daily[1]],
+      [riddenToday(this.store) ? `Rs ${money(d.dailyRun!.earnings)}. Now practice` : streak ? `${streak} day streak` : new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), d.daily?.date === dayKey() && !told ? d.daily.headline : MODE_WORDS.daily[1]],
       [rush ? `Best Rs ${money(rush)}` : 'Pays double', MODE_WORDS.rush[1]], ['No chasers', 'Just you and the road'],
       [`Level ${c.level} rider`, c.next ? `Rs ${money(c.short)} more wins ${prizeName(c.next)}` : `Rs ${money(c.short)} to level ${c.level + 1}`],
       ['The whole city', 'Every lane, shop and short cut'], ['Four ways to be caught', 'And how to beat each one'], ['Sound and motion', 'Set it the way you like'],
