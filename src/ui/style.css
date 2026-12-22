@@ -22,10 +22,11 @@
 .paper-in { position: relative; background: var(--paper); clip-path: var(--torn); }
 
 /* rubber stamps */
-.stamp { font: 700 1.5rem/1 'Passion One', sans-serif; text-transform: uppercase; letter-spacing: .03em; padding: .28em .5em .2em; border: .14em solid; border-radius: .22em; color: var(--pink); filter: url(#rough); white-space: nowrap; }
+.stamp { font: 700 1.5rem/1 'Passion One', sans-serif; text-transform: uppercase; letter-spacing: .03em; color: var(--pink); white-space: nowrap; background: var(--paper); border-radius: .22em; }
+.stamp span { display: block; padding: .3em .5em .16em; border: .13em solid; border-radius: .22em; filter: url(#rough); }
 .stamp.red { color: var(--red); }
-.stamp.big { position: absolute; left: 50%; top: 52%; font-size: 2.9rem; transform: translate(-50%, -50%) rotate(-9deg); background: #fdf6eae0; }
-.stamp.huge { font-size: min(8.5rem, 17vw); transform: rotate(-5deg); background: var(--paper); }
+.stamp.thump { position: absolute; left: 50%; top: 52%; font-size: 2.9rem; transform: translate(-50%, -50%) rotate(-9deg); }
+.stamp.huge { font-size: min(8.5rem, 17vw); transform: rotate(-5deg); }
 
 /* loader */
 .loader { position: absolute; inset: 0; background: var(--cream); display: grid; place-content: center; justify-items: center; gap: 1.5rem; transition: opacity .3s, transform .35s cubic-bezier(.6, 0, .8, .3); z-index: 5; }
@@ -48,7 +49,7 @@
 
 /* title */
 .title { padding: 1.4rem 3.6rem 0; display: flex; flex-direction: column; align-items: flex-start; }
-.t-logo { width: min(36rem, 86vh); margin-left: -1.6rem; }
+.t-logo { width: min(42rem, 86vh); margin-left: -1.6rem; }
 .tagline { font: 400 1.9rem/1 'Passion One', sans-serif; margin: .3rem 0 1.3rem !important; }
 .t-main { display: flex; align-items: center; gap: 1.8rem; margin-bottom: 1.7rem; }
 .t-main .big { font-size: 2.8rem !important; }
@@ -62,7 +63,7 @@
 .tk b { font: 700 1.5rem/1 'Passion One', sans-serif; } .tk span { font-weight: 500; font-size: 1rem; line-height: 1.05; margin-top: .15rem; } .tk em { margin-top: auto; color: var(--mute); font-size: .95rem; }
 .ticket.on { transform: translateY(-.6rem) rotate(-2deg); } .ticket.on .stub { background: var(--pink); color: var(--cream); }
 .strip { position: absolute; left: 3.6rem; right: 3.6rem; bottom: .75rem; display: flex; justify-content: space-between; align-items: center; }
-.keys { display: flex; gap: 1.3rem; } .keys span { display: flex; align-items: center; gap: .28rem; font-size: 1.1rem; }
+.keys { display: flex; gap: 1.3rem; } .keys, .strip .plain { background: var(--cream); padding: .45rem .8rem .35rem !important; margin-left: -.8rem; border-radius: 5px; } .keys span { display: flex; align-items: center; gap: .28rem; font-size: 1.1rem; }
 .formed > .screen { opacity: .0; pointer-events: none; } .formed > .screen * { pointer-events: none; }
 
 /* settings form */
@@ -139,13 +140,15 @@
 .mult-disc b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 1.75rem/1 'Passion One', sans-serif; color: var(--cream); padding-top: .15rem; } .event { font-size: 1.2rem; } .event.bad { background: var(--red); }
 .pull { position: absolute; left: 0; top: 0; opacity: 0; text-align: center; } .pull.on { opacity: 1; } .pull b { display: block; font: 700 2.8rem/1 'Passion One', sans-serif; color: var(--cream); background: var(--red); padding: .25rem .9rem .05rem; white-space: nowrap; } .pull.on b { animation: shake .14s infinite linear; }
 .pull i { display: block; height: .7rem; background: var(--ink); padding: 2px; } .pull u { display: block; height: 100%; background: var(--cream); transform: scaleX(var(--v, 0)); transform-origin: 0 0; }
-.hint { position: absolute; left: 50%; bottom: 5.5rem; transform: translateX(-50%); font-size: 1.55rem; padding: .5rem 1rem .4rem; display: flex; gap: .4rem; align-items: center; transition: opacity .2s; } .hint.wait { opacity: 0; } .hint kbd { font-size: 1.25rem; } .hint mark { background: var(--pink); color: var(--cream); padding: .1rem .4rem 0; }
+.hint { position: absolute; left: 50%; bottom: 1.4rem; transform: translateX(-50%); font-size: 1.55rem; padding: .5rem 1rem .4rem; display: flex; gap: .4rem; align-items: center; transition: opacity .2s; } .hint.wait, .hint.mute { opacity: 0; } .hint kbd { font-size: 1.25rem; } .hint mark { background: var(--pink); color: var(--cream); padding: .1rem .4rem 0; }
 
 /* nemesis */
 .nemesis { position: absolute; right: 0; top: 9rem; } .nem { display: flex; width: 24rem; max-width: 92vw; background: var(--ink); color: var(--cream); clip-path: polygon(1.6rem 0, 100% 0, 100% 100%, 0 100%); padding-right: 1.4rem; }
 .nem-face { flex: none; background: var(--kc); } .nem .nem-face { width: 8rem; padding: .7rem .7rem 0 1.7rem; display: flex; align-items: flex-end; } .nem-face svg { width: 100%; } .nem-txt { padding: .8rem 0 .7rem 1rem; } .nem-txt small { font-size: 1rem; color: var(--marigold); } .nem h3 { font: 700 1.9rem/.95 'Passion One', sans-serif; } .nem p { font: 400 1.05rem/1.25 Kalam, cursive; margin-top: .25rem; }
 .slam { position: absolute; inset: 0 0 34% 0; display: grid; place-content: center; }
 .hud.over > :not(.slam):not(.reviews-pop) { opacity: 0; transition: opacity .2s; }
+
+[data-screen=picker] .hud > :not(.reviews-pop), [data-screen=pause] .hud > * { opacity: 0; transition: opacity .15s; } [data-screen=picker] .reviews-pop { top: 1.2rem; }
 
 /* picker */
 .picker { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 1.3rem; padding-bottom: 4.5vh; } .picker h2 { font: 400 2.2rem/1 'Passion One', sans-serif; color: var(--cream); background: var(--ink); padding: .35rem .9rem .2rem; }
@@ -157,13 +160,16 @@
 .card b { font: 700 1.9rem/.95 'Passion One', sans-serif; margin: .75rem 0 .25rem; } .card em { font-size: 1rem; background: var(--ink); color: var(--cream); padding: .15rem .55rem .02rem; border-radius: 3px; } .card .line { font-weight: 500; font-size: 1.15rem; line-height: 1.1; margin-top: .55rem; text-wrap: balance; }
 .card.on .card-in { transform: translateY(-1.1rem); } .card.on::before { opacity: 1; transform: translate(.55rem, -.4rem) rotate(2.5deg); } .card.on .plate > svg { transform: scale(1.1) rotate(-4deg); }
 
+@media (min-width: 701px) { .title, .summary, .pause { zoom: var(--fit, 1); } }
+
 /* summary */
 .summary { display: grid; grid-template-columns: 20rem 25rem 25rem; gap: 2.2rem; justify-content: center; align-content: center; } .col { height: min(41.5rem, 94vh); display: flex; flex-direction: column; position: relative; min-width: 0; }
+.c-mid h3 { align-self: flex-start; background: var(--ink); padding: .3rem .6rem .15rem; margin-left: -.6rem !important; }
 .summary h3 { font: 700 1.25rem/1 Khand, sans-serif; color: var(--cream); margin: 1.2rem 0 .55rem; }
 .slot { height: 1rem; background: var(--cream); border-radius: .5rem; margin: 0 -.7rem; position: relative; z-index: 2; border: .32rem solid #5a4c86; } .roll { overflow: hidden; margin-top: -.5rem; } .receipt { font: 400 .95rem/1.25 'DM Mono', monospace; } .receipt .paper-in { clip-path: var(--zig); padding: 1.3rem 1.2rem 1.5rem; }
 .receipt header { display: flex; align-items: center; gap: .6rem; border-bottom: 2px dashed var(--ink); padding-bottom: .7rem; margin-bottom: .55rem; } .receipt header svg { width: 2.5rem; } .receipt header div { flex: 1; } .receipt header b { font: 700 1.6rem/.9 'Passion One', sans-serif; display: block; }
 .ln { display: flex; justify-content: space-between; gap: .8rem; } .ln span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ln b { font-weight: 500; white-space: nowrap; } .ln.bad b { color: var(--red); } .item { margin-bottom: .5rem; } .sub { display: flex; gap: .6rem; color: var(--mute); font-size: .9rem; align-items: center; } .sub .stars { width: 4.3rem; } .receipt .none { opacity: 1; padding: 1.5rem 0; text-align: center; color: var(--mute); }
-.rule { border-top: 2px dashed var(--ink); margin: .6rem 0; } .total { font: 700 5rem/.85 'Passion One', sans-serif; text-align: right; margin-top: .9rem; } .total small { font: 700 1.7rem/1 Khand, sans-serif; margin-right: .5rem; } .newbest { position: absolute; bottom: .3rem; left: -1.5rem; font-size: 2.3rem; transform: rotate(11deg); background: var(--paper); }
+.rule { border-top: 2px dashed var(--ink); margin: .6rem 0; } .total { font: 700 5rem/.85 'Passion One', sans-serif; text-align: right; margin-top: .9rem; } .total small { font: 700 1.7rem/1 Khand, sans-serif; margin-right: .5rem; } .newbest { position: absolute; bottom: -2rem; left: -1.5rem; font-size: 1.9rem; transform: rotate(-8deg); } .feed { position: relative; }
 .cause { --tone: var(--ink); transform: rotate(-1.5deg); filter: drop-shadow(5px 6px 0 var(--tone)); } .cause.cop { --tone: #2f6bff; } .cause.red { --tone: var(--red); } .cause.pink { --tone: var(--pink); } .cause .paper-in { padding: .9rem 1.3rem 1.3rem; }
 .form-name { display: flex; justify-content: space-between; border-bottom: 2px solid var(--ink); font-size: 1.05rem; } .cause h1 { font: 700 4.6rem/.85 'Passion One', sans-serif; color: var(--tone); margin: .7rem 0 .1rem; } .cause p { font-size: 1.2rem; line-height: 1.1; } .cause dl { display: flex; gap: 1.4rem; margin-top: .7rem; } .cause dt { font-weight: 500; font-size: 1rem; color: var(--mute); } .cause dd { font-size: 1.15rem; line-height: 1.05; }
 .cards { display: grid; gap: .8rem; } .cards .review:nth-child(even) { transform: translateX(.7rem) rotate(.8deg); } .cards .review .paper-in { padding: .55rem .9rem .75rem; } .cards .review p { margin: .15rem 0 0; font-size: 1rem; line-height: 1.22; } .cards .review::before { display: none; }

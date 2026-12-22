@@ -45,8 +45,8 @@ const VIEW = '-178 -92 990 510';
 export function logo(): string {
   return `<svg class="logo" viewBox="${VIEW}" role="img" aria-label="Out for Delivery"><g transform="${TILT}" stroke-linejoin="round">
     <g class="lg-die" fill="${INK}" stroke="${INK}" stroke-width="42" transform="translate(9 13)">${LETTERS}</g>
-    <g class="lg-paper" fill="${CREAM}" stroke="${CREAM}" stroke-width="38">${LETTERS}<path d="M548 -4H745V350H548Z"/></g>
-    <g class="lg-pink" fill="${PINK}">${LETTERS}</g>
+    <g class="lg-paper" fill="${CREAM}" stroke="${CREAM}" stroke-width="38">${LETTERS}<path d="M20 60H730V330H30ZM440 6H700V200H400V30ZM-66 47H40V155H-58Z"/></g>
+    <g class="lg-pink" fill="${PINK}" transform="translate(9 9)">${LETTERS}</g>
     <g class="lg-ink" fill="${INK}">${LETTERS}</g>
     <g class="lg-mark" transform="translate(572 2) rotate(6 48 50)"><rect width="100" height="96" rx="24" fill="${PINK}"/><path d="${S_PATH}" transform="translate(2 -3)" fill="none" stroke="${CREAM}" stroke-width="13" stroke-linecap="round"/></g>
   </g></svg>`;
@@ -64,7 +64,7 @@ const svg = (body: string, box = '0 0 100 100', cls = ''): string => `<svg class
 
 const FLAME = 'M20 2C23 11 34 16 34 30C34 41 28 47 20 47C12 47 6 41 6 31C6 24 10 21 11 14C15 16 17 19 17 23C21 18 22 10 20 2Z';
 export const flame = (i: number): string => `<svg viewBox="-2 -2 44 53" aria-hidden="true"><defs><clipPath id="fl${i}"><rect class="fl-clip" x="-2" y="-2" width="44" height="53"/></clipPath></defs>
-  <path d="${FLAME}" fill="${INK}" stroke="${INK}" stroke-width="7" stroke-linejoin="round"/><path d="${FLAME}" fill="#5a4c86"/>
+  <path d="${FLAME}" stroke="${CREAM}" stroke-width="11" stroke-linejoin="round"/><path d="${FLAME}" fill="${INK}" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/><path d="${FLAME}" fill="#5a4c86"/>
   <g clip-path="url(#fl${i})"><path d="${FLAME}" fill="#ffae1f"/><path d="M20 24C22 30 27 32 27 38C27 43 24 46 20 46C16 46 13 43 13 38C13 34 18 31 20 24Z" fill="#e2603f"/></g></svg>`;
 
 const STAR = 'M12 1.5L15.2 8.4L22.8 9.3L17.2 14.4L18.7 21.9L12 18.2L5.3 21.9L6.8 14.4L1.2 9.3L8.8 8.4Z';
@@ -97,7 +97,7 @@ export const PORTRAIT: Record<ChaserKind, string> = {
 /** Tarot-size upgrade art. Each one is drawn on a flat plate of the given ink. */
 export const UPGRADE_ART: Record<UpgradeId, { plate: string; art: string }> = {
   nitro: { plate: '#8fc4e6', art: svg(`<g transform="rotate(38 50 50)"><path d="M38 72C30 84 44 86 42 98C52 92 52 88 54 84C58 90 57 92 62 95C70 84 62 78 62 72Z" fill="#ffae1f"/><rect x="33" y="24" width="34" height="50" rx="10" fill="#e2603f"/><path d="M33 40H67V56H33Z" fill="${CREAM}"/><path d="M42 24V15H58V24" fill="${INK}"/><path d="M50 15V7M42 7H58"/></g><path d="M8 30H24M4 44H16M14 16H28" />`) },
-  biscuits: { plate: '#f2c14e', art: svg(`<g transform="rotate(-14 40 44)"><path d="M20 14L25 9L30 14L35 9L40 14L45 9L50 14L55 9L60 14V72L55 77L50 72L45 77L40 72L35 77L30 72L25 77L20 72Z" fill="#e2603f"/><path d="M20 28H60V52H20Z" fill="${CREAM}"/><path d="M30 44C30 36 50 36 50 44C50 50 30 50 30 44Z" fill="${INK}"/><circle cx="32" cy="36" r="2"/><circle cx="40" cy="33" r="2"/><circle cx="48" cy="36" r="2"/></g><circle cx="74" cy="66" r="17" fill="#d98a4b"/><circle cx="68" cy="61" r="1.500"/><circle cx="78" cy="60" r="1.500"/><circle cx="73" cy="70" r="1.500"/><circle cx="82" cy="70" r="1.500"/><path d="M42 82A12 12 0 0 1 64 90Z" fill="#d98a4b"/>`) },
+  biscuits: { plate: '#f2c14e', art: svg(`<g transform="rotate(-14 40 44)"><path d="M20 14L25 9L30 14L35 9L40 14L45 9L50 14L55 9L60 14V72L55 77L50 72L45 77L40 72L35 77L30 72L25 77L20 72Z" fill="#e2603f"/><path d="M20 28H60V52H20Z" fill="${CREAM}"/><circle cx="40" cy="40" r="8" fill="#d98a4b" stroke-width="4"/></g><circle cx="74" cy="66" r="17" fill="#d98a4b"/><circle cx="68" cy="61" r="1.500"/><circle cx="78" cy="60" r="1.500"/><circle cx="73" cy="70" r="1.500"/><circle cx="82" cy="70" r="1.500"/><path d="M42 82A12 12 0 0 1 64 90Z" fill="#d98a4b"/>`) },
   oil: { plate: '#9fd8b8', art: svg(`<path d="M12 86C12 76 30 78 40 76C54 73 58 80 72 78C92 76 94 92 76 93H26C16 93 12 91 12 86Z" fill="${INK}"/><g transform="rotate(-52 50 42)"><path d="M34 36C34 28 42 28 42 20V12H58V20C58 28 66 28 66 36V72H34Z" fill="#ffae1f"/><path d="M34 42H66V60H34Z" fill="${CREAM}"/><path d="M42 12H58" stroke-width="9"/><path d="M50 45C54 51 55 52 55 54A5 5 0 0 1 45 54C45 52 46 51 50 45Z" fill="${INK}" stroke="none"/></g><path d="M17 50C22 58 23 61 23 64A6 6 0 0 1 11 64C11 61 12 58 17 50Z" fill="${INK}" stroke-width="2"/><path d="M50 85H66" stroke="${CREAM}" stroke-width="4"/>`) },
   airhorn: { plate: '#ffb98f', art: svg(`<rect x="22" y="48" width="28" height="42" rx="7" fill="#e8342f"/><path d="M22 62H50V74H22Z" fill="${CREAM}"/><path d="M30 48V38H42V48" fill="${INK}"/><path d="M26 25H46L74 10V52L46 38H26Z" fill="${CREAM}"/><path d="M74 6V56" stroke-width="8"/><path d="M84 20L95 14M86 31H98M84 42L95 48"/>`) },
   decoy: { plate: '#c3a6e0', art: svg(`<path d="M36 32V22A14 14 0 0 1 64 22V32" fill="none" stroke-width="6"/><path d="M20 32H80L88 90H12Z" fill="#e9b983"/><path d="M20 32H80L82 44H18Z" fill="${CREAM}"/><path d="M41 60C41 49 60 49 60 60C60 67 51 67 51 74" fill="none" stroke-width="8"/><circle cx="51" cy="83" r="2.500" stroke-width="4" fill="${INK}"/><path d="M6 44L2 38M94 44L98 38M4 60H-1"/>`) },

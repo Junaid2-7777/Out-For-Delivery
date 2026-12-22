@@ -80,14 +80,14 @@ export function summaryScreen(s: RunSummary, d: Debrief): HTMLElement {
   const items = rows.map((r) => `<div class="item">${line(esc(r.spec.dish), r.delivered ? money(r.pay) : STAMP_WORDS[r.outcome].toUpperCase(), r.delivered ? '' : 'bad')}<div class="sub">${stars(r.stars)}<span>${r.delivered ? `tip ${money(r.tip)}${r.multiplier > 1.04 ? `, x${r.multiplier.toFixed(1)}` : ''}` : 'no pay'}</span></div></div>`).join('');
   const paid = s.results.reduce((n, r) => n + r.pay, 0), other = s.earnings - paid, up = s.ratingAfter - s.ratingBefore;
   return el(`<div class="summary screen">
-    <div class="col c-receipt"><div class="slot"></div><div class="roll"><div class="receipt" data-k="receipt"><div class="paper-in">
+    <div class="col c-receipt"><div class="slot"></div><div class="feed"><div class="roll"><div class="receipt" data-k="receipt"><div class="paper-in">
       <header>${sMark()}<div><b>Sijjy</b><span>${MODE_WORDS[s.mode][0]}, ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span></div><span>${clock(s.time)}</span></header>
       ${more.length ? line(`${more.length} earlier orders`, money(more.reduce((n, r) => n + r.pay, 0)), 'item') : ''}${items || '<div class="none">No orders delivered</div>'}
       ${other > 0 ? line(`${s.stats.wrecks} ${s.stats.wrecks === 1 ? 'wreck' : 'wrecks'} caused`, money(other), 'item') : ''}
       <div class="rule"></div>${line('Best multiplier', `x${s.stats.bestMultiplier.toFixed(1)}`)}${line('Close calls', String(s.stats.nearMisses))}
       ${line('Rider rating', `${s.ratingBefore.toFixed(1)} \u2192 ${s.ratingAfter.toFixed(1)}`, up < -0.04 ? 'bad' : '')}
       <div class="total" data-k="total"><small>Rs</small>${money(s.earnings)}</div>
-    </div></div></div>${s.isBest ? '<div class="stamp pink newbest" data-k="newbest">New best</div>' : ''}</div>
+    </div></div></div>${s.isBest ? '<div class="stamp pink newbest" data-k="newbest"><span>New best</span></div>' : ''}</div></div>
     <div class="col c-mid">
       <div class="cause ${c.tone}" data-k="cause"><div class="paper-in"><div class="form-name"><span>${c.form}</span><span>No. ${String(Math.abs(Math.round(s.time * 97)) % 9000 + 1000)}</span></div><h1>${c.title}</h1><p>${esc(c.body)}</p><dl>${c.rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl></div></div>
       <h3>What they said</h3><div class="cards" data-k="cards">${reviewCards(s)}</div>

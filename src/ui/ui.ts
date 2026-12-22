@@ -40,7 +40,7 @@ export class UI {
 
   constructor(private root: HTMLElement, private ctx: GameCtx, input: Input, private store: Store, private actions: UiActions) {
     const coarse = matchMedia('(pointer: coarse)').matches;
-    this.base = el(`<div class="ofd${coarse ? ' coarse' : ''}"><svg class="defs" aria-hidden="true"><filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".5" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -11 7.2"/><feComposite in="d" in2="" operator="in"/></filter></svg><canvas class="frame"></canvas><canvas class="wash"></canvas><div class="layer"></div></div>`);
+    this.base = el(`<div class="ofd${coarse ? ' coarse' : ''}"><svg class="defs" aria-hidden="true"><filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".3" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -10 6.9"/><feComposite in="d" in2="" operator="in"/></filter></svg><canvas class="frame"></canvas><canvas class="wash"></canvas><div class="layer"></div></div>`);
     root.replaceChildren(this.base);
     this.frame = this.base.querySelector('.frame')!; this.wash = this.base.querySelector('.wash')!; this.layer = this.base.querySelector('.layer')!;
     this.base.style.setProperty('--torn', torn(26, 5, 7)); this.base.style.setProperty('--zig', zig(34));
@@ -68,6 +68,7 @@ export class UI {
     const w = innerWidth, h = innerHeight;
     const rem = Math.max(16, Math.min(28, h * 0.0174, w * 0.0116));
     document.documentElement.style.fontSize = `${rem}px`;
+    this.base.style.setProperty('--fit', String(Math.max(1, Math.min(1.6, h / rem / 45, w / rem / 79))));
     this.hud.resize(w, h, rem);
     // The damage frame: red dots that swell toward the edge of the sheet.
     halftone(this.frame, Math.round(w / 1.5), Math.round(h / 1.5), '#e8342f', 9, (u, v) => { const e = Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) * 2; return (e - 0.8) * 4.6 * (0.75 + 0.25 * Math.sin((u + v) * 40)); });
@@ -82,10 +83,10 @@ export class UI {
     if (!kind) return;
     const W = innerWidth, H = innerHeight, narrow = W < 700, s = 1;
     const ink = '#2a2050', cream = '#fff1d8';
-    if (kind === 'title') halftone(this.wash, W * s, H * s, cream, 11, narrow ? (_u, v) => 1.25 - v * 0.55 : (u, v) => Math.max(1.5 - u * 2.7 - v * 0.12, (v - 0.93) * 14));
+    if (kind === 'title') halftone(this.wash, W * s, H * s, cream, 11, narrow ? (_u, v) => 1.25 - v * 0.55 : (u, v) => 1 - (u - 0.375 + (v - 0.5) * 0.09) * 5);
     else if (kind === 'picker') halftone(this.wash, W * s, H * s, ink, 11, (_u, v) => 0.12 + v * 1.05);
     else if (kind === 'pause') halftone(this.wash, W * s, H * s, ink, 11, () => 0.62);
-    else halftone(this.wash, W * s, H * s, ink, 11, (u, v) => 0.93 + Math.abs(u - 0.5) * 0.4 + v * 0.1);
+    else halftone(this.wash, W * s, H * s, ink, 11, (u, v) => narrow ? 1 : 0.62 + Math.min(1, Math.max(0, (u - 0.3 + v * 0.06) / 0.3)) * 0.42);
   }
 
   private open(screen: Screen, node: HTMLElement | null, wash: string): void {
@@ -191,7 +192,7 @@ export class UI {
     // The receipt feeds out in jerks, one line at a time.
     k.receipt.animate([{ transform: 'translateY(-100%)' }, { transform: 'none' }], { duration: this.ctx.settings.reducedMotion ? 1 : 900, easing: 'steps(14, end)', fill: 'backwards' });
     play(k.total, [{ transform: 'scale(2.2) rotate(-7deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220, 'cubic-bezier(.5,0,.9,.6)', 900);
-    if (k.newbest) play(k.newbest, [{ transform: 'rotate(26deg) scale(2.8)', opacity: 0 }, { transform: 'rotate(11deg) scale(1)', opacity: 1 }], 220, 'cubic-bezier(.5,0,.9,.6)', 1150);
+    if (k.newbest) play(k.newbest, [{ transform: 'rotate(-24deg) scale(2.8)', opacity: 0 }, { transform: 'rotate(-8deg) scale(1)', opacity: 1 }], 220, 'cubic-bezier(.5,0,.9,.6)', 1150);
     n.querySelectorAll('.cards .review').forEach((e, i) => play(e, [{ transform: 'translateY(2rem) rotate(5deg)', opacity: 0 }, { transform: `rotate(${i % 2 ? 0.8 : -0.8}deg)`, opacity: 1 }], 300, SPRING, 260 + i * 110));
     n.querySelectorAll('.grudge').forEach((e, i) => play(e, [{ transform: 'translateX(3rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], 300, SPRING, 380 + i * 110));
   }

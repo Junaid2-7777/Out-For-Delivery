@@ -13,7 +13,7 @@ const RING = 2 * Math.PI * 27;
 const MAX_ARROWS = 7;
 
 interface Slip { root: HTMLElement; k: Refs; order: ActiveOrder }
-interface Arrow { root: HTMLElement; tip: HTMLElement; icon: HTMLElement; kind: ChaserKind | null; on: boolean }
+interface Arrow { root: HTMLElement; tip: HTMLElement; icon: HTMLElement; kind: ChaserKind | null; on: boolean; x: number; y: number }
 
 export class Hud {
   readonly root: HTMLElement;
@@ -48,7 +48,7 @@ export class Hud {
     for (let i = 0; i <= MAX_ARROWS; i++) {
       const a = el(`<div class="arrow${i ? '' : ' target'}"><div class="tip"></div><div class="disc">${i ? '' : bagIcon}</div>${i ? '' : '<b></b>'}</div>`);
       k.arrows.append(a);
-      this.arrows.push({ root: a, tip: a.children[0] as HTMLElement, icon: a.children[1] as HTMLElement, kind: null, on: false });
+      this.arrows.push({ root: a, tip: a.children[0] as HTMLElement, icon: a.children[1] as HTMLElement, kind: null, on: false, x: 0, y: 0 });
     }
     this.wire();
   }
@@ -79,6 +79,7 @@ export class Hud {
       this.event(e.reason, e.delta, e.delta >= 0 ? 'good' : 'bad');
       bump(k.disc, e.delta >= 0 ? 1.3 : 0.7);
     });
+    bus.on('bank', (e) => { if (riding()) this.event(['', 'Banked', 'Banked, kit refilled', 'Banked, scooter fixed'][e.tier] + ` +Rs ${e.bonus}`, 0, 'good'); });
     bus.on('popup', (e) => { if (riding()) this.event(e.text, 0, e.tone); });
     bus.on('playerHurt', (e) => {
       if (!riding()) return;
@@ -132,7 +133,7 @@ export class Hud {
     if (s) {
       this.slip = null;
       const good = r.outcome === 'perfect' || r.outcome === 'good';
-      const st = el(`<div class="stamp big ${good ? 'pink' : 'red'}">${STAMP_WORDS[r.outcome]}</div>`);
+      const st = el(`<div class="stamp thump ${good ? 'pink' : 'red'}"><span>${STAMP_WORDS[r.outcome]}</span></div>`);
       s.root.append(st); s.root.classList.add('stamped');
       play(st, [{ transform: 'translate(-50%,-50%) rotate(-22deg) scale(2.6)', opacity: 0 }, { transform: 'translate(-50%,-50%) rotate(-9deg) scale(1)', opacity: 1 }], 200, 'cubic-bezier(.5,0,.9,.6)');
       play(s.root, [{ transform: 'none' }, { transform: 'translateY(.4rem) rotate(1deg)' }, { transform: 'none' }], 160, OUT, 190);
@@ -232,13 +233,13 @@ export class Hud {
       cssVar(k.hold, '--c', r.upgrades.includes('thermal') ? 1 : r.multiplierHold);
     }
     const bust = playing && r.bust > 0.02;
-    flag(k.pull, 'on', bust);
+    flag(k.pull, 'on', bust); flag(k.hint, 'mute', bust);
     if (bust) { cssVar(k.bust, '--v', r.bust); k.pull.style.transform = `translate3d(${sx.toFixed(1)}px,${(sy + this.rem * 3.6).toFixed(1)}px,0) translateX(-50%)`; }
     this.pointers(camera, playing, sx, sy, route);
     if (this.hint >= 0 && playing) this.teach(route, dt);
     flag(this.root, 'over', r.phase === 'ending' || r.phase === 'summary');
     if (r.phase === 'ending' && this.cause && !k.slam.firstChild) {
-      const w = el(`<div class="stamp huge red">${{ busted: 'Busted', wrecked: 'Wrecked', deactivated: 'Deactivated', quit: 'Clocked out' }[this.cause] ?? ''}</div>`);
+      const w = el(`<div class="stamp huge red"><span>${{ busted: 'Busted', wrecked: 'Wrecked', deactivated: 'Deactivated', quit: 'Clocked out' }[this.cause] ?? ''}</span></div>`);
       k.slam.append(w); play(w, [{ transform: 'rotate(-14deg) scale(3)', opacity: 0 }, { transform: 'rotate(-5deg) scale(1)', opacity: 1 }], 220, 'cubic-bezier(.5,0,.9,.6)');
     }
   }
@@ -300,9 +301,18 @@ export class Hud {
     const top = this.slip ? this.slip.root.offsetHeight + R * 3.4 : 0;
     if (ax < R * 22 && ay < top) { if (ax > R * 11) ax = R * 22; else ay = top; }
     if (ax > this.w - R * 13 && ay < R * 8.5) { if (ax < this.w - R * 6) ax = this.w - R * 13; else ay = R * 8.5; }
-    if (Math.abs(ax - this.w / 2) < R * 10 && ay < R * 6) ay = R * 6.4;
+    if (Math.abs(ax - this.w / 2) < R * 10 && ay < R * 6) ay = R * 8.2;
     if (ax < R * 17 && ay > this.h - R * 8.5) { if (ax > R * 8) ax = R * 17; else ay = this.h - R * 8.5; }
     if (ax > this.w - R * 13 && ay > this.h - R * 9) { if (ax < this.w - R * 6) ax = this.w - R * 13; else ay = this.h - R * 9; }
+    if (this.hint >= 0 && Math.abs(ax - this.w / 2) < R * 10 && ay > this.h - R * 7) ay = this.h - R * 7;
+    // Marks that would pile up fan out along their edge.
+    const flat = ay < R * 9 || ay > this.h - R * 9;
+    for (const b of this.arrows) {
+      if (b === a) break;
+      if (!b.on || Math.abs(b.x - ax) + Math.abs(b.y - ay) > R * 3) continue;
+      if (flat) ax = b.x + (ax >= b.x ? R * 3.1 : -R * 3.1); else ay = b.y + (ay >= b.y ? R * 3.1 : -R * 3.1);
+    }
+    a.x = ax; a.y = ay;
     a.root.style.transform = `translate3d(${ax.toFixed(1)}px,${ay.toFixed(1)}px,0) scale(${k.toFixed(2)})`;
     a.tip.style.transform = `rotate(${Math.atan2(uy, ux).toFixed(2)}rad)`;
     if (!a.on) { a.on = true; a.root.classList.add('on'); }
