@@ -438,7 +438,9 @@ Nothing here makes the rider stronger, and nothing delays a restart.
   start with a Rs 100 joining bonus on it. Twelve levels alternate paint (eight
   liveries, all with the pink S) and pocket items: start the shift holding
   biscuits, a decoy or a bone, or with the handbrake turn. A prize is put on
-  at once, and the Garage on the title changes it. Each pocket item brings a toy
+  at once, and the Garage on the title changes it: a shelf of tins
+  and toys beside the real scooter on a turntable, wearing whatever tin is
+  looked at, won or not. Each pocket item brings a toy
   everyone can see: a paper kite in tow, drifts that print rangolis, a nodding dog
   on the box, or ribbons. Restarting mid-run still
   keeps the money. Prices are in `src/play/progress.ts`.
