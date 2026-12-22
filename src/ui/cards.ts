@@ -48,7 +48,7 @@ export function garagePanel(store: Store, changed: () => void, back: () => void)
   const root = el(`<div class="shop"><div class="sh-toy"><h2>Garage</h2><div class="loyal">${loyaltyCard(cardState(d.lifetime), 0, `<span>Rs ${money(d.lifetime)} earned</span>`)}</div><div class="sh-stage"></div><div class="sh-tag"></div></div>
     <div class="sh-wall"><h3>Paint</h3>${shelf(paints.slice(0, 4))}${shelf(paints.slice(4))}<h3>Toys</h3>${shelf(pockets)}<button tabindex="-1" data-k="back" class="big small sh-done">Done</button></div></div>`);
   const tins = [...root.querySelectorAll<HTMLElement>('.tin')], done = root.querySelector<HTMLElement>('[data-k=back]')!, tag = root.querySelector<HTMLElement>('.sh-tag')!, all = [...paints, ...pockets];
-  root.prepend(sheetCanvas({ slab: '#ffae1f', ground: '#9fd8b8', dots: '#6fbf9b' }, 0.5, 0.4, 0.05));
+  root.prepend(sheetCanvas({ slab: '#ffae1f', ground: '#9fd8b8', dots: '#6fbf9b' }, 0.455, 0.355, 0.045));
   let look: Unlock = all.find((u) => u.id === worn())!, said = '';
   root.querySelector('.sh-stage')!.append(turntable(() => (look.kind === 'paint' ? look.id : worn()), worn, isCalm()));
   const paint = () => {
