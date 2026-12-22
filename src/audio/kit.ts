@@ -36,7 +36,38 @@ export interface NoiseOpts { type?: BiquadFilterType; f: number; to?: number; q?
 
 export class Kit {
   readonly noise: AudioBuffer;
-  constructor(readonly ac: Ctx) { this.noise = noiseBuffer(ac); }
+  private baked = new Map<string, AudioBuffer | null>(); private queue: (() => void | Promise<void>)[] = []; private busy = false; private live: boolean;
+  constructor(readonly ac: Ctx, noise?: AudioBuffer) { this.noise = noise ?? noiseBuffer(ac); this.live = !(ac instanceof OfflineAudioContext); }
+
+  /**
+   * A sound used over and over. The first time it is played from its parts; meanwhile an
+   * idle moment prints it to a buffer, and from then on it costs a single node.
+   */
+  hit(key: string, sec: number, out: AudioNode, t: number, g: number, make: (k: Kit, o: AudioNode, t: number) => void, rate = 1): void {
+    const b = this.baked.get(key); if (b) { this.play(out, t, b, g, rate); return; }
+    const o = this.ac.createGain(); o.gain.value = g; o.connect(out); make(this, o, t);
+    if (!this.live) return;
+    setTimeout(() => o.disconnect(), Math.max(0, t - this.ac.currentTime + sec) * 1000 + 300);
+    if (b === undefined && this.baked.size < 420) {
+      this.baked.set(key, null);
+      this.later(async () => {
+        const sr = this.ac.sampleRate, oc = new OfflineAudioContext(1, Math.ceil(sr * sec), sr);
+        make(new Kit(oc, this.noise), oc.destination, 0);
+        const r = await oc.startRendering().catch(() => null); if (r) this.baked.set(key, r); else this.baked.delete(key);
+      });
+    }
+  }
+  /** One job per idle moment; never during a busy frame. */
+  later(job: () => void | Promise<void>): void { this.queue.push(job); if (!this.busy) { this.busy = true; this.idle(); } }
+  private idle(): void {
+    const go = async () => { const j = this.queue.shift(); if (!j) { this.busy = false; return; } try { await j(); } catch { /* the sound stays unprinted */ } this.idle(); };
+    const w = globalThis as { requestIdleCallback?: (f: () => void, o: { timeout: number }) => void };
+    if (w.requestIdleCallback) w.requestIdleCallback(() => void go(), { timeout: 700 }); else setTimeout(() => void go(), 24);
+  }
+  play(out: AudioNode, t: number, b: AudioBuffer, g: number, rate = 1): void {
+    const s = this.ac.createBufferSource(), v = this.ac.createGain(); s.buffer = b; s.playbackRate.value = rate; v.gain.value = g;
+    s.connect(v).connect(out); s.start(t); s.onended = () => { s.disconnect(); v.disconnect(); };
+  }
 
   /** Every envelope starts and ends at silence, so nothing clicks. */
   env(g: AudioParam, t: number, level: number, a: number, hold: number, d: number): number {
