@@ -362,7 +362,7 @@ export class Director implements System {
       k.cx = x / n; k.cz = z / n; k.vx = vx / n; k.vz = vz / n;
       k.chaseT += dt; k.lostT = sees ? 0 : k.lostT + dt;
       const leash = k.land.r * (k.tactic === 'long_leash' ? 1.6 : 1), out = Math.hypot(k.cx - k.land.x, k.cz - k.land.z) > leash;
-      if ((k.opener ? k.chaseT > D.openerTime : out || k.chaseT > 20) || k.lostT > 3 || near > 60 || k.bites >= (k.opener ? 2 : 3)) {
+      if ((k.opener ? k.chaseT > D.openerTime : out || k.chaseT > 20) || k.lostT > (k.opener ? 6 : 3) || near > (k.opener ? 95 : 60) || k.bites >= (k.opener ? 2 : 3)) {
         let first: Agent | null = null;
         for (const a of this.agents) if (a.packId === k.id && a.state === 'chase') { a.state = 'return'; a.age = 0; first ??= a; }
         k.awakeNow = false; k.wakeCd = 7; k.pressing = false;
