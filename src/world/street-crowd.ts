@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fit } from '../render/camera';
 import { applyPrint } from '../render/print';
 import { castCoarse, coarse } from '../render/models-lod';
 import { BONES, buildKit, type KitKey } from '../render/models-kit';
@@ -93,8 +94,9 @@ export class Crowd {
 
   draw(list: readonly Walker[], cx: number, cz: number): void {
     for (const k of this.meshes) k.mesh.count = 0;
+    const tall = fit(window.innerWidth / window.innerHeight); // an upright phone sees twice as far up the street
     for (const w of list) {
-      if (!w.shown || Math.abs(w.x - cx) > 62 || w.z - cz > 34 || w.z - cz < -48) continue;
+      if (!w.shown || Math.abs(w.x - cx) > 62 || w.z - cz > 34 * tall || w.z - cz < -48 * tall) continue;
       const k = this.meshes[w.look], i = k.mesh.count++;
       this.e.set(w.tilt, w.h, w.roll); this.q.setFromEuler(this.e);
       // Turn about the hips, not the soles.

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GameCtx } from '../types';
 import { propGeometry, type PropKind } from '../render/models';
 import { castCoarse, withCoarse } from '../render/models-lod';
+import { fit } from '../render/camera';
 import { printMaterial } from '../render/print';
 import { Rng } from '../game/rng';
 import { clamp } from '../game/math';
@@ -244,8 +245,9 @@ export class Furniture {
   /** carried: x, y, z, lean for umbrellas in people's hands. */
   draw(cx: number, cz: number, carried: readonly { x: number; y: number; z: number; roll: number }[]): void {
     for (const m of this.meshes.values()) m.count = 0;
+    const tall = fit(window.innerWidth / window.innerHeight);
     for (const p of this.props) {
-      if (!p.on || Math.abs(p.x - cx) > 60 || p.z - cz > 30 || p.z - cz < -46) continue;
+      if (!p.on || Math.abs(p.x - cx) > 60 || p.z - cz > 30 * tall || p.z - cz < -46 * tall) continue;
       const m = this.meshes.get(p.kind)!; p.m.toArray(m.instanceMatrix.array as Float32Array, m.count++ * 16);
     }
     const u = this.meshes.get('umbrella')!;

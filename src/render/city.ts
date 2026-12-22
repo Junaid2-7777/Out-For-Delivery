@@ -21,7 +21,8 @@ export class City {
     const L = new Layers(), signs = new SignAtlas(), words = new WordAtlas();
     const b = new Buildings(map, L, signs);
     buildGround(map, L, words); buildProps(map, L, b, signs); buildDistricts(map, L, signs); this.signals = new Signals(map, L);
-    this.bake(L.ground.split(110), printMaterial(), false);
+    // A hair off white, so the ground never shares a material with instanced props: every swap between the two makes three.js look its program up again.
+    this.bake(L.ground.split(110), printMaterial({ color: 0xfffffd }), false);
     this.blocks(L);
     this.bake(L.leaf, leafMaterial(), true);
     this.bake(L.glow, glowMaterial(signs.texture), false);

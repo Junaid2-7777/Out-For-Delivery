@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 import type { Chaser, GameCtx, Vehicle } from '../types';
 import { angleDelta, clamp, lerp, lerpAngle } from '../game/math';
+import { fit } from './camera';
 import { makeRig, REST_POSE, type Rig, type RigKind, type RigPose } from './models';
 
 interface View { rig: Rig; pose: RigPose; used: boolean; h: number }
+
+/** Metres from the point the camera leads to, beyond which nobody can see a body or its shadow. An upright screen looks farther up and down the street. */
+const FAR_X = 75, FAR_Z = 66;
 
 const CHASER_RIG: Record<Chaser['kind'], RigKind> = { dogs: 'dog', cop: 'cop', uncle: 'uncle', rival: 'rival' };
 
@@ -28,12 +32,13 @@ export class ActorViews {
     // Blink through the grace period after a hit.
     r.visible = p.invuln <= 0 || !p.alive || Math.floor(p.invuln * 14) % 2 === 0;
 
+    this.fx = p.x + p.vx * 0.62; this.fz = p.z + p.vz * 0.62; this.farZ = FAR_Z * fit(window.innerWidth / window.innerHeight);
     for (const v of this.views.values()) v.used = false;
     for (const c of ctx.chasers) this.chaser(ctx, c, a, dt);
     for (const v of ctx.vehicles) this.vehicle(v, a, dt);
     for (const [k, v] of this.views) {
       if (v.used) continue;
-      v.rig.root.visible = false;
+      v.rig.root.removeFromParent(); // hidden is not enough: three.js still walks every bone of a hidden rig
       const key = this.keys.get(k)!;
       const list = this.pool.get(key) ?? [];
       list.push(v.rig); this.pool.set(key, list);
@@ -42,13 +47,18 @@ export class ActorViews {
   }
 
   private keys = new Map<object, string>();
+  private fx = 0; private fz = 0; private farZ = FAR_Z;
+  /** Sleeping packs and distant traffic leave the scene until they matter: no pose, no bones, no matrices. */
+  private far(v: View, b: { x: number; z: number }): boolean {
+    const out = Math.abs(b.x - this.fx) > FAR_X || Math.abs(b.z - this.fz) > this.farZ, root = v.rig.root;
+    if (out) { if (root.parent) root.removeFromParent(); } else if (!root.parent) this.group.add(root);
+    return out;
+  }
   private get(o: object, kind: RigKind, colour: number | undefined, h: number): View {
     let v = this.views.get(o);
     if (!v) {
       const key = `${kind}-${colour ?? ''}`;
       const rig = this.pool.get(key)?.pop() ?? makeRig(kind, colour);
-      rig.root.visible = true;
-      if (!rig.root.parent) this.group.add(rig.root);
       v = { rig, pose: { ...REST_POSE }, used: true, h };
       this.views.set(o, v); this.keys.set(o, key);
     }
@@ -59,6 +69,7 @@ export class ActorViews {
   private chaser(ctx: GameCtx, c: Chaser, a: number, dt: number): void {
     if (c.dead) return;
     const v = this.get(c, CHASER_RIG[c.kind], undefined, c.h);
+    if (this.far(v, c)) { v.h = c.h; return; }
     this.place(v, c, a); v.rig.root.position.y = Math.max(v.rig.root.position.y, ctx.map.groundY(c.x, c.z));
     const fx = Math.sin(c.h), fz = Math.cos(c.h), f = c.vx * fx + c.vz * fz, s = c.vx * -fz + c.vz * fx;
     const turn = dt > 0 ? -angleDelta(v.h, c.h) / dt : 0; v.h = c.h;
@@ -72,6 +83,7 @@ export class ActorViews {
 
   private vehicle(b: Vehicle, a: number, dt: number): void {
     const v = this.get(b, b.kind, b.colour, b.h);
+    if (this.far(v, b)) { v.h = b.h; return; }
     this.place(v, b, a);
     const turn = dt > 0 ? -angleDelta(v.h, b.h) / dt : 0; v.h = b.h;
     v.pose.speed = b.speed; v.pose.steer = clamp(turn, -1, 1); v.pose.lean = v.pose.steer * 0.12;
