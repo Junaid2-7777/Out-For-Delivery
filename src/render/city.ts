@@ -1,25 +1,34 @@
 import * as THREE from 'three';
 import type { GameCtx } from '../types';
-import { WorldMap, TILE, HALF_W, HALF_H } from '../world/map';
-import { COLOURS } from '../game/config';
+import type { WorldMap } from '../world/map';
+import { Buildings } from './city-buildings';
+import { Layers, SignAtlas, WordAtlas, glowMaterial, leafMaterial, type Geo } from './city-geo';
+import { buildGround } from './city-ground';
+import { Birds, makeClouds, makeSea } from './city-life';
+import { buildProps } from './city-props';
 import { printMaterial } from './print';
 
 /** Builds the whole static city once, and animates the few parts that move. */
 export class City {
   readonly group = new THREE.Group();
+  private birds = new Birds();
   constructor(map: WorldMap) {
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(HALF_W * 2, HALF_H * 2).rotateX(-Math.PI / 2), printMaterial({ vertexColors: false, color: COLOURS.asphalt }));
-    ground.receiveShadow = true;
-    this.group.add(ground);
-    for (const b of map.boxes) {
-      if (!b) continue;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(b.x1 - b.x0, 6, b.z1 - b.z0), printMaterial({ vertexColors: false, color: COLOURS.peach, cutout: true }));
-      m.position.set((b.x0 + b.x1) / 2, 3, (b.z0 + b.z1) / 2);
-      m.castShadow = m.receiveShadow = true;
-      this.group.add(m);
-    }
-    void TILE;
+    const L = new Layers(), signs = new SignAtlas(), words = new WordAtlas();
+    const b = new Buildings(map, L, signs);
+    buildGround(map, L, words); buildProps(map, L, b);
+    this.bake([L.ground], printMaterial(), false);
+    this.bake(L.solid, printMaterial({ cutout: true }), true);
+    this.bake(L.leaf, leafMaterial(), true);
+    this.bake(L.glow, glowMaterial(signs.texture), false);
+    this.bake([L.decal], printMaterial({ map: words.texture, transparent: true }), false);
+    this.group.add(makeSea(), makeClouds(), this.birds.mesh);
   }
-  /** Called once per rendered frame. */
-  update(_ctx: GameCtx, _dt: number): void {}
+  private bake(list: Geo[], m: THREE.Material, cast: boolean): void {
+    for (const g of list) {
+      if (!g.tris) continue;
+      const mesh = new THREE.Mesh(g.build(), m); mesh.castShadow = cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; this.group.add(mesh);
+    }
+  }
+  /** Called once per rendered frame. Sea, cloth, leaves and clouds run on the shared shader clock. */
+  update(ctx: GameCtx, dt: number): void { this.birds.update(dt, ctx.player.x, ctx.player.z); }
 }
