@@ -110,6 +110,8 @@ export function ramps(map: WorldMap, L: Layers): void {
     for (let i = 0; i < n; i++) { const a = -k.len + (i * k.len) / n, b = a + k.len / n; s.quad([-w, Y(b), b], [w, Y(b), b], [w, Y(a), a], [-w, Y(a), a], i === n - 1 ? DARK : i % 2 ? lo : hi); }
     for (const e of [-1, 1]) e > 0 ? s.tri([w, 0, -k.len], [w, k.rise, 0], [w, 0, 0], side) : s.tri([-w, 0, -k.len], [-w, 0, 0], [-w, k.rise, 0], side);
     s.quad([-w, 0, k.back], [w, 0, k.back], [w, k.rise, 0], [-w, k.rise, 0], side);
+    lit.quad([-w, Y(0) + 0.03, 0], [w, Y(0) + 0.03, 0], [w, Y(-0.4) + 0.03, -0.4], [-w, Y(-0.4) + 0.03, -0.4], LIT); // the lip and both edges glow, so the whole wedge shows after dark
+    for (const e of [-w, w - 0.22]) lit.quad([e, Y(-0.4) + 0.03, -0.4], [e + 0.22, Y(-0.4) + 0.03, -0.4], [e + 0.22, 0.03, -k.len], [e, 0.03, -k.len], LIT);
     for (const o of [-4.2, -2.3]) { const y = (t: number) => Y(t) + 0.03; for (const e of [-1, 1]) { const q: V[] = [[0, y(o + 1.3), o + 1.3], [e * 1.6, y(o), o], [e * 1.6, y(o - 0.75), o - 0.75], [0, y(o + 0.55), o + 0.55]]; e > 0 ? lit.quad(q[0], q[1], q[2], q[3], arrow) : lit.quad(q[3], q[2], q[1], q[0], arrow); } }
     s.at(0, 0, 0); lit.at(0, 0, 0);
     const f = L.l(k.x, k.z).at(k.x, 0, k.z, k.h).sway(1, 2.6, 0.12); // a flag each side, so a kicker reads from a block away
