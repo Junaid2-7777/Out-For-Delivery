@@ -12,7 +12,8 @@ import { AMBIENT, CUSTOMERS, People } from './street-people';
 import { Furniture } from './street-props';
 import { HAZARDS } from './traffic-lanes';
 import type { RailVehicle } from './traffic';
-import { hyp } from '../game/math';
+import { hyp, lerp, lerpAngle } from '../game/math';
+import { FRAME } from './frame';
 
 /** Kerbside spots where a cow would plausibly decide to live. */
 const COW_SPOTS: readonly (readonly [number, number, number])[] = [
@@ -119,8 +120,9 @@ export class StreetLife implements System {
     const mx = this.cow.x - cx, mz = this.cow.z - cz; c.visible = Math.abs(across(mx, mz)) < 60 && Math.abs(downward(mx, mz)) < 50;
     this.cowPose.alert = ctx.time - this.cowAt < 1.2 ? 1 : 0;
     if (c.visible) this.cowRig!.update(this.cowPose, dt);
+    const nose = this.trainZ - this.trainDir * TRAIN.speed * (1 - FRAME.mix) / CFG.sim.hz;
     for (let i = 0; i < this.coaches.length; i++) {
-      const r = this.coaches[i], z = this.trainZ + (i - (TRAIN.coaches - 1) / 2) * TRAIN.pitch * -this.trainDir;
+      const r = this.coaches[i], z = nose + (i - (TRAIN.coaches - 1) / 2) * TRAIN.pitch * -this.trainDir;
       r.root.visible = this.trainOn && Math.abs(z - TRAIN.mid) < TRAIN.reach - 9 && Math.abs(downward(TRAIN.x - cx, z - cz)) < 75 && Math.abs(across(TRAIN.x - cx, z - cz)) < 75;
       if (!r.root.visible) continue;
       r.root.position.set(TRAIN.x, TRAIN.y, z); r.root.rotation.y = this.trainDir > 0 ? 0 : Math.PI; r.update(this.trainPose, dt);
@@ -136,23 +138,25 @@ export class StreetLife implements System {
     this.lamps!.setMatrixAt(n, m); this.lamps!.setColorAt(n, ink);
     return n + 1;
   }
-  private v3 = new THREE.Vector3();
+  private v3 = new THREE.Vector3(); private at = { x: 0, y: 0, z: 0 };
 
   /** Brake lamps, indicators and horn marks for every vehicle in shot: one draw call. */
   private light(ctx: GameCtx, cx: number, cz: number): void {
     let n = 0;
-    const flash = (ctx.time * 2.6) % 1 < 0.55, ink = this.lampInk;
+    const flash = (ctx.time * 2.6) % 1 < 0.55, ink = this.lampInk, at = this.at, a = FRAME.mix;
     for (const v of ctx.vehicles as RailVehicle[]) {
+      if (!v.brake && !v.blink && v.honk <= 0) continue;
       const down = downward(v.x - cx, v.z - cz);
       if (Math.abs(across(v.x - cx, v.z - cz)) > 60 || down > 32 || down < -48) continue;
-      const [rear, front, half, up] = LAMPS[v.kind], fx = Math.sin(v.h), fz = Math.cos(v.h), two = half > 0.2;
-      if (v.brake && v.kind !== 'cyclist') for (let s = two ? -1 : 1; s <= 1; s += 2) n = this.box(n, v, fx, fz, rear, two ? s * half : 0, up, two ? 0.34 : 0.22, 0.2, 0.12, ink.red);
+      const [rear, front, half, up] = LAMPS[v.kind], h = lerpAngle(v.ph, v.h, a), fx = Math.sin(h), fz = Math.cos(h), two = half > 0.2;
+      at.x = lerp(v.px, v.x, a); at.y = lerp(v.py, v.y, a); at.z = lerp(v.pz, v.z, a); // bolted to the body as it is drawn
+      if (v.brake && v.kind !== 'cyclist') for (let s = two ? -1 : 1; s <= 1; s += 2) n = this.box(n, at, fx, fz, rear, two ? s * half : 0, up, two ? 0.34 : 0.22, 0.2, 0.12, ink.red);
       if (v.blink && flash && v.kind !== 'cyclist') for (let s = -1; s <= 1; s += 2) {
         if (v.blink !== 2 && s !== v.blink) continue;
         const o = s * (half + (two ? 0.2 : 0.3));
-        n = this.box(n, v, fx, fz, rear + 0.1, o, up + 0.12, 0.2, 0.2, 0.2, ink.amber); n = this.box(n, v, fx, fz, front - 0.1, o, up + 0.12, 0.2, 0.2, 0.2, ink.amber);
+        n = this.box(n, at, fx, fz, rear + 0.1, o, up + 0.12, 0.2, 0.2, 0.2, ink.amber); n = this.box(n, at, fx, fz, front - 0.1, o, up + 0.12, 0.2, 0.2, 0.2, ink.amber);
       }
-      if (v.honk > 0) { const k = 1 - v.honk / 0.35; for (let s = -1; s <= 1; s++) n = this.box(n, v, fx, fz, front + 0.7 + k * 0.7, s * (0.45 + k * 0.35), up + 0.5, 0.11, 0.11, 0.75 * (1 - k * 0.6), ink.cream, s * 0.55); }
+      if (v.honk > 0) { const k = 1 - v.honk / 0.35; for (let s = -1; s <= 1; s++) n = this.box(n, at, fx, fz, front + 0.7 + k * 0.7, s * (0.45 + k * 0.35), up + 0.5, 0.11, 0.11, 0.75 * (1 - k * 0.6), ink.cream, s * 0.55); }
     }
     const b = this.people!.ball;
     if (this.people!.match) {

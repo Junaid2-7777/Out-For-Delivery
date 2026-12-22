@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GameCtx } from '../types';
 import type { FlowField } from '../world/flow';
+import { FRAME } from '../world/frame';
 import { CFG, COLOURS } from '../game/config';
 import { clamp, damp, lerp } from '../game/math';
 import { VIEW } from '../game/view';
@@ -157,7 +158,7 @@ export class Markers {
       } else if (c.kind === 'uncle' && c.state === 'chase' && c.alert > 0.9) {
         charging = true; this.lane = Math.min(1, this.lane + dt * 8);
         const L = 12 * this.lane, s = Math.sin(c.h), k = Math.cos(c.h);
-        this.ground.add(M.lane, FLAT, c.x + s * (L + 2), 0.05, c.z + k * (L + 2), c.h, 1.5, L, 0, RED, RED, 0.9 * this.lane);
+        this.ground.add(M.lane, FLAT, lerp(c.px, c.x, FRAME.mix) + s * (L + 2), 0.05, lerp(c.pz, c.z, FRAME.mix) + k * (L + 2), c.h, 1.5, L, 0, RED, RED, 0.9 * this.lane);
       }
     }
     if (!charging) this.lane = 0;

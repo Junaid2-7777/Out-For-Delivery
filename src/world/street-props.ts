@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { GameCtx } from '../types';
 import { propGeometry, type PropKind } from '../render/models';
 import { castCoarse, withCoarse } from '../render/models-lod';
-import { fit } from '../render/camera';
+import { FRAME } from './frame';
 import { across, downward } from '../game/view';
 import { printMaterial } from '../render/print';
 import { Rng } from '../game/rng';
@@ -274,7 +274,7 @@ export class Furniture {
   /** carried: x, y, z, lean for umbrellas in people's hands. */
   draw(cx: number, cz: number, carried: readonly { x: number; y: number; z: number; roll: number }[]): void {
     for (const m of this.meshes.values()) m.count = 0;
-    const tall = fit(window.innerWidth / window.innerHeight);
+    const tall = FRAME.tall;
     for (const p of this.props) {
       if (!p.on) continue;
       const dx = p.x - cx, dz = p.z - cz, down = downward(dx, dz);

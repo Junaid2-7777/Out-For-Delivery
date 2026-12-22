@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GameCtx } from '../types';
-import { smoothstep } from '../game/math';
+import { lerp, smoothstep } from '../game/math';
+import { FRAME } from '../world/frame';
 import { COLS, HALF_H, HALF_W, ROWS, TILE, colX, rowZ, type WorldMap } from '../world/map';
 import { PRINT } from './print';
 
@@ -58,19 +59,19 @@ export class Night {
     const pour = wet ?? (r.phase === 'title' || r.mode === 'free' ? 0 : smoothstep(RAIN[0], RAIN[0] + RAIN[2], t) * (1 - smoothstep(RAIN[1] - RAIN[2], RAIN[1], t)));
     PRINT.uWet.value = rain ? pour : 0;
     if (this.level < 0.01) return;
-    const L = PRINT.uLights.value;
+    const L = PRINT.uLights.value, a = FRAME.mix;
     L[0].set(x, z, h, 1);
     let i = 1;
     for (const c of ctx.chasers) {
       if (i >= 5) break;
       if (c.dead || c.kind === 'dogs' || Math.abs(c.x - x) > 60 || Math.abs(c.z - z) > 50) continue;
-      if (c.kind === 'cop') L[i++].set(c.x, c.z, c.h, Math.floor(ctx.time * 5) % 2 ? 2 : 3);
-      else if (c.state !== 'wrecked') L[i++].set(c.x, c.z, c.h, 1);
+      if (c.kind === 'cop') L[i++].set(lerp(c.px, c.x, a), lerp(c.pz, c.z, a), c.h, Math.floor(ctx.time * 5) % 2 ? 2 : 3);
+      else if (c.state !== 'wrecked') L[i++].set(lerp(c.px, c.x, a), lerp(c.pz, c.z, a), c.h, 1);
     }
     for (const v of ctx.vehicles) {
       if (i >= 8) break;
       if (Math.abs(v.x - x) > 48 || Math.abs(v.z - z) > 40) continue;
-      L[i++].set(v.x + Math.sin(v.h) * v.halfLen, v.z + Math.cos(v.h) * v.halfLen, v.h, 1);
+      L[i++].set(lerp(v.px, v.x, a) + Math.sin(v.h) * v.halfLen, lerp(v.pz, v.z, a) + Math.cos(v.h) * v.halfLen, v.h, 1);
     }
     while (i < 8) L[i++].w = 0;
     PRINT.uBeams.value.forEach((b, k) => b.set(Math.sin(L[k].z), Math.cos(L[k].z)));

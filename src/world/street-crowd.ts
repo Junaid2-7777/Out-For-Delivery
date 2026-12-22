@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fit } from '../render/camera';
+import { FRAME } from './frame';
 import { across, downward } from '../game/view';
 import { applyPrint } from '../render/print';
 import { castCoarse, coarse } from '../render/models-lod';
@@ -100,7 +100,7 @@ export class Crowd {
 
   draw(list: readonly Walker[], cx: number, cz: number): void {
     for (const k of this.meshes) k.mesh.count = 0;
-    const tall = fit(window.innerWidth / window.innerHeight); // an upright phone sees twice as far up the street
+    const tall = FRAME.tall; // an upright phone sees twice as far up the street
     for (const w of list) {
       const side = Math.abs(across(w.x - cx, w.z - cz)), down = downward(w.x - cx, w.z - cz);
       w.off = side > 70 || down > 34 * tall + 8 || down < -48 * tall - 8;

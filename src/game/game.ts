@@ -1,6 +1,7 @@
 import type { Chaser, ChaserKind, EndCause, GameCtx, ModeId, RunState, RunSummary, Settings, UpgradeId } from '../types';
 import { WorldMap } from '../world/map';
 import { FlowField } from '../world/flow';
+import { FRAME } from '../world/frame';
 import { Traffic } from '../world/traffic';
 import { StreetLife } from '../world/street';
 import { Director } from '../actors/director';
@@ -279,7 +280,7 @@ export class Game {
     const c = this.autopilot ? this.drive() : controls;
     while (this.acc >= STEP) { this.acc -= STEP; this.step(c); }
     this.strike();
-    this.alpha = this.acc / STEP;
+    this.alpha = FRAME.mix = this.acc / STEP;
     return dt;
   }
 
