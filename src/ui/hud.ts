@@ -23,7 +23,9 @@ const HEAT_INK = ['#ffae1f', '#ffae1f', '#f08a2c', '#e2603f', '#e8342f'];
 type Kind = 'desk' | 'port' | 'land';
 type Edge = 'l' | 'r' | 't' | 'b';
 
-interface Tab { root: HTMLElement; icon: HTMLElement; kind: ChaserKind | null; edge: Edge | ''; at: number }
+interface Tab { root: HTMLElement; icon: HTMLElement; kind: ChaserKind | null; edge: Edge | ''; at: number; /** whose tab this is, NaN when nobody's */ who: number }
+/** One tab per dog pack, one per any other chaser. */
+const whose = (c: Chaser): number => (c.kind === 'dogs' ? -2 - c.packId : c.id);
 
 export class Hud {
   readonly root: HTMLElement;
@@ -62,7 +64,7 @@ export class Hud {
     this.steps = [...k.heat.querySelectorAll<HTMLElement>('u')];
     for (let i = 0; i <= MAX_TABS; i++) {
       const a = el(i ? '<div class="arrow"><i class="tip"></i><i class="hd-ic"></i></div>' : '<div class="arrow target"><i class="tip"></i><i class="hd-ic"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4L34 33L20 26L6 33Z"/></svg></i><b></b></div>');
-      k.arrows.append(a); this.tabs.push({ root: a, icon: a.children[1] as HTMLElement, kind: null, edge: '', at: 0 });
+      k.arrows.append(a); this.tabs.push({ root: a, icon: a.children[1] as HTMLElement, kind: null, edge: '', at: 0, who: NaN });
     }
     this.calls = new Callouts(ctx, store, () => this.riding);
     k.cash.before(this.calls.late, this.calls.notices); k.pull.before(this.calls.strips);
@@ -320,6 +322,11 @@ export class Hud {
       if (slot < 0) { slot = 0; for (let i = 1; i < max; i++) if (nd[i] > nd[slot]) slot = i; }
       if (d < nd[slot]) { near[slot] = c; nd[slot] = d; }
     }
+    // A chaser still shown keeps the tab it had, so tabs do not trade places when the order changes.
+    for (let i = 0; i < max; i++) for (let j = 0; j < max; j++) {
+      const c = near[j];
+      if (c && whose(c) === this.tabs[i + 1].who) { near[j] = near[i]; near[i] = c; break; }
+    }
     const t = this.tabs[0], at = thief ?? (o ? (o.phase === 'toPickup' ? o.pickup : o.drop) : null);
     if (playing && at && this.place(t, camera, at.x, at.z, sx, sy, dt, thief ? 0 : 7.5)) {
       css(t.icon, 'transform', `rotate(${Math.atan2(across(at.x - p.x, at.z - p.z), -downward(at.x - p.x, at.z - p.z) * 0.84).toFixed(2)}rad)`);
@@ -328,6 +335,7 @@ export class Hud {
     } else this.off(t);
     for (let i = 0; i < MAX_TABS; i++) {
       const a = this.tabs[i + 1], c = near[i];
+      a.who = c ? whose(c) : NaN;
       if (!c || !this.place(a, camera, c.x, c.z, sx, sy, dt)) { this.off(a); continue; }
       if (a.kind !== c.kind) { a.kind = c.kind; a.icon.innerHTML = KIND_ICON[c.kind]; a.root.style.setProperty('--kc', KIND_COLOUR[c.kind]); }
     }
