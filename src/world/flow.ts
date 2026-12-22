@@ -13,10 +13,8 @@ export class FlowField {
 
   /** Recomputes only when the goal moves to another tile. */
   aim(x: number, z: number): void {
-    const c = this.map.col(x), r = this.map.row(z);
-    if (this.map.solid(c, r)) return;
-    const g = r * COLS + c;
-    if (g === this.goal) return;
+    const g = this.map.tileAt(x, z);
+    if (g < 0 || g === this.goal) return;
     this.goal = g;
     const { dist, queue } = this;
     dist.fill(1e9);
@@ -38,9 +36,8 @@ export class FlowField {
 
   /** Path distance in metres from a point to the goal. */
   metres(x: number, z: number): number {
-    const c = this.map.col(x), r = this.map.row(z);
-    if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return 1e9;
-    return this.dist[r * COLS + c] * TILE;
+    const i = this.map.tileAt(x, z);
+    return i < 0 ? 1e9 : this.dist[i] * TILE;
   }
 
   /**
@@ -48,8 +45,9 @@ export class FlowField {
    * the furthest tile centre still in a clear corridor, so paths cut corners.
    */
   next(x: number, z: number, out: { x: number; z: number }, ahead = 4): boolean {
-    let c = this.map.col(x), r = this.map.row(z);
-    if (this.map.solid(c, r) || this.dist[r * COLS + c] > 1e8) return false;
+    const i = this.map.tileAt(x, z);
+    if (i < 0 || this.dist[i] > 1e8) return false;
+    let c = i % COLS, r = (i / COLS) | 0;
     out.x = colX(c); out.z = rowZ(r);
     for (let n = 0; n < ahead; n++) {
       let best = this.dist[r * COLS + c], bc = c, br = r;

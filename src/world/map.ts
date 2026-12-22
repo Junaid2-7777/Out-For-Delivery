@@ -167,7 +167,21 @@ export class WorldMap {
   solid(c: number, r: number): boolean { return SOLID.has(this.char(c, r)); }
   col(x: number): number { return Math.floor((x + HALF_W) / TILE); }
   row(z: number): number { return Math.floor((z + HALF_H) / TILE); }
-  charAt(x: number, z: number): string { return this.char(this.col(x), this.row(z)); }
+  /**
+   * Index of the open tile a point belongs to. Standing on a building's kerb
+   * counts as the street beside it. Returns -1 deep inside a solid.
+   */
+  tileAt(x: number, z: number): number {
+    const c = this.col(x), r = this.row(z);
+    if (!this.solid(c, r)) return r * COLS + c;
+    const lx = x + HALF_W - c * TILE, lz = z + HALF_H - r * TILE, k = KERB + 0.05;
+    const w = lx < k ? -1 : lx > TILE - k ? 1 : 0, n = lz < k ? -1 : lz > TILE - k ? 1 : 0;
+    if (w && !this.solid(c + w, r)) return r * COLS + c + w;
+    if (n && !this.solid(c, r + n)) return (r + n) * COLS + c;
+    if (w && n && !this.solid(c + w, r + n)) return (r + n) * COLS + c + w;
+    return -1;
+  }
+  charAt(x: number, z: number): string { const i = this.tileAt(x, z); return i < 0 ? this.char(this.col(x), this.row(z)) : LAYOUT[(i / COLS) | 0][i % COLS]; }
   drivable(x: number, z: number): boolean { return !SOLID.has(this.charAt(x, z)); }
 
   surface(x: number, z: number): Surface {
@@ -180,7 +194,7 @@ export class WorldMap {
   }
 
   zone(x: number, z: number): ZoneId {
-    const c = this.col(x), r = this.row(z);
+    const i = this.tileAt(x, z), c = i < 0 ? this.col(x) : i % COLS, r = i < 0 ? this.row(z) : (i / COLS) | 0;
     switch (this.char(c, r)) {
       case 'm': return 'market';
       case 'c': return 'colony';

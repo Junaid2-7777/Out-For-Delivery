@@ -27,7 +27,7 @@ export const CFG = {
     sandDrag: 0.82,
     gravity: 24,
     hp: 3,
-    boostAt: [0.45, 0.95], // seconds of slide that charge each tier
+    boostAt: [0.3, 0.75], // seconds of slide that charge each tier
     boostAdd: [4, 6.5],
     boostTime: [0.45, 0.7],
     heavyHit: 13.5, // closing speed that costs a segment

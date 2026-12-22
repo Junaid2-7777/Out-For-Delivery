@@ -28,7 +28,7 @@ export class Stage {
     const s = this.sun.shadow;
     s.mapSize.set(2048, 2048);
     Object.assign(s.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 10, far: 220 });
-    s.bias = -0.0006; s.normalBias = 0.06; s.radius = 3;
+    s.bias = -0.0006; s.normalBias = 0.06; s.radius = 10;
     this.scene.add(this.sun, this.sun.target);
     this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
     this.composer.addPass(new RenderPass(this.scene, camera));

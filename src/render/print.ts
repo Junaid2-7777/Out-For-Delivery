@@ -15,7 +15,7 @@ export const PRINT = {
   /** multiplied over a colour where the shadow ink is laid */
   uShade: { value: new THREE.Color(0.47, 0.36, 0.72) },
   uLit: { value: new THREE.Color(1.0, 0.985, 0.95) },
-  uDot: { value: 0.36 },
+  uDot: { value: 0.4 },
   uCut: { value: 1 },
 };
 
@@ -94,8 +94,8 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
         float d = dotField(uvw, uDot);
         float aa = max(fwidth(d), 0.02);
         // Edges and glancing faces break into dots; solid shadow keeps a faint paper sparkle.
-        float cover = smoothstep(d - aa, d + aa, ink * 1.18);
-        ink = mix(cover, 1.0, step(0.999, ink)) * (ink > 0.9 ? mix(0.90, 1.0, smoothstep(0.30 - aa, 0.30 + aa, d)) : 1.0);
+        float cover = smoothstep(d - aa, d + aa, ink * 1.26 - 0.07);
+        ink = mix(cover, 1.0, step(0.999, ink)) * (ink > 0.9 ? mix(0.80, 1.0, smoothstep(0.34 - aa, 0.34 + aa, d)) : 1.0);
         ` : `ink = smoothstep(0.35, 0.65, ink);`}
         outgoingLight = diffuseColor.rgb * mix(uLit, uShade, ink) + totalEmissiveRadiance;
         #include <opaque_fragment>`);
