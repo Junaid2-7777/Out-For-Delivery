@@ -61,6 +61,8 @@ export class Stage {
     // Half floats need an extension some phones lack, and cost every phone twice the bandwidth; sRGB bytes hold these flat inks just as well.
     const ext = this.renderer.extensions, half = !this.phone && (ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float'));
     this.composer = new EffectComposer(this.renderer, { frameBufferType: half ? THREE.HalfFloatType : THREE.UnsignedByteType, multisampling: 0 });
+    // Only the city needs the range above white. What the print pass hands to the smoothing is what the screen shows, in half the memory traffic.
+    if (half) { const out = this.composer.outputBuffer.texture; out.type = THREE.UnsignedByteType; out.colorSpace = THREE.SRGBColorSpace; }
     this.composer.addPass(new RenderPass(this.scene, camera));
     this.composer.addPass(new EffectPass(camera, this.print));
     this.composer.addPass((this.smaa = new EffectPass(camera, new SMAAEffect())));
