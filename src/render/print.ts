@@ -104,10 +104,11 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
         float grain(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float cloud(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(grain(i), grain(i + vec2(1, 0)), f.x), mix(grain(i + vec2(0, 1)), grain(i + vec2(1, 1)), f.x), f.y); }
-        float lampAt(vec2 p) { return texture2D(uLamps, (p - uLampBox.xy) * uLampBox.zw).r; }
+        // Asked for by level: a plain lookup needs screen derivatives, and one of those inside a branch makes Direct3D run the branch always.
+        float lampAt(vec2 p) { return textureLod(uLamps, (p - uLampBox.xy) * uLampBox.zw, 0.0).r; }
         // Night: how much lamp ink reaches a point (rgb tint, a amount).
         vec4 nightLight(vec3 p) {
-          float amt = texture2D(uLamps, (p.xz - uLampBox.xy) * uLampBox.zw).r * (1.0 - smoothstep(2.0, 9.0, p.y));
+          float amt = lampAt(p.xz) * (1.0 - smoothstep(2.0, 9.0, p.y));
           vec3 tint = vec3(1.42, 1.06, 0.62);
           for (int i = 0; i < 8; i++) {
             vec4 l = uLights[i];
@@ -178,7 +179,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
           day *= mix(vec3(1.0), mix(vec3(1.14, 0.76, 0.74), vec3(0.94, 0.55, 0.83), ink), dusk);
           vec4 nl = nightLight(vPw);
           ${dots ? `// The lamps come on before the dark does.
-          day *= mix(vec3(1.0), vec3(1.34, 1.2, 0.78), smoothstep(d - aa, d + aa, nl.a * 1.1 - 0.12) * dusk * 0.8);` : ''}
+          day *= mix(vec3(1.0), vec3(1.6, 1.34, 0.72), smoothstep(d - aa, d + aa, nl.a * 1.24 - 0.08) * dusk * 0.85);` : ''}
           ${dots ? `
           // Darkness is one more ink pulled over the sheet; the lamps are where the screen was masked off.
           float glow = smoothstep(d - aa, d + aa, nl.a * 1.24 - 0.05); glow = mix(glow, nl.a, blur);
@@ -195,7 +196,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
         ${dots ? `if (uWet > 0.01 && an.y > 0.9 && abs(vPw.y) < 0.4) {
           // Rain on the road: a darker sheet, puddles with an ink lip, lamps dragged toward the eye in long dots, rings where drops land.
           vec3 dw = max(diffuseColor.rgb, vec3(0.03)); vec2 w = vPw.xz; float t12 = floor(uTime * 12.0);
-          float pool = cloud(w * 0.13) + 0.25 * cloud(w * 0.6) - (0.98 - 0.36 * uWet), pw = max(fwidth(pool), 0.004);
+          float pool = cloud(w * 0.13) + 0.25 * cloud(w * 0.6) - (0.98 - 0.36 * uWet), pix = max(step2.x, step2.y), pw = max(pix * 0.4, 0.004);
           float in1 = smoothstep(-pw, pw, pool), lipP = in1 * (1.0 - smoothstep(0.022, 0.022 + pw, pool));
           day *= mix(1.0, 0.8, uWet);
           day = mix(day, vec3(0.34, 0.30, 0.62) * mix(1.0, 0.42, uNight) / dw, in1 * 0.6 * uWet);
@@ -207,7 +208,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
             vec2 e = s - l.xy; float r = smoothstep(1.3, 0.3, abs(e.x)) * smoothstep(-0.5, 1.0, e.y) * smoothstep(13.0, 3.0, e.y);
             if (r > ref) { ref = r; hue = l.w < 1.5 ? vec3(1.0, 0.86, 0.6) : (l.w < 2.5 ? vec3(0.22, 0.42, 1.0) : vec3(1.0, 0.2, 0.2)); }
           }
-          vec2 g = fract(vec2(w.x, w.y * 0.36) / uDot) - 0.5; float ld = length(g) * 1.4142, la = max(fwidth(ld), 0.03);
+          vec2 g = fract(vec2(w.x, w.y * 0.36) / uDot) - 0.5; float ld = length(g) * 1.4142, la = max(1.4 * pix / uDot, 0.03);
           float smear = smoothstep(ld - la, ld + la, min(ref, 0.92) * mix(0.55, 0.84, in1) * uNight);
           vec2 cell = floor(w / 1.7), c2 = (fract(w / 1.7) - 0.5) * 1.7; float seed = grain(cell), age = fract(t12 / 12.0 * 1.4 + seed);
           float ring = length(c2 - (vec2(grain(cell + 3.1), grain(cell + 7.7)) - 0.5) * 0.8) - age * 0.5;
@@ -238,6 +239,7 @@ export class PrintEffect extends Effect {
     super('PrintEffect', /* glsl */ `
       uniform float uMis, uFlash, uLine, uSpeed, uFade, uSeed, uPunch, uPunchR, uFever, uRain, uVeil; uniform vec3 uInkCol, uPaperCol, uPinkCol, uPunchInk; uniform vec2 uMisDir, uPunchAt;
       const mat2 TURN = mat2(0.866, -0.5, 0.5, 0.866);
+      // No screen derivatives and no mip lookups inside the branches below: one of either and Direct3D runs every branch on every frame.
       float dotAt(vec2 p) { return length(fract(TURN * p) - 0.5) * 1.4142; }
       float grey(vec3 c) { return sqrt(dot(c, vec3(0.299, 0.587, 0.114))); }
       // How much of each plate a printed colour holds: x the dark violet one, y the pink one.
@@ -259,7 +261,7 @@ export class PrintEffect extends Effect {
         vec2 mis = uMisDir * uMis * texelSize;
         vec3 col = inputColor.rgb;
         if (uMis > 0.4) { // plates slip: the violet one way, the pink the other, and bare paper where either pulled away
-          vec2 here = plates(col), v = plates(texture2D(inputBuffer, uv + mis).rgb), k = plates(texture2D(inputBuffer, uv - mis).rgb);
+          vec2 here = plates(col), v = plates(textureLod(inputBuffer, uv + mis, 0.0).rgb), k = plates(textureLod(inputBuffer, uv - mis, 0.0).rgb);
           vec2 slid = vec2(v.x, k.y), on = max(slid - here, 0.0), off = max(here - slid, 0.0);
           float bare = max(off.x, off.y) * (1.0 - max(slid.x, slid.y)), strength = smoothstep(0.4, 3.0, uMis);
           col = mix(col, uPaperCol, bare * 0.8 * strength);
@@ -288,21 +290,21 @@ export class PrintEffect extends Effect {
         }
         if (uFever > 0.01) { // everyone is after you: hot dots crawl in from the margins and throb
           float d = dotAt(uv * vec2(aspect, 1.0) * 44.0), hot = smoothstep(0.62, 1.12, rad + 0.05 * noise(uv * 5.0 + uSeed * 0.4)) * uFever;
-          float w = max(fwidth(d), 0.02);
-          if (abs(uv.x - 0.5) < 0.499) col = mix(col, col * uPinkCol * 1.25, smoothstep(d - w, d + w, hot * 0.95) * 0.85);
+          float w = 62.0 * texelSize.y;
+          col = mix(col, col * uPinkCol * 1.25, smoothstep(d - w, d + w, hot * 0.95) * 0.85);
         }
         if (uPunch > 0.003) { // the press comes down: full colour inside a torn star, two fat inks and rays outside
           vec2 q = (uv - uPunchAt) * vec2(aspect, 1.0); float r = length(q) + 1e-4, turn = atan(q.y, q.x) / 6.28318 + 0.5;
           float k = turn * 14.0, tip = abs(fract(k) - 0.5) * 2.0, n = mod(floor(k + 0.5), 14.0);
           float star = uPunchR * mix(0.62, 1.0 + 0.45 * hash(vec2(n, 3.7)), tip * tip);
-          float d = dotAt(q * 40.0), w = clamp(fwidth(d), 0.02, 0.4), tone = 1.0 - grey(col);
+          float d = dotAt(q * 40.0), w = 57.0 * texelSize.y, tone = 1.0 - grey(col);
           float ink = smoothstep(d - w, d + w, smoothstep(0.22, 0.72, tone) * 1.35 - 0.1);
           float ray = step(0.5, fract(turn * 42.0 + hash(vec2(floor(turn * 42.0), 1.0)) * 0.3)) * step(star * 1.12 + 0.12 * hash(vec2(floor(turn * 42.0), 5.0)), r);
-          vec3 two = mix(mix(uPaperCol, uPunchInk, ray * 0.9), mix(uInkCol, uPunchInk * 0.55, ray * 0.35), ink);
+          vec3 two = mix(mix(uPaperCol, uPunchInk, ray * 0.9), mix(uInkCol, uPunchInk * 0.85, ray * 0.8), ink);
           float rim = (1.0 - smoothstep(0.008, 0.0095, abs(r - star))) + (1.0 - smoothstep(0.0, 0.002, abs(r - star - 0.02) - 0.005));
           two = mix(two, uInkCol, clamp(rim, 0.0, 1.0));
           // It lets go dot by dot, from the far corners in.
-          float hold = uPunch * 1.9 - 0.35 * r, on = step(star - 0.008, r) * smoothstep(d - 0.06, d + 0.06, hold);
+          float hold = uPunch * 1.55 - 0.3 * r, on = step(star - 0.008, r) * smoothstep(d - 0.06, d + 0.06, hold);
           col = mix(col, two, on);
         }
         if (uFlash > 0.01) { // two-ink impact frame
@@ -311,7 +313,7 @@ export class PrintEffect extends Effect {
         }
         if (uFade > 0.001) { // print wipe: a halftone front runs off the sheet from corner to corner, a pink band at its lip
           vec2 q = vec2(uv.x * aspect, uv.y); float d = dotAt(q * 17.0), diag = (uv.x * 0.62 + (1.0 - uv.y) * 0.38);
-          float front = (uFade * 1.62 - diag) * 2.6, w = clamp(fwidth(d), 0.01, 0.3);
+          float front = (uFade * 1.62 - diag) * 2.6, w = 24.0 * texelSize.y;
           col = mix(col, uPinkCol, smoothstep(d - w, d + w, front + 0.42));
           col = mix(col, uPaperCol, smoothstep(d - w, d + w, front));
         }
