@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { COLOURS } from '../game/config';
 import { inkMaterial, printMaterial } from './print';
-import { baseKind, BONES, buildKit, type KitKey } from './models-kit';
-import { buildProp } from './models-props';
+import { baseKind, BONES, buildKit, KIT_KEYS, type KitKey } from './models-kit';
+import { buildProp, PROP_KINDS } from './models-props';
 import { tinted } from './models-sculpt';
 
 export type RigKind = 'player' | 'cop' | 'rival' | 'uncle' | 'dog' | 'car' | 'auto' | 'bus' | 'tempo' | 'cyclist' | 'bike' | 'pedestrian' | 'cow' | 'train';
@@ -45,34 +45,54 @@ export async function loadModels(): Promise<void> {
       glb.set(m.name, g.applyMatrix4(m.matrixWorld));
     });
   } catch { /* the code-built kit is complete on its own */ }
+  // Sculpt everything now, so nothing hitches when a new face turns up mid-chase.
+  for (const k of KIT_KEYS) base(k);
+  for (const k of PROP_KINDS) propGeometry(k);
 }
 
-interface Skin { geo: THREE.BufferGeometry; sphere: THREE.Sphere }
-const skins = new Map<string, Skin>();
+interface Base { geo: THREE.BufferGeometry; ink: THREE.BufferAttribute; sphere: THREE.Sphere }
+const bases = new Map<KitKey, Base>();
+const skins = new Map<string, Base>();
 
 /** All parts of a model fused into one skinned geometry, one rigid bone per part: a whole rig is one draw call. */
-function skin(key: KitKey, colour: number): Skin {
-  const id = `${key}-${colour}`, found = skins.get(id);
+function base(key: KitKey): Base {
+  const found = bases.get(key);
   if (found) return found;
   const bones = BONES[baseKind(key)], fromFile = bones.some(([n]) => glb.has(`${key}__${n}`)), code = fromFile ? null : buildKit(key);
-  const tint = new THREE.Color(colour), pos: ArrayLike<number>[] = [], nor: ArrayLike<number>[] = [], col: Float32Array[] = [], who: number[] = [];
+  const parts: [THREE.BufferGeometry, number][] = [];
   let n = 0;
   bones.forEach(([name], i) => {
     const g = code ? code[name].raw() : glb.get(`${key}__${name}`);
-    if (!g || !g.attributes.position.count) return;
-    pos.push(g.attributes.position.array); nor.push(g.attributes.normal.array); col.push(tinted(g.attributes.color, tint));
-    const c = g.attributes.position.count; for (let k = 0; k < c; k++) who.push(i);
-    n += c;
+    if (g?.attributes.position.count) { parts.push([g, i]); n += g.attributes.position.count; }
   });
-  const flat = (a: ArrayLike<number>[]): THREE.BufferAttribute => { const out = new Float32Array(n * 3); let o = 0; for (const x of a) { out.set(x, o); o += x.length; } return new THREE.BufferAttribute(out, 3); };
-  const si = new Uint8Array(n * 4), sw = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) { si[i * 4] = who[i]; sw[i * 4] = 1; }
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), ink = new Float32Array(n * 4), si = new Uint8Array(n * 4), sw = new Float32Array(n * 4);
+  let o = 0;
+  for (const [g, bone] of parts) {
+    const { position: p, normal: q, color: c } = g.attributes;
+    for (let i = 0; i < p.count; i++, o++) {
+      pos[o * 3] = p.getX(i); pos[o * 3 + 1] = p.getY(i); pos[o * 3 + 2] = p.getZ(i);
+      nor[o * 3] = q.getX(i); nor[o * 3 + 1] = q.getY(i); nor[o * 3 + 2] = q.getZ(i);
+      ink[o * 4] = c.getX(i); ink[o * 4 + 1] = c.getY(i); ink[o * 4 + 2] = c.getZ(i); ink[o * 4 + 3] = c.itemSize === 4 ? c.getW(i) : 1;
+      si[o * 4] = bone; sw[o * 4] = 1;
+    }
+  }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', flat(pos)); geo.setAttribute('normal', flat(nor)); geo.setAttribute('color', flat(col));
-  geo.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
   geo.computeBoundingSphere();
   const sphere = geo.boundingSphere!.clone(); sphere.radius += 0.8;
-  const made = { geo, sphere }; skins.set(id, made);
+  const made = { geo, ink: new THREE.BufferAttribute(ink, 4), sphere }; bases.set(key, made);
+  return made;
+}
+
+/** A tint of a model: its own colours, everything else shared. */
+function skin(key: KitKey, colour: number): Base {
+  const id = `${key}-${colour}`, found = skins.get(id);
+  if (found) return found;
+  const b = base(key), geo = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) geo.setAttribute(k, b.geo.attributes[k]);
+  geo.setAttribute('color', new THREE.BufferAttribute(tinted(b.ink, new THREE.Color(colour)), 3));
+  const made = { geo, ink: b.ink, sphere: b.sphere }; skins.set(id, made);
   return made;
 }
 
@@ -237,7 +257,7 @@ class CarRig extends BaseRig {
 }
 
 class DogRig extends BaseRig {
-  private ph = 0; private low = 0; private ears = new Spring(140, 7); private turn = 0;
+  private ph = this.seed * 6.28; private low = 0; private ears = new Spring(140, 7); private turn = 0;
   protected pose(p: RigPose, dt: number): void {
     const { b, rest, t } = this, v = Math.abs(p.speed), w = clamp(p.wreck, 0, 1), run = clamp(v / 7, 0, 1), go = clamp(v / 1.2, 0, 1);
     this.ph += (4 + v * 1.55) * go * dt; this.low += ((p.rest && v < 1 ? 1 : 0) - this.low) * ease(7, dt);
@@ -258,7 +278,7 @@ class DogRig extends BaseRig {
 }
 
 class WalkerRig extends BaseRig {
-  private ph = 0; private low = 0; private panic = 0;
+  private ph = this.seed * 6.28; private low = 0; private panic = 0;
   protected pose(p: RigPose, dt: number): void {
     const { b, rest, t } = this, v = Math.abs(p.speed), go = clamp(v / 0.8, 0, 1), run = clamp((v - 1.8) / 2.5, 0, 1), w = clamp(p.wreck, 0, 1);
     this.ph += v * (3.6 - run) * dt; this.low += ((p.rest ? 1 : 0) - this.low) * ease(8, dt); this.panic += ((p.alert > 0.5 || run > 0.6 ? 1 : 0) - this.panic) * ease(10, dt);

@@ -98,10 +98,10 @@ const BUILD: Record<PropKind, (s: Sculpt) => void> = {
     for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.3; s.limb(WOODD, [Math.cos(a) * 1.0, 0, Math.sin(a) * 1.0], [Math.cos(a) * 0.4, 1.1, Math.sin(a) * 0.4], 0.16, 0.26, 5).limb(WOODD, [0, 2.3, 0], [Math.cos(a) * 1.9, 3.8, Math.sin(a) * 1.9], 0.3, 0.18, 6); }
     for (let i = 0; i < 7; i++) { const a = i * 0.898; s.limb(0xa9745a, [Math.cos(a) * 1.8, 3.7, Math.sin(a) * 1.7], [Math.cos(a) * 1.75, 1.1 + (i % 3) * 0.6, Math.sin(a) * 1.65], 0.05, 0.03, 4); }
     const blobs: [number, number, number, number, number][] = [[0, 5.0, 0, 2.0, 1], [1.8, 4.2, 0.4, 1.45, 0], [-1.7, 4.3, 0.7, 1.5, 0], [0.5, 4.2, 1.9, 1.4, 0], [-0.6, 4.4, -1.8, 1.5, 0], [1.4, 4.6, -1.3, 1.25, 1]];
-    for (const [x, y, z, r, c] of blobs) s.add(c ? K.foliage : K.foliageDark, new THREE.IcosahedronGeometry(1, 1).scale(r, r * 0.66, r), [x, y, z], [0.3, x, 0], 0.2);
+    for (const [x, y, z, r, c] of blobs) s.add(c ? K.foliage : K.foliageDark, new THREE.IcosahedronGeometry(1, 1).scale(r, r * 0.66, r), [x, y, z], [0.3, x, 0], 1.4);
   },
   bush(s) {
-    for (const [x, y, z, r, c] of [[0, 0.42, 0, 0.56, K.foliage], [0.42, 0.3, 0.12, 0.38, K.foliageDark], [-0.42, 0.32, 0.06, 0.42, K.foliageDark], [0.08, 0.28, 0.4, 0.34, K.foliage]] as const) s.add(c, new THREE.IcosahedronGeometry(1, 1).scale(r, r * 0.85, r), [x, y, z], [x, z, 0], 0.2);
+    for (const [x, y, z, r, c] of [[0, 0.42, 0, 0.56, K.foliage], [0.42, 0.3, 0.12, 0.38, K.foliageDark], [-0.42, 0.32, 0.06, 0.42, K.foliageDark], [0.08, 0.28, 0.4, 0.34, K.foliage]] as const) s.add(c, new THREE.IcosahedronGeometry(1, 1).scale(r, r * 0.85, r), [x, y, z], [x, z, 0], 1.4);
     for (const [x, y, z] of [[0.2, 0.86, 0.1], [-0.3, 0.7, 0.2], [0.45, 0.62, 0.2], [0, 0.62, 0.62]]) s.ball(K.marigold, 0.1, 0.08, 0.1, [x, y, z], 5, 4);
   },
   deliverybag(s) { s.slab(K.cream, 0.62, 0.62, 0.44, [0, 0, 0], { r: 0.05, b: 0.03, top: [1.06, 1.04], q: 1 }).slab(K.pink, 0.67, 0.13, 0.48, [0, 0.58, 0], { r: 0.06, b: 0.03, q: 1 }).mark(K.pink, 0.46, [0, 0.33, 0.235], [X, 0, 0]).mark(K.cream, 0.36, [0, 0.71, 0]); for (const k of [1, -1]) s.limb(INK, [k * 0.14, 0.7, 0.14], [k * 0.14, 0.7, -0.14], 0.03, 0.03, 4); },
