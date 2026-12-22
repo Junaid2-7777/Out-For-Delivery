@@ -32,10 +32,10 @@ export async function warmUp(stage: Stage, camera: THREE.Camera, tints: Partial<
   }
   const queue = [...first, ...rest], { style } = renderer.domElement, small = stage.composer.inputBuffer.clone(); small.setSize(96, 54);
   style.visibility = 'hidden'; // half a city is nobody's business
-  for (let i = 0, size = 4; i < queue.length;) {
+  for (let i = 0, size = 8; i < queue.length;) {
     const t = performance.now(), batch = new Set<THREE.Object3D>(queue.slice(i, i + size)); i += size;
     show(scene, batch, () => { renderer.setRenderTarget(small); renderer.render(scene, camera); renderer.setRenderTarget(null); });
-    const took = performance.now() - t; size = took < 20 ? size * 3 : took > 45 ? Math.max(3, size >> 1) : size;
+    const took = performance.now() - t; size = took < 60 ? size * 3 : took > 120 ? Math.max(4, size >> 1) : size;
     progress(Math.min(1, i / queue.length) * 0.9); await breathe();
   }
   // The whole frame last, through the real chain, for the print and the edge smoothing.
