@@ -151,6 +151,8 @@ export class Hud {
 
   private review(r: Review): void {
     const c = el(`<div class="review paper"><div class="paper-in">${stars(r.stars)}<p>${esc(r.text)}</p><footer>${esc(r.customer)}</footer></div></div>`);
+    const slip = this.k.slips.lastElementChild as HTMLElement | null; // sits just under the slip, however long the note was
+    this.k.reviews.style.setProperty('--rt', `${(slip?.offsetHeight ?? 220) + this.rem * 2.6}px`);
     this.k.reviews.replaceChildren(c);
     play(c, [{ transform: 'translate(-110%, 1rem) rotate(-12deg)' }, { transform: 'rotate(-1.500deg)' }], 340, SPRING, 380);
     const out = c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, delay: 4500, fill: 'forwards' });
