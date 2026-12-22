@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { COLOURS as C } from '../game/config';
-import { COLS, HALF_H, HALF_W, colX, rowZ, type WorldMap } from '../world/map';
+import { COLS, HALF_H, ROWS, SOUTH, colX, rowZ, type WorldMap } from '../world/map';
 import type { Buildings } from './city-buildings';
 import { tree } from './city-buildings';
 import { PITCH, shoreX } from './city-ground';
@@ -16,9 +16,9 @@ export function buildProps(map: WorldMap, L: Layers, b: Buildings, atlas: SignAt
 
 /** Stone arcade along column 23 with a railway on its back. Rails top out at y = 7. */
 function viaduct(map: WorldMap, L: Layers): void {
-  const X = colX(23), x0 = X - 4, x1 = X + 4, D = 6.5, end = HALF_H + 40, ballast = ink(0x8a7a9c), parapet = ink(0xe6cfbd);
-  for (let z = -end; z < end; z += 5) {
-    const r = map.row(z + 2.5), inside = r >= 0 && r < 30, s = L.s(X, z + 2.5), t = L.d(X, z + 2.5), under = inside && map.char(23, r) === 'u', za = z, zb = z + 5, solidN = !(inside && map.char(23, map.row(z - 2.5)) === 'u'), solidS = !(inside && map.char(23, map.row(z + 7.5)) === 'u');
+  const X = colX(23), x0 = X - 4, x1 = X + 4, D = 6.5, end = HALF_H + 40, south = SOUTH + 40, ballast = ink(0x8a7a9c), parapet = ink(0xe6cfbd);
+  for (let z = -end; z < south; z += 5) {
+    const r = map.row(z + 2.5), inside = r >= 0 && r < ROWS, s = L.s(X, z + 2.5), t = L.d(X, z + 2.5), under = inside && map.char(23, r) === 'u', za = z, zb = z + 5, solidN = !(inside && map.char(23, map.row(z - 2.5)) === 'u'), solidS = !(inside && map.char(23, map.row(z + 7.5)) === 'u');
     if (under) { s.box(x0, D - 0.9, za, x1, D, zb, STONE, ballast); s.quad([x0, D - 0.9, za], [x1, D - 0.9, za], [x1, D - 0.9, zb], [x0, D - 0.9, zb], STONE); } else {
       s.box(x0, 0, za, x1, D, zb, STONE, ballast, (solidN ? 'n' : '') + (solidS ? 's' : ''));
       // one blind arch a bay on each flank, with a pilaster between bays
@@ -62,12 +62,12 @@ export const LIGHT = { x: -139.6, z: 88 };
 function coast(L: Layers): void {
   const rng = cityRng(30), H = HALF_H;
   // low laterite wall where the drivable sand ends
-  for (let z = -138; z < 128; z += 2.1) { if (rng.chance(0.2)) continue; const s = L.s(-131.6, z), h = rng.range(0.32, 0.55); s.at(-131.75 + rng.range(-0.08, 0.08), 0, z, rng.range(-0.04, 0.04)); s.box(-0.32, 0, 0, 0.32, h, 1.95, ink(0xd98a66), ink(0xeeb08c)); s.at(0, 0, 0); }
-  for (let z = -136; z < 126; z += rng.range(6.5, 11)) if (Math.abs(z - 85) > 7) palm(L.s(-133, z), L.l(-133, z), -132.8 + rng.range(-0.5, 0.3), z, rng.range(6.6, 9.4), rng.range(0.8, 2.6), rng.range(0.4, 2.6), rng);
+  for (let z = -138; z < 194; z += 2.1) { if (rng.chance(0.2)) continue; const s = L.s(-131.6, z), h = rng.range(0.32, 0.55); s.at(-131.75 + rng.range(-0.08, 0.08), 0, z, rng.range(-0.04, 0.04)); s.box(-0.32, 0, 0, 0.32, h, 1.95, ink(0xd98a66), ink(0xeeb08c)); s.at(0, 0, 0); }
+  for (let z = -136; z < 192; z += rng.range(6.5, 11)) if (Math.abs(z - 85) > 7) palm(L.s(-133, z), L.l(-133, z), -132.8 + rng.range(-0.5, 0.3), z, rng.range(6.6, 9.4), rng.range(0.8, 2.6), rng.range(0.4, 2.6), rng);
   const hues = [[C.sky, C.terracotta], [C.mustard, C.foliage], [C.offwhite, C.sea], [C.mint, C.marigold], [C.terracotta, C.offwhite]];
-  [-112, -74, -47, -12, 22, 58].forEach((z, i) => { const s = L.s(-133.5, z); boat(s, shoreX(z) + 0.4, z, 1.1 + rng.range(-0.5, 0.5), hues[i % 5][0], hues[i % 5][1], 0.05); });
-  [[-146, -92], [-158, -30], [-143, 14], [-156, 52], [-148, -128]].forEach(([x, z], i) => { const s = L.s(x, z); boat(s, x, z, 0.5 + i * 1.3, hues[(i + 2) % 5][0], hues[(i + 2) % 5][1], -0.12); if (i % 2 === 0) { const l = L.l(x, z).at(x, 0, z, 0.5 + i * 1.3).sway(0.6, 4, 0.1); s.at(x, 0, z, 0.5 + i * 1.3).cbox(0, 0.4, 0.2, 0.12, 4.3, 0.12, INK); s.at(0, 0, 0); l.tri([0, 0.9, 0.3], [0, 0.9, 2.8], [0, 4.5, 0.3], CREAM); l.tri([0, 0.9, 0.1], [0, 4, 0.1], [0, 0.9, -1.6], ink(hues[i % 5][1])); } });
-  [-126, -90, -60, -26, 6, 38, 74, 104].forEach((z, i) => { const x = -133.4, s = L.s(x, z), l = L.l(x, z), c = ink(hues[i % 5][0]); s.cyl(x, 0, z, 0.06, 0.06, 2.5, 5, CREAM, null); l.at(x, 0, z).sway(2, 2.6, 0.04); for (let k = 0; k < 8; k++) { const a = k * 0.7854, b = a + 0.7854; l.tri([0, 2.75, 0], [Math.sin(a) * 1.6, 2.1, Math.cos(a) * 1.6], [Math.sin(b) * 1.6, 2.1, Math.cos(b) * 1.6], k % 2 ? CREAM : c); } l.at(0, 0, 0); s.at(x + 0.6, 0, z + 1.6, 0.4).cbox(0, 0.1, 0, 0.7, 0.15, 1.8, c); s.at(0, 0, 0); });
+  [-112, -74, -47, -12, 22, 58, 122, 158].forEach((z, i) => { const s = L.s(-133.5, z); boat(s, shoreX(z) + 0.4, z, 1.1 + rng.range(-0.5, 0.5), hues[i % 5][0], hues[i % 5][1], 0.05); });
+  [[-146, -92], [-158, -30], [-143, 14], [-156, 52], [-148, -128], [-160, 128], [-147, 172], [-152, 236], [-166, 262]].forEach(([x, z], i) => { const s = L.s(x, z); boat(s, x, z, 0.5 + i * 1.3, hues[(i + 2) % 5][0], hues[(i + 2) % 5][1], -0.12); if (i % 2 === 0) { const l = L.l(x, z).at(x, 0, z, 0.5 + i * 1.3).sway(0.6, 4, 0.1); s.at(x, 0, z, 0.5 + i * 1.3).cbox(0, 0.4, 0.2, 0.12, 4.3, 0.12, INK); s.at(0, 0, 0); l.tri([0, 0.9, 0.3], [0, 0.9, 2.8], [0, 4.5, 0.3], CREAM); l.tri([0, 0.9, 0.1], [0, 4, 0.1], [0, 0.9, -1.6], ink(hues[i % 5][1])); } });
+  [-126, -90, -60, -26, 6, 38, 74, 104, 140, 176].forEach((z, i) => { const x = -133.4, s = L.s(x, z), l = L.l(x, z), c = ink(hues[i % 5][0]); s.cyl(x, 0, z, 0.06, 0.06, 2.5, 5, CREAM, null); l.at(x, 0, z).sway(2, 2.6, 0.04); for (let k = 0; k < 8; k++) { const a = k * 0.7854, b = a + 0.7854; l.tri([0, 2.75, 0], [Math.sin(a) * 1.6, 2.1, Math.cos(a) * 1.6], [Math.sin(b) * 1.6, 2.1, Math.cos(b) * 1.6], k % 2 ? CREAM : c); } l.at(0, 0, 0); s.at(x + 0.6, 0, z + 1.6, 0.4).cbox(0, 0.1, 0, 0.7, 0.15, 1.8, c); s.at(0, 0, 0); });
   // drying nets
   for (const z of [-34, 48]) { const l = L.l(-133, z); L.s(-133, z).cbox(-133, 0, z, 0.1, 1.6, 0.1, WOOD); L.s(-133, z).cbox(-133, 0, z + 4, 0.1, 1.6, 0.1, WOOD); l.sway(1.5, 0.2, 0.1); for (let k = 0; k < 6; k++) l.quad([-132.5, 0.25, z + k * 0.68], [-132.5, 0.25, z + k * 0.68 + 0.56], [-133, 1.5, z + k * 0.68 + 0.6], [-133, 1.5, z + k * 0.68], ink(k % 2 ? C.seaLight : C.sea)); }
   // the lighthouse on its rock, joined to the sand by a jetty
@@ -77,7 +77,7 @@ function coast(L: Layers): void {
   s.cyl(x, 11.5, z, 1.75, 1.75, 0.3, 14, INK, ink(0xeed6c0)); L.g(x, z).cyl(x, 11.8, z, 0.8, 0.8, 1.3, 10, ink(0xffd98a), null); s.cyl(x, 13.1, z, 1.15, 0.1, 1.1, 12, ink(C.terracotta)); for (let i = 0; i < 8; i++) s.cbox(x + Math.sin(i * 0.785) * 1.6, 11.8, z + Math.cos(i * 0.785) * 1.6, 0.08, 0.7, 0.08, INK);
   s.cbox(x + 1.9, 1.5, z + 1, 1.9, 1.7, 1.9, CREAM, ink(C.terracotta));
   for (let k = 0; k < 5; k++) s.box(x + 3.2 + k * 0.92, 0.5, z - 0.7, x + 3.95 + k * 0.92, 0.66, z + 0.7, WOOD, ink(0xdba877)); for (let k = 0; k < 2; k++) for (const e of [-0.7, 0.7]) s.cbox(x + 3.6 + k * 2.3, 0, z + e, 0.18, 1.2, 0.18, INK);
-  for (let i = 0; i < 26; i++) { const zz = i % 2 ? H - rng.range(1, 20) : -H + rng.range(1, 9), xx = rng.range(-137, -120.6); L.s(xx, zz).lump(xx, 0.1, zz, rng.range(0.8, 2.1), rng.range(0.6, 1.4), rng.range(0.8, 1.9), rock, rk, rng, 1); }
+  for (let i = 0; i < 26; i++) { const zz = i % 2 ? rng.range(196, 203) : -H + rng.range(1, 9), xx = i % 2 ? rng.range(-138, -122) : rng.range(-137, -120.6); L.s(xx, zz).lump(xx, 0.1, zz, rng.range(0.8, 2.1), rng.range(0.6, 1.4), rng.range(0.8, 1.9), rock, rk, rng, 1); }
 }
 
 /** Palms, lamps, poles and the wires that stitch the streets together. */
@@ -85,17 +85,17 @@ function streets(map: WorldMap, L: Layers, b: Buildings): void {
   const rng = cityRng(31), open = (x: number, z: number) => map.charAt(x, z) !== '#' || isPaper(map.col(x), map.row(z));
   const doors = [...map.pickups, ...map.drops], nearDoor = (x: number, z: number, d: number) => doors.some((p) => Math.hypot(p.doorX - x, p.doorZ - z) < d);
   let i = 0;
-  for (let z = -139.4; z < 127; z += 6.6) for (const e of [-1, 1]) {
-    const x = e * 10.55; i++; if (open(e * 12, z) || open(e * 12, z - 1.2) || open(e * 12, z + 1.2) || nearDoor(x, z, 5.5) || (e > 0 && z > 78 && z < 104)) continue;
+  for (let z = -139.4; z < 256; z += 6.6) for (const e of [-1, 1]) {
+    const x = e * 10.55; i++; if (open(e * 12, z) || open(e * 12, z - 1.2) || open(e * 12, z + 1.2) || nearDoor(x, z, 5.5) || (e > 0 && z > 78 && z < 104) || Math.abs(z - 190) < 17) continue;
     if (i % 3 !== 0) { if (b.heightAt(e * 13, z) < 7.2) palm(L.s(x, z), L.l(x, z), x, z, rng.range(7.6, 9.2), rng.range(0.7, 1.3), -e * Math.PI / 2 + rng.range(-0.5, 0.5), rng); }
   }
-  for (let x = -96; x < 130; x += 14) for (const e of [-1, 1]) { const z = -10 + e * 10.6; if (open(x, -10 + e * 12) || Math.abs(x) < 16 || Math.abs(x - 85) < 8) continue; if (i++ % 2 || b.boards.some((q) => Math.abs(q.x - x) < q.hw + 1.9 && Math.abs(q.z - z) < 3)) continue; tree(L.s(x, z), L.l(x, z), x, z, 0.62, rng, i % 3 ? 'neem' : 'flame'); }
+  for (const mz of [-10, 190]) for (let x = -96; x < 276; x += 14) for (const e of [-1, 1]) { const z = mz + e * 10.6; if (open(x, mz + e * 12) || nearDoor(x, z, 5) || Math.abs(x) < 16 || Math.abs(x - 85) < 8) continue; if (i++ % 2 || b.boards.some((q) => Math.abs(q.x - x) < q.hw + 1.9 && Math.abs(q.z - z) < 3)) continue; tree(L.s(x, z), L.l(x, z), x, z, 0.62, rng, i % 3 ? 'neem' : 'flame'); }
   for (const p of lampPositions(map)) { // poles stand exactly where the night pools expect them
     const dx = Math.sign(Math.round(p.lx - p.x)), dz = Math.sign(Math.round(p.lz - p.z)), reach = Math.abs(p.lx - p.x) + Math.abs(p.lz - p.z), ch = map.charAt(p.x, p.z);
     if (Math.abs(reach - 3) > 0.05 || (p.x > 10 && p.x < 12 && p.z > 78 && p.z < 104) || (ch !== '#' && ch !== 's' && ch !== 'g')) continue; lamp(L, p.x, p.z, dx, dz);
   }
   for (const rd of map.roads) {
-    if (rd.main) continue; const X = rd.axis === 'x', side = rd.id === 'beach' ? 1 : rd.id === 'east' ? 1 : -1; let prev: V[] | null = null, pt = 0;
+    if (rd.main) continue; const X = rd.axis === 'x', side = rd.id === 'beach' ? 1 : rd.id === 'east' || rd.id === 'ring' ? 1 : -1; let prev: V[] | null = null, pt = 0;
     for (let t = rd.from + 3; t < rd.to; t += 1.5) {
       const o = side * (rd.width / 2 + 0.66), x = X ? t : rd.at + o, z = X ? rd.at + o : t, ox = X ? x : x + side * 2, oz = X ? z + side * 2 : z;
       if (X && Math.abs(t - 85) < 7) { prev = null; continue; }
@@ -121,16 +121,16 @@ function lamp(L: Layers, x: number, z: number, dx: number, dz: number): void {
 
 /** Four signal heads tipped up toward the camera. Lamps are repainted only when the light changes. */
 export class Signals {
-  readonly mesh: THREE.Mesh; private last = ''; private blink = 0; private driven = false;
+  readonly mesh: THREE.Mesh; private last = ''; private arms = 0; private blink = 0; private driven = false;
   constructor(map: WorldMap, L: Layers) {
-    const g = new Geo(), s0 = map.signal;
+    const g = new Geo(); for (const s0 of map.signals)
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const x = s0.x + dx * (s0.half + 5.6) - dz * 10.55, z = s0.z + dz * (s0.half + 5.6) + dx * 10.55, s = L.s(x, z), ix = dz * 1.9, iz = -dx * 1.9;
       s.cyl(x, 0, z, 0.24, 0.24, 0.5, 8, INK); s.cyl(x, 0.5, z, 0.11, 0.1, 5.2, 6, INK, null); s.box(Math.min(x, x + ix) - 0.07, 5.5, Math.min(z, z + iz) - 0.07, Math.max(x, x + ix) + 0.07, 5.68, Math.max(z, z + iz) + 0.07, INK);
       const hx = x + ix, hz = z + iz; s.quad([hx - 1.45, 5.3, hz + 0.45], [hx + 1.45, 5.3, hz + 0.45], [hx + 1.45, 6.1, hz - 0.45], [hx - 1.45, 6.1, hz - 0.45], INK); s.quad([hx + 1.45, 5.3, hz + 0.45], [hx - 1.45, 5.3, hz + 0.45], [hx - 1.45, 6.1, hz - 0.45], [hx + 1.45, 6.1, hz - 0.45], INK);
       for (let i = 0; i < 3; i++) for (let k = 0; k < 10; k++) { const a = (k / 10) * 6.2832, b = ((k + 1) / 10) * 6.2832, cx = hx + (i - 1) * 0.9, P = (t: number): V => [cx + Math.sin(t) * 0.36, 5.74 + Math.cos(t) * -0.24, hz + 0.05 + Math.cos(t) * 0.27]; g.tri([cx, 5.74, hz + 0.05], P(a), P(b), INK); }
     }
-    this.mesh = new THREE.Mesh(g.build(), new THREE.MeshBasicMaterial({ vertexColors: true })); this.mesh.matrixAutoUpdate = false; this.paint('off', 'off');
+    this.mesh = new THREE.Mesh(g.build(), new THREE.MeshBasicMaterial({ vertexColors: true })); this.mesh.matrixAutoUpdate = false; this.arms = map.signals.length * 4; this.paint('off', 'off');
   }
   set(l: { x: string; z: string }): void { this.driven = true; this.paint(l.x, l.z); }
   /** Nobody driving the lights: flash amber, as a tired Indian signal does after ten. */
@@ -138,7 +138,7 @@ export class Signals {
   private paint(x: string, z: string): void {
     const k = x + z; if (k === this.last) return; this.last = k;
     const a = this.mesh.geometry.attributes.color as THREE.BufferAttribute, on = [ink(C.danger), ink(C.marigold), ink(0x4be08a)], names = ['red', 'amber', 'green'], off = ink(0x51447c);
-    for (let arm = 0; arm < 4; arm++) for (let i = 0; i < 3; i++) { const c = names[i] === (arm < 2 ? x : z) ? on[i] : off; for (let v = 0; v < 30; v++) a.setXYZ((arm * 3 + i) * 30 + v, c.r, c.g, c.b); }
+    for (let arm = 0; arm < this.arms; arm++) for (let i = 0; i < 3; i++) { const c = names[i] === (arm % 4 < 2 ? x : z) ? on[i] : off; for (let v = 0; v < 30; v++) a.setXYZ((arm * 3 + i) * 30 + v, c.r, c.g, c.b); }
     a.needsUpdate = true;
   }
 }
@@ -171,7 +171,7 @@ function market(map: WorldMap, L: Layers, b: Buildings, atlas: SignAtlas): void 
   const tie = (x: number, z: number, lo: number, hi: number): number => { for (let k = 0; k < 24; k++) { const t = x + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5; if (t >= lo && t <= hi && clear(t, z)) return t; } return NaN; };
   const across = (x: number, z: number, xa: number, h0: number, xb: number, h1: number, sag: number, n: number) => { const p = tie(xa, z - 6, x - 5.6, x + 5.6), q = tie(xb, z + 6, x - 5.6, x + 5.6); if (p === p && q === q) span([p, h0, z - 6], [q, h1, z + 6], sag, n); };
   const span = (a: V, c: V, sag: number, n: number) => { const s = L.s(a[0], a[2]), l = L.l(a[0], a[2]); s.wire(a, c, sag, 0.065, INK, 8); const dx = c[0] - a[0], dz = c[2] - a[2]; for (let i = 1; i < n; i++) { const t = i / n, x = a[0] + dx * t, z = a[2] + dz * t, y = a[1] + (c[1] - a[1]) * t - sag * 4 * t * (1 - t), ex = dx / n * 0.36, ez = dz / n * 0.36; l.sway(y, y - 0.55, 0.13); l.tri([x - ex, y, z - ez], [x + ex, y, z + ez], [x + (dz ? 0.3 : 0), y - 0.6, z + (dx ? 0.3 : 0)], ink(hues[i % 6])); } };
-  for (let r = 0; r < 30; r++) for (let c = 0; c < COLS; c++) {
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     if (map.char(c, r) !== 'm') continue; const x = colX(c), z = rowZ(r), ew = map.char(c - 1, r) === '#' && map.char(c + 1, r) === '#', ns = map.char(c, r - 1) === '#' && map.char(c, r + 1) === '#';
     if (ew) { const h0 = Math.min(5.6, b.heightAt(x - 7, z)), h1 = Math.min(5.6, b.heightAt(x + 7, z)); if (h0 > 3 && h1 > 3) for (const o of [-3, 2]) span([x - 6, h0, z + o], [x + 6, h1, z + o + rng.range(-1.5, 1.5)], 0.8, 13); }
     if (ns) { const h0 = Math.min(5.6, b.heightAt(x, z - 7)), h1 = Math.min(5.6, b.heightAt(x, z + 7)); if (h0 > 3 && h1 > 3) { across(x, z, x + rng.range(-4, 4), h0, x + rng.range(-4, 4), h1, 0.8, 13); if (rng.chance(0.4) && !b.boards.some((q) => Math.abs(q.x - x) < q.hw + 4 && Math.abs(q.z - z + 6) < 2)) { const u = x + rng.range(-3, 0), y = Math.min(h0, h1), k = ink(rng.pick(hues)), l = L.l(x, z).sway(0, 1, 0.05); l.quad([u, y - 0.7, z - 3], [u + 2.6, y - 0.75, z - 3], [u + 2.4, y, z - 6], [u + 0.2, y, z - 6], k); } } }
@@ -186,8 +186,7 @@ function market(map: WorldMap, L: Layers, b: Buildings, atlas: SignAtlas): void 
     for (let i = 0; i < 9; i++) g.cbox(x - 4.8 + i * 1.2, 4.72, z + 0.2, 0.26, 0.26, 0.26, ink(0xffe2a0));
   }
   // the margin is closed to traffic
-  for (const [x, z, yaw] of [[-12, -141.3, 0], [-4, -141.3, 0], [4, -141.3, 0], [12, -141.3, 0], [-9, 131.3, 0], [0, 131.3, 0], [9, 131.3, 0], [131.3, -16, Math.PI / 2], [131.3, -10, Math.PI / 2], [131.3, -4, Math.PI / 2]] as const) {
+  for (const [x, z, yaw] of [[-12, -141.3, 0], [-4, -141.3, 0], [4, -141.3, 0], [12, -141.3, 0], [-9, 261.3, 0], [0, 261.3, 0], [9, 261.3, 0], [281.3, -16, Math.PI / 2], [281.3, -10, Math.PI / 2], [281.3, -4, Math.PI / 2]] as const) {
     const s = L.s(x, z).at(x, 0.1, z, yaw); for (const e of [-1.3, 1.3]) s.cbox(e, 0, 0, 0.12, 0.9, 0.4, INK); for (let i = 0; i < 6; i++) s.box(-1.8 + i * 0.6, 0.42, -0.06, -1.2 + i * 0.6, 0.86, 0.1, i % 2 ? CREAM : ink(C.terracotta)); s.at(0, 0, 0);
   }
-  void HALF_W;
 }

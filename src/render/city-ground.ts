@@ -1,5 +1,6 @@
 import { COLOURS as C } from '../game/config';
-import { COLS, HALF_H, HALF_W, KERB, ROWS, TILE, colX, rowZ, type WorldMap } from '../world/map';
+import { COLS, EAST, HALF_H, HALF_W, KERB, ROWS, SOUTH, TILE, colX, rowZ, type WorldMap } from '../world/map';
+import { TANK, districtInk, districtTile } from './city-districts';
 import { cityRng, ink, isPaper, type Geo, type Ink, type Layers, type WordAtlas } from './city-geo';
 
 const Y = { base: 0, mark: 0.012, patch: 0.02, paint: 0.032, word: 0.045 };
@@ -16,12 +17,13 @@ export function buildGround(map: WorldMap, L: Layers, words: WordAtlas): void {
 
 function tiles(map: WorldMap, g: Geo): void {
   const rng = cityRng(1);
-  const base = (ch: string): Ink => ch === 'm' ? MARKET : ch === 'c' ? COLONY : ch === 'p' ? PLAZA : ch === 'g' ? ink(C.dust) : ch === 's' ? ink(C.sand) : ch === 'u' ? ROUGH : ch === '#' || ch === 'v' ? WALK : ASPHALT;
+  const base = (ch: string): Ink => districtInk(ch) ?? (ch === 'm' ? MARKET : ch === 'c' ? COLONY : ch === 'p' ? PLAZA : ch === 'g' ? ink(C.dust) : ch === 's' ? ink(C.sand) : ch === 'u' ? ROUGH : ch === '#' || ch === 'v' ? WALK : ASPHALT);
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     const ch = map.char(c, r), x0 = c * TILE - HALF_W, z0 = r * TILE - HALF_H, x1 = x0 + TILE, z1 = z0 + TILE;
-    if (ch === '~') continue;
+    if (ch === '~' || ch === 'w' || ch === 'k') continue;
     if (!isPaper(c, r)) g.flat(x0, z0, x1, z1, Y.base, base(ch));
     if (ch === '#' || ch === 'v') { kerbs(map, g, c, r, x0, z0, x1, z1); continue; }
+    if (districtTile(map, g, rng, ch, c, r, x0, z0)) continue;
     if (ch === 'm') { // worn stone slabs laid across the lane
       const a = ink(0xdba184, 0.93), b = ink(0xdba184, 1.07);
       for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const t = rng.next(); if (t < 0.42) { const ox = j % 2 ? 1.25 : 0, sx = x0 + i * 2.5 + ox; g.flat(sx + 0.06, z0 + j * 2.5 + 0.06, Math.min(x1, sx + 2.44), z0 + j * 2.5 + 2.44, Y.mark, t < 0.22 ? a : b); } }
@@ -81,7 +83,7 @@ function roads(map: WorldMap, g: Geo): void {
     // edge lines run only where a kerb or an open edge backs them, so side lanes read as gaps
     for (let t = a; t < b; t += 2) for (const s of [-1, 1]) {
       const [x, z] = at(t + 1, s * (rd.width / 2 + 2)), ch = map.charAt(x, z);
-      if ((ch === '#' || ch === 'v' || ch === 's' || ch === 'g') && clear(t + 1, rd.main ? 7 : 1.5) && rng.chance(0.95)) strip(t, t + 2, s * (rd.width / 2 - 0.55), 0.13, rng.chance(0.4) ? FADED : PAINT);
+      if ((ch === '#' || ch === 'v' || ch === 's' || ch === 'g' || ch === 'f') && clear(t + 1, rd.main ? 7 : 1.5) && rng.chance(0.95)) strip(t, t + 2, s * (rd.width / 2 - 0.55), 0.13, rng.chance(0.4) ? FADED : PAINT);
     }
   }
 }
@@ -94,7 +96,8 @@ function zebra(g: Geo, x: number, z: number, axis: 'x' | 'z', width: number, rng
 }
 
 function junctions(map: WorldMap, L: Layers, words: WordAtlas): void {
-  const g = L.ground, s = map.signal, rng = cityRng(3), d = L.decal;
+  const g = L.ground, rng = cityRng(3), d = L.decal;
+  for (const s of map.signals) {
   for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const ax = dx ? 'x' : 'z', zx = s.x + dx * (s.half + 3), zz = s.z + dz * (s.half + 3);
     zebra(g, zx, zz, ax, 20);
@@ -106,6 +109,7 @@ function junctions(map: WorldMap, L: Layers, words: WordAtlas): void {
   }
   // yellow box of the junction, drawn as a worn cream lattice
   for (let i = -8; i <= 8; i += 4) { const a = Math.max(-8, i - 8), b = Math.min(8, i + 8); g.stroke([[s.x + a, s.z + i - a], [s.x + b, s.z + i - b]].filter((p) => Math.abs(p[1] - s.z) <= 8.1) as [number, number][], 0.12, Y.paint, FADED); g.stroke([[s.x + a, s.z - i + a], [s.x + b, s.z - i + b]].filter((p) => Math.abs(p[1] - s.z) <= 8.1) as [number, number][], 0.12, Y.paint, FADED); }
+  }
   for (const a of map.roads) for (const b of map.roads) {
     if (a.axis === b.axis || (a.main && b.main)) continue;
     // zebra across road a, just outside road b
@@ -126,6 +130,7 @@ function junctions(map: WorldMap, L: Layers, words: WordAtlas): void {
   word(slow, colX(8) - 7, rowZ(7) - 2.4, -Math.PI / 2, 2.6); word(slow, colX(17), rowZ(8.5) + 6, 0, 2.6);
   word(school, colX(19), rowZ(20.5), 0, 2.9); word(school, colX(19), rowZ(15.6), Math.PI, 2.9);
   word(clear, colX(14) + 0.2, rowZ(24), 0, 2.9); word(gently, colX(8), rowZ(25) + 2.4, Math.PI / 2, 2.6); word(gently, -5, rowZ(4), 0, 2.9);
+  word(slow, colX(42) - 2.3, rowZ(18) + 7, 0, 2.6); word(slow, colX(27) - 2.3, rowZ(31) + 7, 0, 2.6); word(gently, colX(20), rowZ(40) + 2.4, Math.PI / 2, 2.6); word(clear, colX(14) + 0.2, rowZ(38), 0, 2.9); word(slow, colX(38) - 7, rowZ(27) - 2.4, -Math.PI / 2, 2.6);
   d.at(0, 0, 0);
 }
 
@@ -182,22 +187,22 @@ export function smooth(p: [number, number][], n = 6): [number, number][] {
 
 function beach(g: Geo): void {
   const rng = cityRng(5), sand = ink(C.sand), wet = ink(C.sand, 0.8, C.asphalt, 0.2);
-  for (let z = -140; z < 130; z += 2) { // sand runs past the last tile, under the water
+  for (let z = -140; z < 200; z += 2) { // sand runs past the last tile, under the water
     g.quad([-140, 0.002, z + 2], [-130, 0.002, z + 2], [-130, 0.002, z], [-140, 0.002, z], sand);
     g.quad([-140, 0.01, z + 2], [shoreX(z + 2) + 1.5 + 0.3 * Math.sin(z), 0.01, z + 2], [shoreX(z) + 1.5 + 0.3 * Math.sin(z - 2), 0.01, z], [-140, 0.01, z], wet);
   }
   for (let i = 0; i < 40; i++) g.blob(rng.range(-129, -122), rng.range(-136, 126), rng.range(0.8, 1.9), rng.range(1.5, 5), 0.008 + i * 0.00005, ink(C.sand, i % 2 ? 0.93 : 1.05), rng, 11, 0.3);
   // tyre tracks and footprints
-  for (const o of [0, 1.5]) g.stroke(smooth([[-124 + o, -138], [-126 + o, -100], [-123.5 + o, -60], [-126.5 + o, -20], [-124 + o, 30], [-126 + o, 80], [-123 + o, 126]], 14), 0.3, 0.014, ink(C.sand, 0.86));
+  for (const o of [0, 1.5]) g.stroke(smooth([[-124 + o, -138], [-126 + o, -100], [-123.5 + o, -60], [-126.5 + o, -20], [-124 + o, 30], [-126 + o, 80], [-123 + o, 126], [-125.5 + o, 160], [-123 + o, 178]], 14), 0.3, 0.014, ink(C.sand, 0.86));
   for (let w = 0; w < 7; w++) { let x = rng.range(-129, -122), z = -132 + w * 36, a = rng.range(-0.5, 0.5); for (let i = 0; i < 30; i++) { a += rng.range(-0.16, 0.16); x = Math.min(-121.4, Math.max(-131, x + Math.sin(a) * 0.75)); z += 0.75; const s = i % 2 ? 0.17 : -0.17; g.disc(x + s, z, 0.1, 0.016, ink(C.sand, 0.76), 5, 0.19); } }
   const lip = (z: number) => -119.7 + 0.55 * Math.sin(z * 0.23) * Math.sin(z * 0.071 + 1) + 0.18 * Math.sin(z * 1.1); // sand blown over the road edge
-  for (let z = -140; z < 130; z += 1) g.quad([-120.6, 0.036, z + 1], [lip(z + 1), 0.036, z + 1], [lip(z), 0.036, z], [-120.6, 0.036, z], sand);
+  for (let z = -140; z < 180; z += 1) g.quad([-120.6, 0.036, z + 1], [lip(z + 1), 0.036, z + 1], [lip(z), 0.036, z], [-120.6, 0.036, z], sand);
 }
 
 /** Beyond the last wall: a torn ink edge, then bare paper with the printer's marks. */
 function sheet(L: Layers, words: WordAtlas): void {
-  const g = L.ground, rng = cityRng(6), I = ink(C.ink), y = -0.03, H = HALF_H, W = HALF_W, edge = ink(C.asphaltDark);
-  g.flat(-320, -320, 320, 320, -0.06, ink(C.cream));
+  const g = L.ground, rng = cityRng(6), I = ink(C.ink), y = -0.03, H = HALF_H, W = HALF_W, S = SOUTH, E = EAST, edge = ink(C.asphaltDark);
+  for (const [x0, z0, x1, z1] of [[-330, -330, 490, TANK.z0], [-330, TANK.z1, 490, 460], [-330, TANK.z0, TANK.x0, TANK.z1], [TANK.x1, TANK.z0, 490, TANK.z1]]) g.flat(x0, z0, x1, z1, -0.06, ink(C.cream)); // the tank is sunk through the paper
   const wob = (t: number) => 3.6 + 0.9 * Math.sin(t * 0.21) + 0.5 * Math.sin(t * 0.83 + 2) + rng.range(-0.28, 0.28);
   const run = (put: (t: number, o: number) => [number, number], a: number, b: number, flip: boolean) => {
     let po = wob(a); for (let t = a; t < b; t += 1.3) { const [mx, mz] = put(t + 0.65, -1); if (isPaper(Math.floor((mx + W) / TILE), Math.floor((mz + H) / TILE))) continue;
@@ -205,17 +210,17 @@ function sheet(L: Layers, words: WordAtlas): void {
       const q = [A, B, Cc, D].map(([x, z]) => [x, y, z] as const); flip ? g.quad(q[3], q[2], q[1], q[0], edge) : g.quad(q[0], q[1], q[2], q[3], edge);
       if (rng.chance(0.12)) { const [x, z] = put(t, o + rng.range(0.4, 1.8)); g.blob(x, z, rng.range(0.12, 0.5), rng.range(0.1, 0.4), y, edge, rng, 7); } }
   };
-  run((t, o) => [t, -H - o], -W + 28, W + 3, false); run((t, o) => [t, H + o], -W + 28, W + 3, true); run((t, o) => [W + o, t], -H - 3, H + 3, true);
+  run((t, o) => [t, -H - o], -W + 28, E + 3, false); run((t, o) => [t, S + o], -19.6, E + 3, true); run((t, o) => [E + o, t], -H - 3, S + 3, true);
   const reg = (x: number, z: number) => { g.ring(x, z, 1.5, 1.68, y, I, 28); g.ring(x, z, 0.62, 0.8, y, I, 18); g.flat(x - 2.8, z - 0.07, x + 2.8, z + 0.07, y + 0.004, I); g.flat(x - 0.07, z - 2.8, x + 0.07, z + 2.8, y + 0.004, I); };
   const inksUsed = [C.pink, C.cream, C.ink, C.asphalt, C.peach, C.mint, C.sky, C.mustard, C.lilac, C.terracotta, C.foliage, C.sea, C.marigold, C.beacon];
   const bar = (x: number, z: number, dx: number, dz: number) => inksUsed.forEach((k, i) => { const X = x + dx * i * 2.5, Z = z + dz * i * 2.5; g.flat(X - 0.12, Z - 0.12, X + 2.52, Z + 2.52, y, I); g.flat(X, Z, X + 2.4, Z + 2.4, y + 0.005, ink(k)); });
   // Three gaps in the wall of houses, at the head and foot of the avenue and the end of MG Road, where you can see the margin.
-  run((t, o) => [t, -H + 8.6 - o * 0.42], -31, 30, false); run((t, o) => [t, H - 18.6 + o * 0.42], -31, 30, true); run((t, o) => [W - 8.6 + o * 0.42, t], -31, 10, true);
+  run((t, o) => [t, -H + 8.6 - o * 0.42], -31, 30, false); run((t, o) => [t, S - 18.6 + o * 0.42], -31, 30, true); run((t, o) => [E - 8.6 + o * 0.42, t], -31, 10, true);
   const d = L.decal, title = words.line('OUT FOR DELIVERY', 210, 0.12, 10), sub = words.line('SIJJY CITY   \u2022   SHEET 1 OF 1   \u2022   PRINTED AT DUSK', 84, 0.08, 6), end = words.line('END OF SHEET. THE ORDERS CONTINUE.', 110, 0.1, 5);
   const put = (w: typeof title, x: number, z: number, h: number, col: Ink, yaw = 0, y2 = 0) => { const wd = h * w.ratio; d.at(x, y2, z, yaw); d.flat(-wd / 2, -h / 2, wd / 2, h / 2, 0, col, w.uv); };
   put(title, 0.4, -H + 0.95, 5.2, ink(C.pink), 0, 0.01); put(title, 0, -H + 0.6, 5.2, I, 0, 0.02); put(sub, 0, -H + 4.4, 1.55, I, 0, 0.01);
   reg(-26.5, -H + 1.5); reg(26.5, -H + 1.5); bar(-17.5, -H - 6.2, 1, 0);
-  put(end, 0, H - 14.6, 1.7, I, 0, 0.01); reg(-23, H - 14.6); reg(23, H - 14.6); bar(-17.5, H - 11.6, 1, 0);
-  put(title, W - 3.8, -9.7, 3.4, ink(C.pink), Math.PI / 2, 0.01); put(title, W - 4.05, -10, 3.4, I, Math.PI / 2, 0.02); reg(W - 4.2, -27); reg(W - 4.2, 7); bar(W - 0.6, -27.5, 0, 1);
+  put(end, 0, S - 14.6, 1.7, I, 0, 0.01); reg(-23, S - 14.6); reg(23, S - 14.6); bar(-17.5, S - 11.6, 1, 0);
+  put(title, E - 3.8, -9.7, 3.4, ink(C.pink), Math.PI / 2, 0.01); put(title, E - 4.05, -10, 3.4, I, Math.PI / 2, 0.02); reg(E - 4.2, -27); reg(E - 4.2, 7); bar(E - 0.6, -27.5, 0, 1);
   d.at(0, 0, 0);
 }

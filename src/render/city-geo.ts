@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { COLOURS as C } from '../game/config';
 import { Rng } from '../game/rng';
+import { COLS, HALF_H, HALF_W, ROWS, TILE } from '../world/map';
 import { applyPrint } from './print';
 
 export type V = readonly [number, number, number];
@@ -151,15 +152,15 @@ export class Geo {
 const lumps: THREE.BufferGeometry[] = [];
 
 /** Blocks the printer left blank: solid to ride into, but bare paper to look at. */
-export const isPaper = (c: number, r: number): boolean => ((r === 0 || r >= 28) && c >= 12 && c <= 17) || (c >= 28 && r >= 12 && r <= 15);
+export const isPaper = (c: number, r: number): boolean => ((r === 0 || r >= ROWS - 2) && c >= 12 && c <= 17) || (c >= COLS - 2 && r >= 12 && r <= 15);
 
-const CH = 60, CN = 5; // 5 x 5 chunks of 60 m, the outer ones open-ended, so the camera and the sun cull most of the town
+const CH = 60, CNX = Math.ceil((COLS * TILE) / CH), CNZ = Math.ceil((ROWS * TILE) / CH); // chunks of 60 m, the outer ones open-ended, so the camera and the sun cull most of the town
 export class Layers {
   /** solid casts shadows; detail is everything too small or too flat to bother the sun with */
   readonly solid: Geo[] = []; readonly detail: Geo[] = []; readonly leaf: Geo[] = []; readonly glow: Geo[] = [];
   readonly ground = new Geo(); readonly decal = new Geo(true);
-  constructor() { for (let i = 0; i < CN * CN; i++) { this.solid.push(new Geo()); this.detail.push(new Geo(false, false, true, true)); this.leaf.push(new Geo(false, true, false)); this.glow.push(new Geo(true)); } }
-  private i(x: number, z: number): number { const f = (v: number) => Math.min(CN - 1, Math.max(0, Math.floor(v / CH + CN / 2))); return f(z) * CN + f(x); }
+  constructor() { for (let i = 0; i < CNX * CNZ; i++) { this.solid.push(new Geo()); this.detail.push(new Geo(false, false, true, true)); this.leaf.push(new Geo(false, true, false)); this.glow.push(new Geo(true)); } }
+  private i(x: number, z: number): number { const f = (v: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor(v / CH))); return f(z + HALF_H, CNZ) * CNX + f(x + HALF_W, CNX); }
   s(x: number, z: number): Geo { return this.solid[this.i(x, z)].at(0, 0, 0); }
   d(x: number, z: number): Geo { return this.detail[this.i(x, z)].at(0, 0, 0); }
   l(x: number, z: number): Geo { return this.leaf[this.i(x, z)].at(0, 0, 0).sway(0, 1, 0); }
@@ -168,7 +169,7 @@ export class Layers {
 
 // ------------------------------------------------------------------ lettering
 
-const AW = 2048, AH = 2048, CW = 512, CHH = 128;
+const AW = 2048, AH = 3072, CW = 512, CHH = 128;
 export const WHITE_UV: UV = [0.005, 0.995, 0.01, 0.999];
 export const FACE = "'Impact','Haettenschweiler','Passion One','Arial Narrow Bold','Oswald','Arial Black',sans-serif";
 
@@ -184,7 +185,7 @@ export class SignAtlas {
   }
   sign(text: string, bg: number, fg: number, drop: number, style = 0): UV {
     const key = `${text}${bg}${style}`, old = this.made.get(key); if (old) return old;
-    const i = Math.min(63, this.n++), X = (i % 4) * CW, Y = Math.floor(i / 4) * CHH, g = this.x, h = (v: number) => '#' + v.toString(16).padStart(6, '0');
+    const i = Math.min(95, this.n++), X = (i % 4) * CW, Y = Math.floor(i / 4) * CHH, g = this.x, h = (v: number) => '#' + v.toString(16).padStart(6, '0');
     g.save(); g.beginPath(); g.rect(X, Y, CW, CHH); g.clip(); g.fillStyle = h(bg); g.fillRect(X, Y, CW, CHH);
     if (style === 1) { g.fillStyle = h(drop); g.beginPath(); g.moveTo(X, Y + CHH); g.lineTo(X, Y + 70); g.lineTo(X + 90, Y + CHH); g.fill(); g.beginPath(); g.moveTo(X + CW, Y); g.lineTo(X + CW, Y + 58); g.lineTo(X + CW - 90, Y); g.fill(); }
     if (style === 2) { g.fillStyle = h(drop); g.fillRect(X, Y + 98, CW, 30); }

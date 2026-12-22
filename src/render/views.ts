@@ -29,7 +29,7 @@ export class ActorViews {
     r.visible = p.invuln <= 0 || !p.alive || Math.floor(p.invuln * 14) % 2 === 0;
 
     for (const v of this.views.values()) v.used = false;
-    for (const c of ctx.chasers) this.chaser(c, a, dt);
+    for (const c of ctx.chasers) this.chaser(ctx, c, a, dt);
     for (const v of ctx.vehicles) this.vehicle(v, a, dt);
     for (const [k, v] of this.views) {
       if (v.used) continue;
@@ -56,10 +56,10 @@ export class ActorViews {
     return v;
   }
 
-  private chaser(c: Chaser, a: number, dt: number): void {
+  private chaser(ctx: GameCtx, c: Chaser, a: number, dt: number): void {
     if (c.dead) return;
     const v = this.get(c, CHASER_RIG[c.kind], undefined, c.h);
-    this.place(v, c, a);
+    this.place(v, c, a); v.rig.root.position.y = Math.max(v.rig.root.position.y, ctx.map.groundY(c.x, c.z));
     const fx = Math.sin(c.h), fz = Math.cos(c.h), f = c.vx * fx + c.vz * fz, s = c.vx * -fz + c.vz * fx;
     const turn = dt > 0 ? -angleDelta(v.h, c.h) / dt : 0; v.h = c.h;
     const p = v.pose;
