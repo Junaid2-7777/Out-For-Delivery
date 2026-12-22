@@ -63,11 +63,8 @@ void draw(int id, vec2 p, out vec3 col, out float a) {
     d = min(d, length(p - vec2(-0.55, 0.22)) - 0.19); d = min(d, length(p - vec2(-0.2, 0.62)) - 0.21);
     d = min(d, length(p - vec2(0.2, 0.62)) - 0.21); d = min(d, length(p - vec2(0.55, 0.22)) - 0.19);
     a = cov(d) * 0.55 * (1.0 - smoothstep(0.7, 1.0, vT));
-  } else if (id == 12) { // a slipped paper plate under an actor: solid heart, rim breaking into dots that stay put in the world. vT is its strength
-    float m = r * vSize.x, tone = 1.0 - smoothstep(0.52, 0.98, r + 0.05 * sin(an * 3.0 + sd));
-    float d = dots(vW.xz, 0.42), aa = max(fwidth(d), 0.02);
-    a = smoothstep(d - aa, d + aa, tone * 1.5 - 0.06) * vT;
-    float ring = cov(abs(m - vSize.x * 0.6) - 0.07) * vRim.r; col = mix(vInk, INK, ring * 0.6);
+  } else if (id == 12) { // a faint flat tint under an actor, no dots and no edge line: it lifts the actor off the road and nothing more. vT is its strength
+    a = cov(r - 0.94) * vT; col = vInk;
   } else if (id == 13) { // what an airborne scooter leaves on the ground: a stretched ink shape that opens into dots the higher it goes. vT is height 0..1
     float m = length(p * vec2(1.0, 1.0 + 0.25 * p.y)), d = dots(vW.xz, 0.34), aa = max(fwidth(d), 0.02), tone = 1.0 - smoothstep(0.45, 1.0, m);
     a = smoothstep(d - aa, d + aa, tone * mix(1.7, 1.12, vT) - 0.05) * 0.9;
