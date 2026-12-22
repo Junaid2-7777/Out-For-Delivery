@@ -23,7 +23,7 @@ const G: Record<string, [number, string]> = {
   Y: [108, 'M0 0H41L54 45L67 0H108L72 90V140H36V90Z'],
 };
 
-function word(s: string, x: number, y: number, k: number, gap: number, kern: Record<string, number> = {}): { svg: string; end: number } {
+export function word(s: string, x: number, y: number, k: number, gap: number, kern: Record<string, number> = {}): { svg: string; end: number } {
   let svg = '', at = x;
   for (let i = 0; i < s.length; i++) {
     const [w, d] = G[s[i]];

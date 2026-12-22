@@ -25,12 +25,21 @@ const ORDER: readonly Id[] = ['brake', 'kick', 'steer', 'horn', 'drop', 'drift',
 const STAY = 7, REST = 1.3, TICK = 1.1;
 
 export class Lesson {
-  readonly root = el('<div class="lesson" hidden><span class="ls-art"></span><span class="ls-txt"></span><svg class="ls-tick" viewBox="0 0 100 100" aria-hidden="true"><path d="M20 54L42 76L82 26"/><path d="M20 54L42 76L82 26"/></svg></div>');
+  readonly root = el('<div class="lesson" hidden><span class="ls-art"></span><span class="ls-txt"></span><svg class="ls-tick" viewBox="0 0 100 100" aria-hidden="true"><path d="M20 54L42 76L82 26"/><path d="M20 54L42 76L82 26"/></svg><button tabindex="-1" class="ls-skip" aria-label="Skip this hint"></button></div>');
   private known = new Set<string>(); private now: Id | null = null; private t = 0; private rest = 0; private won = 0; private skip: Partial<Record<Id, number>> = {};
   private steerT = 0; private driftT = 0; private aim = { x: 0, z: 0 }; private look = 0; private ctx: GameCtx | null = null;
 
+  /** Just ride: nothing is taught until How to play asks for it again. */
+  none(): void { for (const id of ORDER) this.known.add(id); this.save(); }
+  again(): void { this.known.clear(); this.save(); }
+  /** The hint goes away for good, now, and the next one has to earn its place. */
+  dismiss(): void { const id = this.now; if (!id || this.won) return; this.known.add(id); this.save(); this.leave(REST); }
+  get up(): boolean { return this.now !== null && !this.won; }
+  private save(): void { try { localStorage.setItem(KEY, JSON.stringify([...this.known])); } catch { /* fine */ } }
+
   constructor(private ctx0: GameCtx) {
     try { const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]'); if (Array.isArray(v)) for (const k of v) if (typeof k === 'string') this.known.add(k); } catch { /* teach again */ }
+    const x = this.root.querySelector<HTMLElement>('.ls-skip')!; x.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); this.dismiss(); };
     const { bus } = ctx0;
     bus.on('driftBoost', () => { this.learn('drift'); this.learn('kick'); }); bus.on('nearMiss', () => this.learn('close'));
     bus.on('horn', () => { if (this.dog() < 16) this.learn('horn'); });
@@ -52,7 +61,7 @@ export class Lesson {
 
   private learn(id: Id): void {
     if (!this.ctx || this.known.has(id)) return;
-    this.known.add(id); try { localStorage.setItem(KEY, JSON.stringify([...this.known])); } catch { /* fine */ }
+    this.known.add(id); this.save();
     if (this.now !== id || this.won) return; // picked up without being told
     this.ctx0.bus.emit('lesson', { id, done: true });
     // Two halves of one trick: the slide passes straight on to the kick without a pause.
@@ -66,7 +75,7 @@ export class Lesson {
   private paint(id: Id): void {
     const [art, line, small] = COPY[id](isCoarse()), a = this.root.querySelector<HTMLElement>('.ls-art')!;
     a.innerHTML = art; a.hidden = !art; this.root.querySelector('.ls-txt')!.innerHTML = `${line}<small>${small}</small>`;
-    this.root.classList.remove('won'); this.root.classList.toggle('keep', id === 'brake');
+    this.root.querySelector('.ls-skip')!.innerHTML = isCoarse() ? 'Skip' : '<kbd>X</kbd>skip'; this.root.classList.remove('won'); this.root.classList.toggle('keep', id === 'brake');
   }
   private show(on: boolean): void {
     this.root.hidden = !on; const base = this.root.parentElement; if (!base) return;

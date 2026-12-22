@@ -8,7 +8,7 @@ import { OUT, el, isCalm, isCoarse, play } from './dom';
 const KEY = 'out-for-delivery-intro', SLAM = 'cubic-bezier(.2,1.35,.4,1)', DROP = 'cubic-bezier(.5,0,.9,.6)';
 const HOLD = 0.55;
 export const introSeen = (): boolean => { try { return localStorage.getItem(KEY) !== null; } catch { return false; } };
-const markSeen = (): void => { try { localStorage.setItem(KEY, '1'); } catch { /* it plays again next time */ } };
+export const markSeen = (): void => { try { localStorage.setItem(KEY, '1'); } catch { /* it plays again next time */ } };
 
 interface Beat { sec: number; shot: (tall: boolean) => Shot; build: () => string; enter: (p: HTMLElement, i: Intro) => void }
 

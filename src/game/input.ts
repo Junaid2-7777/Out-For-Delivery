@@ -1,6 +1,6 @@
 import type { Controls } from '../actors/scooter';
 
-export type Action = 'restart' | 'pause' | 'use' | 'left' | 'right' | 'up' | 'down' | 'back' | 'confirm' | 'one' | 'two' | 'three' | 'any' | 'mute' | 'title' | 'map' | 'proof';
+export type Action = 'restart' | 'pause' | 'use' | 'left' | 'right' | 'up' | 'down' | 'back' | 'confirm' | 'one' | 'two' | 'three' | 'any' | 'mute' | 'title' | 'map' | 'proof' | 'skip';
 
 /** Keyboard first, gamepad when present, touch zones written by the mobile UI. */
 export class Input {
@@ -62,7 +62,7 @@ export class Input {
 }
 
 const KEYS: Record<string, Action[]> = {
-  KeyR: ['restart'], Escape: ['pause'], KeyP: ['pause'], KeyE: ['use'], KeyM: ['mute'], KeyT: ['title'], KeyN: ['map'], Tab: ['map'], KeyI: ['proof'],
+  KeyR: ['restart'], Escape: ['pause'], KeyP: ['pause'], KeyE: ['use'], KeyM: ['mute'], KeyX: ['skip'], KeyT: ['title'], KeyN: ['map'], Tab: ['map'], KeyI: ['proof'],
   ArrowUp: ['up'], KeyW: ['up'], ArrowDown: ['down'], KeyS: ['down'], ArrowLeft: ['left'], KeyA: ['left'], ArrowRight: ['right'], KeyD: ['right'],
   Enter: ['confirm'], Space: ['confirm'], Digit1: ['one'], Digit2: ['two'], Digit3: ['three'],
 };

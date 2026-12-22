@@ -16,6 +16,7 @@ import { hasWebGL2, showNotice } from './render/notice';
 import { SPECS } from './world/traffic';
 import { GameAudio } from './audio/audio';
 import { UI } from './ui/ui';
+import { heroPlate } from './ui/hero';
 import { COLOURS } from './game/config';
 import type { Debrief, ModeId } from './types';
 import { clamp, damp } from './game/math';
@@ -34,7 +35,7 @@ async function boot(): Promise<void> {
     start, restart: () => start(ctx.run.mode), pick: (id) => game.pick(id), pause, title, settings: (s) => game.setSettings(s),
     jolt: (n) => { stage.mis = Math.max(stage.mis, n); rig.addTrauma(n / 40); },
   });
-  ui.rig = rig; ui.attachProof(game.writer.ledger);
+  ui.rig = rig; ui.portrait = (size) => heroPlate(stage.renderer, size); ui.attachProof(game.writer.ledger);
 
   ui.loading(0.1);
   await loadModels();
@@ -110,7 +111,7 @@ async function boot(): Promise<void> {
     game.parade.back = window.innerWidth > window.innerHeight ? 20 : 11;
     const from = ctx.run.phase === 'title' && !rig.shot ? game.parade.middle : ppos; // the title frames the whole procession, not just its cause
     rig.update(ctx, from.x, from.z, ctx.run.phase === 'paused' ? 0 : real);
-    rig.shift(ctx.run.phase === 'title' && window.innerWidth > 900 ? 0.24 : 0, real);
+    rig.shift(ctx.run.phase === 'title' && window.innerWidth > window.innerHeight ? 0.24 : 0, real);
     fx.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, vis);
     markers.update(ctx, game.route, ppos.x, ppos.z, vis);
     toys.toy = toyFor(game.store.data.pocket, game.store.data.lifetime); toys.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, vis);
