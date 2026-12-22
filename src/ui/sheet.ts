@@ -29,9 +29,10 @@ export function paintSheet(c: HTMLCanvasElement, ink: Inks, a = 0.565, b = 0.425
   g.fill();
 }
 
-/** The paint, plus a repaint whenever the window changes size. Lets go of the window once it has left the page. */
-export function sheetCanvas(ink: Inks, a?: number, b?: number, band?: number): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.className = 'en-bg'; paintSheet(c, ink, a, b, band);
-  onResize('sheet', () => { if (c.isConnected) paintSheet(c, ink, a, b, band); else offResize('sheet'); }); // one sheet is up at a time
+/** The paint, plus a repaint whenever the window changes size. `later` is for a sheet that starts out covered: it prints within 200 ms, off the frame that brings it in. Lets go of the window once it has left the page. */
+export function sheetCanvas(ink: Inks, a?: number, b?: number, band?: number, later = false): HTMLCanvasElement {
+  const c = document.createElement('canvas'); c.className = 'en-bg'; const print = (): void => paintSheet(c, ink, a, b, band);
+  if (later && 'requestIdleCallback' in window) requestIdleCallback(print, { timeout: 200 }); else print();
+  onResize('sheet', () => { if (c.isConnected) print(); else offResize('sheet'); }); // one sheet is up at a time
   return c;
 }

@@ -86,7 +86,7 @@
 }
 @media (max-width: 1000px) and (min-height: 501px) {
   .fin { display: flex; flex-direction: column; align-items: stretch; gap: 1.3rem; } .en-l, .en-r { display: contents; } .fin > *, .en-l > *, .en-r > * { flex: none; width: 100%; max-width: 34rem; align-self: center; } .en-cta, .en-bar { max-width: none; }
-  .en-cause { order: 1; } .en-total { order: 2; margin: 0; } .en-card { order: 3; } .en-facebox { order: 4; } .en-face { order: 4; } .en-say { order: 5; margin-top: -1.3rem; } .en-review { order: 6; } .en-ai { order: 7; } .shot { order: 8; }
+  .en-cause { order: 1; } .en-total { order: 2; margin: 0; } .en-card { order: 3; } .en-face { order: 4; } .en-say { order: 5; margin-top: -1.3rem; } .en-review { order: 6; } .en-ai { order: 7; } .shot { order: 8; }
   .en-cause h1 { font-size: min(7.6rem, calc(40rem / var(--n)), calc(172vw / var(--n))); } .en-cause p { font-size: 1.3rem; margin-top: .6rem; } .en-money { font-size: min(7.4rem, 28vw); } .en-money small { font-size: 1.8rem; margin-right: .4rem; } .en-money { width: 100%; } .en-best { position: absolute; right: 0; bottom: -2.1rem; align-self: auto; font-size: 1.5rem; } .en-total > span { font-size: 1.25rem; margin-top: .3rem; } .en-total > em { font-size: 1.5rem; }
   .gotcha { flex-direction: column-reverse; justify-content: space-between; } .ov-line { width: auto; } .ov-face { width: 100%; height: 48vh; align-self: stretch; margin: 0; } .ov-say { flex: none; padding: calc(2.2rem + var(--st)) 7vw 0; width: 100%; } .ov-who { margin: 0 0 1.4rem -9vw; padding-left: 9vw; } .ov-who b { font-size: 2.3rem; white-space: nowrap; } .ov-stamp { margin-top: 1.3rem; }
   .fold-in { grid-template-columns: minmax(0, 24rem); }

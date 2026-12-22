@@ -138,7 +138,7 @@ export class RunShow {
       <div class="en-cta" data-k="cta"><p class="en-why">${esc(reason)}</p>${btn('again', `<span>${prize ? 'Put it on' : s.mode === 'daily' ? 'Practice run' : 'Ride again'}</span><kbd>R</kbd>`, 'en-go')}</div>
       <div class="en-bar" data-k="bar">${btn('more', 'Full receipt', 'en-tab')}${btn('copy', 'Copy result', 'en-tab')}${btn('title', 'Title screen', 'en-tab')}</div>
       </div>`);
-    this.fin.prepend(sheetCanvas({ slab: TONE[tone], ...back }));
+    this.fin.prepend(sheetCanvas({ slab: TONE[tone], ...back }, undefined, undefined, undefined, !!who));
     this.over = who ? overlay(who, tone) : null;
     this.node = el('<div class="screen endrun"></div>'); this.node.append(this.fin); if (this.over) this.node.append(this.over);
     const k = (this.k = refs(this.fin));
