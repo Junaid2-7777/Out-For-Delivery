@@ -1,5 +1,5 @@
 /* The tailgate once the code is here: lettering on the panels, the idle, the smoke. The truck's own shape and colours are inline in index.html. */
-.tg { font: 600 calc(var(--u) * 24)/1.05 Khand, sans-serif; color: var(--ink); pointer-events: none; touch-action: none; --s1: 34; --s2: 18; --s3: 84; --s4: 24; --s5: 24; --s6: 26; --s7: 38; }
+.tg { font: 600 calc(var(--u) * 24)/1.05 Khand, sans-serif; color: var(--ink); pointer-events: none; touch-action: none; --s1: 34; --s2: 18; --s3: 84; --s4: 24; --s5: 24; --s6: 26; --s7: 38; --s8: 22; }
 .tg:not(.load) .tg-back { opacity: 0; }
 .tg.up .tg-truck { animation: tg-idle 3.2s ease-in-out infinite; } /* an old engine: it turns over, then settles */ @keyframes tg-idle { 0%, 7%, 14%, 21%, 28%, 100% { transform: none; } 3.5% { transform: translateY(calc(var(--u) * 1.4)); } 10.5% { transform: translateY(calc(var(--u) * 1.1)); } 17.5% { transform: translateY(calc(var(--u) * .8)); } 24.5% { transform: translateY(calc(var(--u) * .4)); } }
 .tg.gone :is(button) { pointer-events: none; }
@@ -12,7 +12,7 @@
 .ofd .tg-mode:first-child b { font-size: calc(var(--u) * var(--s3)); } .ofd :is(.tg-mode:first-child, .tm-ride) small { font-size: max(14px, calc(var(--u) * var(--s4))); }
 .tg-mode b, .tg-mode small, .tg-tab b { transition: transform .12s ease-out; } :is(.tg-mode, .tg-tab):active > * { transform: scale(.97); }
 .ofd .tg-tab b { font: 600 max(14px, calc(var(--u) * var(--s5)))/1 Khand, sans-serif; padding-top: .16em; white-space: nowrap; } .ofd .tg-tab small { font: 600 max(14px, calc(var(--u) * 16))/1 Khand, sans-serif; white-space: nowrap; }
-.ofd .tg-slogan { display: grid; place-items: center; background: var(--ink); color: var(--cream); padding: 0 calc(var(--u) * 12); font: 400 max(14px, calc(var(--u) * var(--s6)))/1.05 Kalam, cursive; cursor: pointer; }
+.ofd .tg-slogan { display: grid; place-items: center; background: var(--ink); color: var(--cream); padding: 0 calc(var(--u) * 12); font: 400 max(14px, calc(var(--u) * var(--s6)))/1.05 Kalam, cursive; cursor: pointer; } .ofd .tg-slogan:has(.pf-notice:not([hidden])) { font-size: max(14px, calc(var(--u) * var(--s8))); line-height: 1; } .ofd .tg.tg .tg-slogan .pf-notice p { white-space: normal; text-wrap: balance; overflow: visible; text-align: center; line-height: 1; }
 .tg-plate { display: flex; align-items: center; justify-content: center; gap: .35em; white-space: nowrap; } .ofd .tg-plate b { font: 700 calc(var(--u) * var(--s7))/1 'Passion One', sans-serif; padding-top: .1em; } .tg-plate small { font: 600 max(14px, calc(var(--u) * 19))/1 Khand, sans-serif; padding-top: .15em; }
 
 /* wet paint: primer draws off the panels one after another */
@@ -27,9 +27,9 @@
 .tg-smoke { position: absolute; left: var(--x); top: calc(var(--top) + var(--u) * var(--H)); width: calc(var(--u) * var(--W)); margin-left: calc(var(--u) * var(--W) / -2); } .tg-smoke u { position: absolute; left: 37%; bottom: calc(var(--u) * -14); width: 26%; transform: scale(0); transform-origin: 50% 90%; }
 
 @media (orientation: portrait) and (max-width: 1100px) {
-  .tg { --s1: 20; --s2: 14; --s3: 54; --s4: 16; --s5: 19; --s6: 17; --s7: 25; } .tg :is(.tg-mirror, .tg-charm) { display: none; } .ofd .tg-plate small { font-size: max(14px, calc(var(--u) * 14)); }
+  .tg { --s1: 20; --s2: 14; --s3: 54; --s4: 16; --s5: 19; --s6: 17; --s7: 24; --s8: 16; } .tg :is(.tg-mirror, .tg-charm) { display: none; } .ofd .tg-plate small { font-size: max(14px, calc(var(--u) * 14)); } .ofd .tg-mode small { letter-spacing: -.02em; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-  .tg { --s1: 23; --s2: 14; --s3: 38; --s4: 15; --s5: 17; --s6: 15; --s7: 20; } .tg .tg-charm, .tg .tg-mirror { display: none; } .ofd .tg-plate small { font-size: 14px; } .ofd .tg-mode small { padding-top: 0; }
+  .tg { --s1: 23; --s2: 14; --s3: 38; --s4: 15; --s5: 17; --s6: 15; --s7: 20; --s8: 14; } .tg .tg-charm, .tg .tg-mirror { display: none; } .ofd .tg-plate small { font-size: 14px; } .ofd .tg-mode small { padding-top: 0; }
 }
 .calm .tg *, .calm .tg *::before, .calm .tg *::after { animation: none !important; transition-duration: .01s !important; transition-delay: 0s !important; }
