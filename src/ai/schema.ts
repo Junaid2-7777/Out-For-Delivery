@@ -14,7 +14,7 @@ const ZONES: readonly ZoneId[] = ['main', 'market', 'colony', 'underpass', 'maid
 const CAUSES: readonly EndCause[] = ['busted', 'wrecked', 'deactivated', 'quit'];
 
 export const LIMITS = {
-  body: 6000, customer: 30, dish: 36, note: 80, review: 100, headline: 28, dispatch: 100, tip: 100, line: 90, name: 28, place: 40,
+  body: 6000, customer: 30, dish: 36, note: 80, review: 100, headline: 28, dispatch: 100, line: 90, name: 28, place: 40,
   batch: 4, traits: 2, avoid: 16, tipMin: 0.6, tipMax: 2,
 } as const;
 
@@ -49,7 +49,7 @@ export type AiKind = AiRequest['kind'];
 export interface OrderOut { customer: string; dish: string; note: string; traits: Trait[]; tipMult: number }
 export type ReviewsOut = Partial<Record<ReviewKey, string>>;
 export interface GrudgeOut { kind: ChaserKind; tactic: Tactic; line: string }
-export interface DebriefOut { headline: string | null; dispatch: string | null; tip: string | null; grudges: GrudgeOut[] }
+export interface DebriefOut { headline: string | null; dispatch: string | null; grudges: GrudgeOut[] }
 export interface DailyOut { headline: string }
 
 export type AiReply = { ok: true; source: 'live'; model: string; ms: number; data: unknown } | { fallback: true };
@@ -169,11 +169,10 @@ export function checkReviews(v: unknown, want: readonly ReviewKey[]): ReviewsOut
 }
 
 export function checkDebrief(v: unknown, met: readonly ChaserKind[]): DebriefOut {
-  const out: DebriefOut = { headline: null, dispatch: null, tip: null, grudges: [] };
+  const out: DebriefOut = { headline: null, dispatch: null, grudges: [] };
   if (!isObj(v)) return out;
   out.headline = cleanText(v.headline, LIMITS.headline)?.replace(/[.!]+$/, '') || null;
   out.dispatch = cleanText(v.dispatch, LIMITS.dispatch, 8);
-  out.tip = cleanText(v.tip, LIMITS.tip, 8);
   // The proxy asks for an object keyed by kind and passes on a list. Both are accepted.
   const g = v.grudges;
   const rows: Obj[] = Array.isArray(g) ? g.slice(0, 8).filter(isObj) : isObj(g) ? CHASER_KINDS.flatMap((kind) => { const x = Object.hasOwn(g, kind) ? g[kind] : null; return isObj(x) ? [{ ...x, kind }] : []; }) : [];

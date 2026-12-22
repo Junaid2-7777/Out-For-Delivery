@@ -268,7 +268,9 @@ export class ShiftWriter {
       }),
     };
     const blend = (d: DebriefOut | null): Debrief => !d ? local : {
-      headline: d.headline ?? local.headline, dispatch: d.dispatch ?? local.dispatch, tip: d.tip ?? local.tip, source: 'live',
+      headline: d.headline ?? local.headline, dispatch: d.dispatch ?? local.dispatch, source: 'live',
+      // Coaching stays rule-based: a model that has not read the code invents rules.
+      tip: local.tip,
       grudges: local.grudges.map((g) => { const a = d.grudges.find((x) => x.kind === g.kind); return a ? { ...g, tactic: a.tactic as Tactic, line: a.line, source: 'live' } : g; }),
     };
     const keep = (d: Debrief): Debrief => {

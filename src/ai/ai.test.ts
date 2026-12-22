@@ -155,7 +155,7 @@ describe('reviews', () => {
 });
 
 describe('debrief', () => {
-  const out = (headline: string) => ({ headline, dispatch: 'We noticed that.', tip: 'Brake a little earlier.', grudges: [{ kind: 'cop', tactic: 'early_backup', line: 'I will not come alone.' }] });
+  const out = (headline: string) => ({ headline, dispatch: 'We noticed that.', grudges: [{ kind: 'cop', tactic: 'early_backup', line: 'I will not come alone.' }] });
   it('gives a complete local one at once, then exactly one live update', async () => {
     const { ctx, w, store } = setup(), updates: Debrief[] = [];
     ctx.bus.emit('chaserSpawn', { chaser: cop, announced: null });
@@ -263,7 +263,7 @@ describe('proxy', () => {
   });
   it('keeps room in the shared budget for text the player is about to read', async () => {
     let calls = 0;
-    upstream(async () => { calls++; return { ok: true, json: async () => ({ choices: [{ message: { content: '{"headline":"Still riding","dispatch":"We noticed that.","tip":"Brake earlier next time."}' } }] }) }; });
+    upstream(async () => { calls++; return { ok: true, json: async () => ({ choices: [{ message: { content: '{"headline":"Still riding","dispatch":"We noticed that."}' } }] }) }; });
     for (let i = 0; i < 20; i++) await post({ kind: 'debrief', end: null }, {}, `p${i}`);
     expect(calls).toBe(14);
     expect(await (await post({ kind: 'debrief', end: { cause: 'quit' } }, {}, 'z')).json()).toMatchObject({ ok: true });

@@ -127,16 +127,16 @@ function habits(s: DebriefReq['style']): string {
 function debriefJob(r: DebriefReq): Job {
   const met = r.nemeses.map((n) => n.kind), s = r.stats;
   const ended: Record<NonNullable<DebriefReq['end']>['cause'], string> = { busted: 'caught by the police', wrecked: 'scooter wrecked', deactivated: 'account deactivated after three failed orders', quit: 'rider went home early' };
-  const shape: Record<string, unknown> = { headline: str, dispatch: str, tip: str };
+  const shape: Record<string, unknown> = { headline: str, dispatch: str };
   if (met.length) shape.grudges = obj(Object.fromEntries(met.map((k) => [k, obj({ tactic: { type: 'string', enum: [...TACTICS[k]] }, line: str })])));
   const did: Record<OrderOutcome, string> = { perfect: 'delivered perfectly', good: 'delivered', late: 'delivered late', damaged: 'delivered damaged', ruined: 'destroyed on the way', stolen: 'stolen by the rival' };
   return {
-    temperature: 0.8, tokens: 130 + 55 * met.length, schema: obj(shape),
+    temperature: 0.8, tokens: 90 + 55 * met.length, schema: obj(shape),
     system: `${HOUSE}
 Write the end-of-shift screen.
 headline: a two to four word title for this shift, at most 26 characters.
-dispatch: one line from Sijjy Support to the rider, cheerful corporate indifference about something that really happened, at most 90 characters.
-tip: one useful sentence of riding advice based on the facts, at most 90 characters.${met.length ? `
+dispatch: one line from Sijjy Support to the rider, cheerful corporate indifference about something that really happened, at most 90 characters. Do not invent payments, rewards or rules.
+Good dispatch: "Three red lights logged. We have thanked them for their patience."${met.length ? `
 grudges: what each chaser will do next time. Choose the tactic that best counters the rider's habits, not the one used last time. line: spoken by that chaser to the rider, at most 80 characters, names the rider's habit and hints at the plan.
 Good, cop: "The underpass again. I will save petrol and wait."
 Good, dogs: "You always turn left. Half of us will be there."` : ''}`,
