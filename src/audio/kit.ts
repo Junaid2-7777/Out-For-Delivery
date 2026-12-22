@@ -8,17 +8,17 @@ export function noiseBuffer(ac: Ctx, seconds = 2): AudioBuffer {
 }
 
 /** A small tiled room: a handful of early taps, then a short dark tail. */
-export function roomBuffer(ac: Ctx, seconds = 0.9): AudioBuffer {
-  const n = Math.ceil(ac.sampleRate * seconds), b = ac.createBuffer(2, n, ac.sampleRate);
-  for (let c = 0; c < 2; c++) {
-    const d = b.getChannelData(c); let lp = 0, dc = 0;
+export function roomSamples(sr: number, seconds = 0.9): [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] {
+  const n = Math.ceil(sr * seconds), both = [new Float32Array(n), new Float32Array(n)] as [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>];
+  both.forEach((d, c) => {
+    let lp = 0, dc = 0;
     for (let i = 0; i < n; i++) {
       const t = i / n, x = (Math.random() * 2 - 1) * Math.pow(1 - t, 3.2) * Math.min(1, i / 200);
       lp += (x - lp) * (0.55 - 0.42 * t); dc += (lp - dc) * 0.01; d[i] = (lp - dc) * 0.5;
     }
-    for (let k = 0; k < 7; k++) d[Math.floor(ac.sampleRate * (0.007 + k * 0.0083 + c * 0.0021 + k * k * 0.0009))] += (k % 2 ? -0.4 : 0.4) * Math.pow(0.72, k);
-  }
-  return b;
+    for (let k = 0; k < 7; k++) d[Math.floor(sr * (0.007 + k * 0.0083 + c * 0.0021 + k * k * 0.0009))] += (k % 2 ? -0.4 : 0.4) * Math.pow(0.72, k);
+  });
+  return both;
 }
 
 export function saturator(ac: Ctx, drive: number): WaveShaperNode {
@@ -40,7 +40,7 @@ export class Kit {
   /** a rehearsal: nothing sounds, but every hit asked for gets printed */
   ghost = false;
   readonly noise: AudioBuffer;
-  private baked = new Map<string, AudioBuffer | null>(); private queue: (() => void | Promise<void>)[] = []; private busy = false; private live: boolean;
+  private baked = new Map<string, AudioBuffer | null>(); private queue: { key: string; job: () => void | Promise<void> }[] = []; private busy = false; private live: boolean;
   constructor(readonly ac: Ctx, noise?: AudioBuffer) { this.noise = noise ?? noiseBuffer(ac); this.live = !(ac instanceof OfflineAudioContext); }
 
   /**
@@ -53,8 +53,10 @@ export class Kit {
     const o = this.ac.createGain(); o.gain.value = g; o.connect(out); make(this, o, t);
     if (!this.live) return;
     setTimeout(() => o.disconnect(), Math.max(0, t - this.ac.currentTime + sec) * 1000 + 300);
-    this.print(key, sec, make);
+    this.print(key, sec, make); this.first(key);
   }
+  /** What is being played right now is printed before what might be played later. */
+  private first(key: string): void { const i = this.queue.findIndex((q) => q.key === key); if (i > 0) this.queue.unshift(...this.queue.splice(i, 1)); }
   /** Prints a sound before anybody needs it. */
   print(key: string, sec: number, make: Make): void {
     if (!this.live || this.baked.has(key) || this.baked.size > 480) return;
@@ -63,12 +65,12 @@ export class Kit {
       const sr = this.ac.sampleRate, oc = new OfflineAudioContext(1, Math.ceil(sr * sec), sr);
       make(new Kit(oc, this.noise), oc.destination, 0);
       this.baked.set(key, await oc.startRendering().catch(() => null));
-    });
+    }, key);
   }
   /** One job per idle moment; never during a busy frame. */
-  later(job: () => void | Promise<void>): void { this.queue.push(job); if (!this.busy) { this.busy = true; this.idle(); } }
+  later(job: () => void | Promise<void>, key = ''): void { this.queue.push({ key, job }); if (!this.busy) { this.busy = true; this.idle(); } }
   private idle(): void {
-    const go = async () => { const j = this.queue.shift(); if (!j) { this.busy = false; return; } try { await j(); } catch { /* the sound stays unprinted */ } this.idle(); };
+    const go = async () => { const j = this.queue.shift(); if (!j) { this.busy = false; return; } try { await j.job(); } catch { /* the sound stays unprinted */ } this.idle(); };
     const w = globalThis as { requestIdleCallback?: (f: () => void, o: { timeout: number }) => void };
     if (w.requestIdleCallback) w.requestIdleCallback(() => void go(), { timeout: 700 }); else setTimeout(() => void go(), 24);
   }

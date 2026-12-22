@@ -95,13 +95,13 @@ export class GameAudio {
   private filter(type: BiquadFilterType, f: number, q = 0.7): BiquadFilterNode { const b = this.ac!.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; }
 
   private build(ac: AudioContext): void {
-    this.kit = new Kit(ac); this.fx = new Sfx(this.kit); this.voices = new Voices(this.kit, ac instanceof OfflineAudioContext);
+    this.kit = new Kit(ac); this.fx = new Sfx(this.kit);
     const m = masterChain(ac); m.out.connect(ac.destination); this.main = this.gain(1); this.main.connect(m.input); this.hole = this.gain(1); this.hole.connect(this.main);
     this.sfxBus = this.gain(1); this.worldBus = this.gain(1); this.musicBus = this.gain(1); this.duck = this.gain(1);
     this.uiBus = this.gain(1); this.uiBus.connect(this.main); this.endBus = this.gain(1); this.endBus.connect(this.hole);
     this.worldBus.connect(this.sfxBus).connect(this.hole); this.duck.connect(this.musicBus).connect(this.hole);
     this.ambBus = this.gain(1); this.ambBus.connect(this.sfxBus); this.voxBus = this.gain(0.9); this.voxTo = this.filter('highpass', 180); this.voxBus.connect(this.voxTo).connect(this.sfxBus);
-    this.music = new Music(ac, this.duck, this.kit); this.music.start(); this.music.rehearse();
+    this.music = new Music(ac, this.duck, this.kit); this.voices = new Voices(this.kit, (ch) => this.music.walls(ch), ac instanceof OfflineAudioContext); this.music.start(); this.music.rehearse();
     for (const [k, [sec, make]] of Object.entries(BIG)) this.kit.print(k, sec, make);
     for (let i = 0; i < 14; i++) { const p = ac.createStereoPanner(), g = this.gain(1); g.connect(p).connect(this.worldBus); this.pans.push(p); this.panGain.push(g); }
 

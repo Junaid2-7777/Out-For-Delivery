@@ -1,5 +1,5 @@
 import { CALL, CALL_LEN, PART, REPLY, REPLY_LEN, SONGS, VOICING, bassAt, chordAt, droneAt, under, type SongId } from './score';
-import { Kit, midi, roomBuffer, saturator, type Ctx } from './kit';
+import { Kit, midi, roomSamples, saturator, type Ctx } from './kit';
 
 /**
  * The street band. The soundtrack is a set of sections (score.ts), each with its own
@@ -62,7 +62,7 @@ export class Music {
   song: SongId = 'title'; bar = 0;
   private pos = 0; private held = 0; private turn = false; private crash = true; private place = '';
   private muffled = false; private squeezed = 0;
-  private lp: BiquadFilterNode; private mix: GainNode; private tape: DelayNode; private vent: GainNode; private bus = {} as Record<Layer, GainNode>; private send: GainNode; private kit: Kit;
+  private lp: BiquadFilterNode; private mix: GainNode; private tape: DelayNode; private vent: GainNode; private bus = {} as Record<Layer, GainNode>; private send: GainNode; private room: ConvolverNode; private kit: Kit;
   private next = 0; private step = 0; private playing = false; private fresh = true; private on = {} as Record<Layer, number>;
   private get dur(): number { return 60 / SONGS[this.song].bpm / 4; }
 
@@ -70,14 +70,17 @@ export class Music {
     this.kit = kit ?? new Kit(ac);
     this.out = ac.createGain(); this.lp = ac.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 18000; this.lp.Q.value = 0.5;
     this.tape = ac.createDelay(0.5); this.tape.delayTime.value = 0; this.vent = ac.createGain();
-    const mix = this.mix = ac.createGain(), sat = saturator(ac, 1.4), room = ac.createConvolver(), wet = ac.createGain(), hp = ac.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = 32; room.buffer = roomBuffer(ac); wet.gain.value = 0.55; mix.gain.value = 0.62;
+    const mix = this.mix = ac.createGain(), sat = saturator(ac, 1.4), room = this.room = ac.createConvolver(), wet = ac.createGain(), hp = ac.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 32; wet.gain.value = 0.55; mix.gain.value = 0.62;
     this.send = ac.createGain(); this.send.connect(room).connect(wet).connect(mix);
     // Printed bright: less boom under the engine, more air above it.
     const low = ac.createBiquadFilter(), air = ac.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 130; low.gain.value = -3.5; air.type = 'highshelf'; air.frequency.value = 2200; air.gain.value = 5;
     mix.connect(low).connect(air).connect(sat).connect(hp).connect(this.tape).connect(this.vent).connect(this.lp).connect(this.out).connect(dest);
     this.seat();
   }
+
+  /** The walls arrive a moment after the band, worked out on another thread. */
+  walls(ch = roomSamples(this.ac.sampleRate)): void { const b = this.ac.createBuffer(2, ch[0].length, this.ac.sampleRate); ch.forEach((d, i) => b.copyToChannel(d, i)); this.room.buffer = b; }
 
   /** Fresh channels for the whole band. Notes already on the clock stay with the old ones, which close. */
   private seat(): void {

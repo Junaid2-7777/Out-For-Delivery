@@ -1,17 +1,20 @@
 import type { Kit } from './kit';
 import { DOGS, LINES, SR, jobs, type Line, type Who } from './throat';
 export type { Line, Who } from './throat';
+type Room = [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>];
 
 /** Plays the lines in throat.ts: one buffer each, a different take every time. */
 export class Voices {
   private bank = new Map<string, AudioBuffer>(); private last = new Map<string, number>();
-  constructor(private kit: Kit, now = false) {
+  /** `room` gets the band's echo, worked out by the same worker; with no samples it has to make its own. */
+  constructor(private kit: Kit, room: (ch?: Room) => void, now = false) {
     const all = () => jobs((k, d) => this.put(k, d));
-    if (now) { for (const j of all()) j(); return; }
-    const slow = () => { for (const j of all()) kit.later(j); };
+    if (now) { room(); for (const j of all()) j(); return; }
+    const slow = () => { kit.later(() => room()); for (const j of all()) kit.later(j); };
     try {
       const w = new Worker(new URL('./voice-worker.ts', import.meta.url), { type: 'module' });
-      w.onmessage = (e: MessageEvent<{ key: string; d: Float32Array<ArrayBuffer> }>) => { this.put(e.data.key, e.data.d); if (e.data.key === 'murmur') w.terminate(); };
+      w.onmessage = (e: MessageEvent<{ key: string; d: Float32Array<ArrayBuffer>; room?: Room }>) => { if (e.data.room) { room(e.data.room); return; } this.put(e.data.key, e.data.d); if (e.data.key === 'murmur') w.terminate(); };
+      w.postMessage(kit.ac.sampleRate);
       w.onerror = () => { w.terminate(); slow(); };
     } catch { slow(); }
   }
