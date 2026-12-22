@@ -8,6 +8,7 @@ import { TACTICS, TRAITS } from '../src/types.js';
 import type { ChaserKind, Condition, OrderOutcome, Tactic, Trait, ZoneId } from '../src/types.js';
 import { LIMITS, checkDaily, checkDebrief, checkOrders, checkReviews, parseRequest } from '../src/ai/schema.js';
 import type { AiReply, AiRequest, DebriefReq, OrdersReq, ReviewKey, ReviewsReq } from '../src/ai/schema.js';
+import { send } from '../src/ai/upstream.js';
 
 const ENDPOINT = 'https://api.prod.adaptionlabs.ai/api/v1/chat/completions';
 const PRIMARY = 'qwen4-35b-a3b', BACKUP = 'deepseek-v4.1-flash-1017';
@@ -187,8 +188,8 @@ export function resetLimits(): void { spent = []; coolUntil = 0; buckets.clear()
 
 async function ask(model: string, j: Job, key: string, signal: AbortSignal): Promise<unknown> {
   spent.push(Date.now());
-  const res = await fetch(ENDPOINT, {
-    method: 'POST', signal, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+  const res = await send(ENDPOINT, {
+    signal, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model, temperature: j.temperature, max_completion_tokens: j.tokens, reasoning_effort: 'none',
       messages: [{ role: 'system', content: j.system }, { role: 'user', content: j.user }],

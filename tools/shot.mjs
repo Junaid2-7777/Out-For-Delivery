@@ -4,7 +4,7 @@
 import { chromium } from 'playwright-core';
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
 const [w, h] = arg('size', '1600x900').split('x').map(Number);
-const url = `http://localhost:${arg('port', '5173')}${arg('url', '/?mode=shift&auto=1')}`;
+const url = `http://localhost:${arg('port', '5173')}/${arg('url', '?mode=shift&auto=1').replace(/^.*(?=\?)|^\/$/, '')}`;
 const at = arg('at', '3').split(',').map(Number), out = arg('out', 'shot');
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 const page = await browser.newPage({ viewport: { width: w, height: h } });

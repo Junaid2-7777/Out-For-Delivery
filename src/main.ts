@@ -37,7 +37,11 @@ async function boot(): Promise<void> {
 
   game.onOffer = (c) => (game.autopilot ? game.pick(c[0]) : ui.showPicker(c));
   game.onSummary = (s) => {
-    const save = (d: Debrief) => { game.store.data.grudges = d.grudges; game.store.save(); };
+    // Only the chasers met this run change; the others keep the grudge they already hold.
+    const save = (d: Debrief) => {
+      const kept = game.store.data.grudges.filter((g) => !d.grudges.some((n) => n.kind === g.kind));
+      game.store.data.grudges = [...d.grudges, ...kept]; game.store.save();
+    };
     const d = game.writer.debrief(ctx, s, (better) => { save(better); if (ctx.run.phase === 'summary') ui.updateDebrief(better); });
     save(d); ui.showSummary(s, d);
   };
@@ -87,7 +91,9 @@ async function boot(): Promise<void> {
     rig.update(ctx, ppos.x, ppos.z, ctx.run.phase === 'paused' ? 0 : real);
     fx.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, vis);
     markers.update(ctx, game.route, ppos.x, ppos.z, vis);
-    game.street.update(ctx, vis); city.update(ctx, vis);
+    game.street.update(ctx, vis); city.setSignal(game.traffic.lights); city.update(ctx, vis);
+    const st = game.street, td = Math.hypot(st.trainX - ppos.x, st.trainZ - ppos.z);
+    audio.setTrain(st.trainOn ? clamp(1 - td / 110, 0, 1) : 0, clamp((st.trainX - ppos.x) / 40, -1, 1));
     night.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, real, params.has('night') ? Number(params.get('night')) : undefined);
     audio.update(ctx, real, game.timeScale);
     ui.update(ctx, rig.cam, game.route, real);

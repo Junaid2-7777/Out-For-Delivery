@@ -1,3 +1,4 @@
+import { setTransport } from './upstream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActiveOrder, Chaser, Debrief, GameCtx, OrderResult, OrderSpec, RunSummary } from '../types';
 import { CHASER_KINDS, TACTICS, TRAITS } from '../types';
@@ -223,7 +224,7 @@ describe('save', () => {
 
 describe('proxy', () => {
   const post = (body: unknown, headers: Record<string, string> = {}, ip = 'a') => handle(new Request('http://game.test/api/ai', { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body) }), { key: 'sekret', ip });
-  const upstream = (fn: (model: string, signal: AbortSignal) => Promise<unknown>) => vi.stubGlobal('fetch', (_: string, i: RequestInit) => fn(JSON.parse(i.body as string).model, i.signal as AbortSignal));
+  const upstream = (fn: (model: string, signal: AbortSignal) => Promise<unknown>) => setTransport((_, i) => fn(JSON.parse(i.body).model, i.signal) as Promise<Response>);
   const good = { ok: true, json: async () => ({ choices: [{ message: { content: '{"headline":"Roads are open, mostly."}' } }] }) };
   const daily = { kind: 'daily', condition: 'dog_day', weekday: 2 };
 
