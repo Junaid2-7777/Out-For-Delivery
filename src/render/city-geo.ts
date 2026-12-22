@@ -138,6 +138,7 @@ export class Geo {
     }
     return [...out.values()];
   }
+  append(o: Geo): this { for (const k of ['p', 'n', 'c'] as const) { const to = this[k], from = o[k]; for (let i = 0; i < from.length; i++) to.push(from[i]); } return this; }
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry(), f = (a: number[], n: number) => new THREE.BufferAttribute(new Float32Array(a), n);
     g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3)); g.setAttribute('color', f(this.c, 3));

@@ -19,12 +19,20 @@ export class City {
     const b = new Buildings(map, L, signs);
     buildGround(map, L, words); buildProps(map, L, b, signs); this.signals = new Signals(map, L);
     this.bake(L.ground.split(110), printMaterial(), false);
-    this.bake(L.detail, printMaterial({ cutout: true }), false);
-    this.bake(L.solid, printMaterial({ cutout: true }), true);
+    this.blocks(L);
     this.bake(L.leaf, leafMaterial(), true);
     this.bake(L.glow, glowMaterial(signs.texture), false);
     this.bake([L.decal], printMaterial({ map: words.texture, transparent: true }), false);
     this.group.add(makeSea(), makeClouds(), this.birds.mesh, this.signals.mesh, this.beam.mesh);
+  }
+  /** Solid and detail share one mesh a chunk, solid first; the sun is shown only that first part. */
+  private blocks(L: Layers): void {
+    L.solid.forEach((s, i) => {
+      const cast = s.tris * 3; if (!s.append(L.detail[i]).tris) return;
+      const g = s.build(), mesh = new THREE.Mesh(g, printMaterial({ cutout: true })); mesh.castShadow = cast > 0; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+      mesh.onBeforeShadow = () => g.setDrawRange(0, cast); mesh.onAfterShadow = () => g.setDrawRange(0, Infinity);
+      this.group.add(mesh);
+    });
   }
   private bake(list: Geo[], m: THREE.Material, cast: boolean): void {
     for (const g of list) {
