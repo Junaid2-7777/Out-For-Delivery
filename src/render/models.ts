@@ -145,7 +145,7 @@ class Spring {
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
-const DOG_COATS = [COLOURS.dog, 0xf0d3a4, 0x7a5570, 0xc9a07a, 0xe8b06a];
+const DOG_COATS = [COLOURS.dog, 0xf0d3a4, 0xe0b483, 0xc9a07a, 0xe8b06a];
 const SHIRTS = [COLOURS.mint, COLOURS.lilac, COLOURS.mustard, COLOURS.peach, COLOURS.sky, COLOURS.terracotta];
 const DEFAULTS: Partial<Record<RigKind, number>> = { car: COLOURS.lilac, auto: COLOURS.marigold, bus: COLOURS.terracotta, tempo: COLOURS.mustard, bike: COLOURS.mint, cyclist: COLOURS.sea };
 const RADIUS: Partial<Record<RigKind, number>> = { player: 0.31, rival: 0.31, cop: 0.36, bike: 0.33, cyclist: 0.36, car: 0.33, uncle: 0.34, auto: 0.27, bus: 0.5, tempo: 0.36 };

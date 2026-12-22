@@ -60,7 +60,7 @@ export function makeSea(still?: THREE.BufferGeometry): THREE.Mesh {
           float path = exp(-mz * mz / (26.0 + 60.0 * out1)), tw = 0.5 + 0.5 * sin(mt * (1.5 + 2.5 * ch1(mi)) + ch1(mi + 3.0) * 6.28);
           float on = step(1.0 - (0.06 + 0.8 * path) * (0.45 + 0.55 * tw), ch1(mi + 7.0));
           float dash = step(abs(mf.y - 0.5), 0.34 * sin(mf.x * 3.1416)) * on;
-          outgoingLight = mix(outgoingLight, mix(vec3(0.40, 0.62, 0.86), vec3(1.0, 0.93, 0.78), path), dash * smoothstep(0.35, 1.0, uNight) * step(vPw.x, -137.5));
+          outgoingLight = mix(outgoingLight, mix(vec3(0.40, 0.62, 0.86), vec3(1.0, 0.93, 0.78), path), dash * 0.4 * smoothstep(0.35, 1.0, uNight) * step(vPw.x, -137.5));
         }
         #include <opaque_fragment>`); };
   m.customProgramCacheKey = () => (still ? 'city-still' : 'city-sea');
