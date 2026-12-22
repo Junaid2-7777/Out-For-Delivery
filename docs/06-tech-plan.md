@@ -198,6 +198,38 @@ city is poured into 72 chunks of 60 m that the camera and the sun cull.
 
 Anti-aliasing is the dearest single pass, about 2 ms. FXAA measured no cheaper.
 
+### Measured after the city grew, 22 December, 16:35
+
+Same machine, with several other jobs on it, so times vary by a factor of two
+between runs. Counts are steady.
+
+| | Result |
+|---|---|
+| Heat 5, night, 900 frames: triangles, median / worst | 191k / 207k |
+| Heat 5, night, 900 frames: draw calls, median / worst | 119 / 129 |
+| Heaviest of eight districts standing still, night | 143k triangles, 80 calls |
+| GPU, night, 1080p, busy machine: median | 10 to 12 ms (before and after alike) |
+| Script per frame, 40 s of real play, before these changes: p50 / p99 | 2.9 / 5.5 ms |
+| Simulation alone | about 0.2 ms a frame, 11 to 14 ms per second |
+| Ten restarts: heap | 55.4 to 57.6 MB |
+| Ten restarts: geometries / programs | no growth, 222 / 65 |
+| Ten restarts: textures | 83 to 153, slowing; one small bone texture per pooled rig |
+| First load, compressed: script + style + models | 491 + 24 + 591 kB, plus fonts |
+
+- **Far bodies leave the scene** (`render/views.ts`). A hidden rig still has every
+  bone walked by three.js, so distant and pooled rigs are detached.
+- **The ground has its own material.** Sharing one with instanced props made
+  three.js look its program up again twice a frame.
+- **Walls are a flat array** (`world/map.ts`) and the rider only tests furniture
+  within 9 m. `tools/sim.bench.ts` prints a fingerprint that shows the ride did
+  not change.
+- **Balance**, 48 simulated runs each: regular shift median 146 s; first shift
+  10 failed orders in 48 runs, against 16 in 24 before.
+
+Tools: `perf.mjs` (GPU and counts), `hitch.mjs` (slow frames and what grew in
+them), `boot.mjs` (load, by shader), `profile.mjs` (script by function),
+`leak.mjs` (restarts), `tour.mjs` (districts).
+
 ## Assets
 
 - Version one is built entirely **from primitives in code**. It must already
