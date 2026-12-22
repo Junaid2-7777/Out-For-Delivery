@@ -13,7 +13,7 @@ async function idleBuffer(kit: Kit): Promise<AudioBuffer> {
   const block = gain(0.5), low = filter('lowpass', 330, 1.2); osc('sawtooth', 44).connect(low); osc('triangle', 88.125).connect(low); low.connect(block).connect(oc.destination);
   const knock = gain(0), clatter = filter('bandpass', 950, 1.3); noise.connect(clatter).connect(knock).connect(oc.destination);
   const beat = 1 / 11; for (let t = 0, i = 0; t < LOOP + TAIL; t += beat, i++) { // four cylinders, one of them lazy
-    const v = [1, 0.7, 0.9, 0.5][i % 4]; knock.gain.setValueAtTime(0.42 * v, t); knock.gain.setTargetAtTime(0.03, t + 0.004, 0.016); block.gain.setValueAtTime(0.36 + 0.2 * v, t); block.gain.setTargetAtTime(0.3, t + 0.006, 0.03);
+    const v = [1, 0.7, 0.9, 0.5][i % 4]; knock.gain.setValueAtTime(0.7 * v, t); knock.gain.setTargetAtTime(0.03, t + 0.004, 0.016); block.gain.setValueAtTime(0.36 + 0.2 * v, t); block.gain.setTargetAtTime(0.3, t + 0.006, 0.03);
   }
   const road = gain(0.12), far = filter('lowpass', 420, 0.5); noise.connect(far).connect(road).connect(oc.destination);
   for (const [t, g] of [[1.2, 0.34], [2.6, 0.12], [4.6, 0.26], [6.2, 0.12]]) road.gain.setTargetAtTime(g, t, 0.5); // two cars go by
