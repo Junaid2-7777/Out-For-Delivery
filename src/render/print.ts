@@ -177,16 +177,16 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
         }
         vec3 day = mix(uLit, shade, ink);
         if (uNight > 0.001) {
-          // First a short magenta dusk over everything, then the violet comes down dot by dot.
+          // First a short magenta dusk over everything, then the violet comes down as one flat ink.
           float nite = smoothstep(0.34, 1.0, uNight), dusk = smoothstep(0.0, 0.3, uNight) * (1.0 - smoothstep(0.42, 0.95, uNight));
           day *= mix(vec3(1.0), mix(vec3(1.14, 0.76, 0.74), vec3(0.94, 0.55, 0.83), ink), dusk);
           vec4 nl = nightLight(vPw);
-          ${dots ? `// The lamps come on before the dark does.
-          day *= mix(vec3(1.0), vec3(1.6, 1.34, 0.72), smoothstep(d - aa, d + aa, nl.a * 1.24 - 0.08) * dusk * 0.85);` : ''}
+          ${dots ? `// The lamps come on before the dark does. Their pools are flat, with one narrow dotted rim.
+          float pool2 = smoothstep(0.27, 0.43, nl.a), glow = smoothstep(d - aa, d + aa, pool2 * 1.24 - 0.05); glow = mix(glow, pool2, blur);
+          day *= mix(vec3(1.0), vec3(1.6, 1.34, 0.72), glow * dusk * 0.6);` : ''}
           ${dots ? `
           // Darkness is one more ink pulled over the sheet; the lamps are where the screen was masked off.
-          float pool2 = smoothstep(0.27, 0.43, nl.a), glow = smoothstep(d - aa, d + aa, pool2 * 1.24 - 0.05); glow = mix(glow, pool2, blur);
-          float fall = smoothstep(d - aa, d + aa, nite * 1.42 - 0.16); fall = mix(fall, nite, blur);` : `
+          float fall = nite;` : `
           float glow = smoothstep(0.32, 0.55, nl.a); float fall = nite;`}
           vec3 dark = vec3(0.22, 0.2, 0.54) * mix(1.0, 0.72, ink) * mix(vec3(1.0), shade / vec3(0.47, 0.36, 0.72), 0.45);
           ${dots ? `// Overprint: the violet swallows part of the colour below it, and lamplight tints the ground gold.
