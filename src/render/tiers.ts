@@ -1,12 +1,24 @@
 export type Tier = 'low' | 'medium' | 'high';
 
+export interface Step { name: Tier; cap: number; scale: number; shadow: number; smooth: boolean }
+
 /** What each step draws. The last one is only reached by the automatic setting, on a machine that is truly struggling. */
 export const STEPS = [
   { name: 'high', cap: 1.5, scale: 1, shadow: 1536, smooth: true },
   { name: 'medium', cap: 1, scale: 0.85, shadow: 1024, smooth: true },
   { name: 'low', cap: 1, scale: 0.7, shadow: 1024, smooth: true },
   { name: 'low', cap: 1, scale: 0.6, shadow: 768, smooth: false },
-] as const;
+] as const satisfies readonly Step[];
+
+/** The same ladder for touch screens: dense pixels and a small GPU, so fewer of the display's own pixels but never blurry. */
+export const PHONE = [
+  { name: 'high', cap: 2, scale: 1, shadow: 1536, smooth: true },
+  { name: 'medium', cap: 1.5, scale: 1, shadow: 1024, smooth: true },
+  { name: 'low', cap: 1.15, scale: 1, shadow: 1024, smooth: true },
+  { name: 'low', cap: 0.9, scale: 1, shadow: 768, smooth: false },
+] as const satisfies readonly Step[];
+
+export const isPhone = (): boolean => matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 500;
 
 const SLOW = 1 / 51, WINDOW = 1.6, SETTLE = 0.8;
 
@@ -16,8 +28,9 @@ const SLOW = 1 / 51, WINDOW = 1.6, SETTLE = 0.8;
  * pixels were not the problem (a capped display, a busy CPU), so the step is undone and the matter is closed.
  */
 export class Governor {
-  step = 0; done = false;
+  done = false;
   private sum = 0; private n = 0; private rest = SETTLE; private before = 0;
+  constructor(public step = 0) {}
   /** Returns the step to use now. */
   frame(dt: number): number {
     if (this.done) return this.step;

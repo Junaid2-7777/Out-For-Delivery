@@ -169,7 +169,7 @@ export class Layers {
 
 const AW = 2048, AH = 2048, CW = 512, CHH = 128;
 export const WHITE_UV: UV = [0.005, 0.995, 0.01, 0.999];
-export const FACE = "'Impact','Haettenschweiler','Arial Narrow Bold','Oswald','Arial Black',sans-serif";
+export const FACE = "'Impact','Haettenschweiler','Passion One','Arial Narrow Bold','Oswald','Arial Black',sans-serif";
 
 /** Sheet of small hand-painted boards. The first cell is solid white for plain lit shapes. */
 export class SignAtlas {

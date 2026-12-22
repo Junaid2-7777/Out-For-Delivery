@@ -23,7 +23,7 @@ export function makeSea(): THREE.Mesh {
         float q = p.y / len + a * 17.0, k = fract(q), on = step(0.42, ch1(vec2(floor(q), row + seed)));
         float w = thick * sin(min(1.0, k / 0.72) * 3.1416) * step(k, 0.72);
         float d = abs((fract(p.x / gap) - 0.5) * gap), aa = fwidth(p.x) + 0.01;
-        return on * smoothstep(w + aa, w - aa, d) * step(0.02, w);
+        return on * (1.0 - smoothstep(w - aa, w + aa, d)) * step(0.02, w);
       }
       void main() {`).replace('#include <color_fragment>', `
         vec2 sp = vPw.xz; float t = uTime;
@@ -41,7 +41,7 @@ export function makeSea(): THREE.Mesh {
         col = mix(col, ${glCol(0x178f94)}, cut(w + vec2(1.4, 3.0), 3.9, 11.0, 0.24, 8.0) * step(6.0, off));
         // glitter, brightest in a lane under the low sun
         vec2 gp = vec2(sp.y * 0.0 + sp.x / 1.7, sp.y / 0.62), gi = floor(gp), gf = fract(gp);
-        float tw = ch1(gi + floor(t * 1.6 + ch1(gi) * 5.0) * 0.37), lane = smoothstep(26.0, 0.0, abs(mod(sp.y + 40.0, 110.0) - 55.0));
+        float tw = ch1(gi + floor(t * 1.6 + ch1(gi) * 5.0) * 0.37), lane = 1.0 - smoothstep(0.0, 26.0, abs(mod(sp.y + 40.0, 110.0) - 55.0));
         col = mix(col, paper, step(0.965 - 0.09 * lane, tw) * step(abs(gf.y - 0.5), 0.17) * step(abs(gf.x - 0.5), 0.36) * step(5.0, off));
         // foam: one thick scalloped lip and a thinner one falling back
         float scallop = 0.55 + 0.32 * abs(sin(sp.y * 0.9 + sin(sp.y * 0.23) * 2.0));
@@ -99,7 +99,7 @@ export class Beam {
       vertexShader: 'varying vec2 vP; varying vec2 vL; void main() { vL = position.xz; vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: `varying vec2 vP; varying vec2 vL; uniform float uNight;
         void main() {
-          float r = abs(vL.x), k = (1.0 - smoothstep(0.05, 0.155, abs(vL.y) / max(r, 0.1))) * smoothstep(51.0, 12.0, r) * smoothstep(3.0, 5.0, r);
+          float r = abs(vL.x), k = (1.0 - smoothstep(0.05, 0.155, abs(vL.y) / max(r, 0.1))) * (1.0 - smoothstep(12.0, 51.0, r)) * smoothstep(3.0, 5.0, r);
           if (k <= 0.01) discard;
           vec2 g = fract(mat2(0.866, -0.5, 0.5, 0.866) * vP / 0.6) - 0.5; float d = length(g) * 1.4142, aa = fwidth(d) + 0.02;
           gl_FragColor = vec4(1.0, 0.80, 0.42, smoothstep(d - aa, d + aa, k * 0.95) * 0.5 * smoothstep(0.5, 1.0, uNight));

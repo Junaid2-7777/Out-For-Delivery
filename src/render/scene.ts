@@ -4,7 +4,9 @@ import { COLOURS } from '../game/config';
 import { makeRig, type RigKind } from './models';
 import { hideNotice, showNotice } from './notice';
 import { PRINT, PrintEffect, SUN_DIR } from './print';
-import { Governor, STEPS, type Tier } from './tiers';
+import { Governor, PHONE, STEPS, isPhone, type Step, type Tier } from './tiers';
+import { fit } from './camera';
+import { CFG } from '../game/config';
 
 const SUN_X = new THREE.Vector3(0, 1, 0).cross(SUN_DIR).normalize(), SUN_Y = SUN_DIR.clone().cross(SUN_X);
 /** Metres: tallest roof a shadow can land on, farthest ground worth shading, softness of a shadow edge. */
@@ -21,7 +23,8 @@ export class Stage {
   readonly composer: EffectComposer;
   tier: Tier = 'high';
   private box = 0; private v = new THREE.Vector3();
-  private auto = new Governor(); private step = -1; private smaa: EffectPass;
+  private phone = isPhone(); private steps: readonly Step[] = this.phone ? PHONE : STEPS;
+  private auto = new Governor(this.phone ? 1 : 0); private step = -1; private smaa: EffectPass;
   /** the GPU went away; main pauses the run on it */
   onLost: () => void = () => {};
   /** eased effect levels */
@@ -36,16 +39,18 @@ export class Stage {
     this.scene.background = new THREE.Color(COLOURS.cream);
     this.sun.castShadow = true;
     const s = this.sun.shadow;
-    s.mapSize.set(STEPS[0].shadow, STEPS[0].shadow);
+    s.mapSize.set(this.steps[0].shadow, this.steps[0].shadow);
     Object.assign(s.camera, { near: 10, far: 220 });
     s.bias = -0.0006; s.normalBias = 0.06;
     this.scene.add(this.sun, this.sun.target);
-    this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
+    // Half floats need an extension some phones lack, and cost every phone twice the bandwidth; sRGB bytes hold these flat inks just as well.
+    const ext = this.renderer.extensions, half = !this.phone && (ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float'));
+    this.composer = new EffectComposer(this.renderer, { frameBufferType: half ? THREE.HalfFloatType : THREE.UnsignedByteType, multisampling: 0 });
     this.composer.addPass(new RenderPass(this.scene, camera));
     this.composer.addPass(new EffectPass(camera, this.print));
     this.composer.addPass((this.smaa = new EffectPass(camera, new SMAAEffect())));
     this.guard(canvas);
-    this.setTier('high');
+    this.use(this.auto.step);
   }
 
   /** three restores itself once the browser hands the context back; until then, say so instead of freezing. */
@@ -80,11 +85,11 @@ export class Stage {
     this.scene.remove(cast);
   }
 
-  setTier(t: Tier): void { this.tier = t; this.use(STEPS.findIndex((s) => s.name === t)); }
+  setTier(t: Tier): void { this.tier = t; this.use(this.steps.findIndex((s) => s.name === t)); }
 
   private use(step: number, force = false): void {
     if (step === this.step && !force) return;
-    this.step = step; const s = STEPS[step], shadow = this.sun.shadow;
+    this.step = step; const s = this.steps[step], shadow = this.sun.shadow;
     this.tier = s.name;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, s.cap) * s.scale);
     if (shadow.mapSize.x !== s.shadow) { shadow.mapSize.set(s.shadow, s.shadow); shadow.map?.dispose(); shadow.map = null; this.box = 0; }
@@ -99,16 +104,20 @@ export class Stage {
     const w = window.innerWidth, h = window.innerHeight;
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.composer.setSize(w, h);
+    // A dot never prints smaller than six real pixels: below that a halftone turns to shimmer.
+    const pr = this.renderer.getPixelRatio(), metre = (h * pr) / (2 * CFG.camera.distance * fit(w / h) * Math.tan((CFG.camera.fov * Math.PI) / 360));
+    PRINT.uDot.value = Math.min(0.62, Math.max(0.4, 6 / metre));
     this.print.set('uLine', Math.max(0.8, this.renderer.getPixelRatio() * 0.85));
   }
 
   /** Wraps the shadow box around what the camera can see, in steps, and locks it to its own texels so edges never crawl. */
   private aimSun(focus: THREE.Vector3): void {
     const cam = this.camera, v = this.v, s = this.sun.shadow; cam.updateMatrixWorld();
+    const reach = Math.max(REACH, cam.position.y * 1.6); // a portrait camera stands farther back
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let i = 0; i < 8; i++) {
       v.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, 0.5).unproject(cam).sub(cam.position);
-      const top = i & 4 ? ROOF : 0, k = v.y < -0.001 ? Math.min(REACH / v.length(), (top - cam.position.y) / v.y) : REACH / v.length();
+      const top = i & 4 ? ROOF : 0, k = v.y < -0.001 ? Math.min(reach / v.length(), (top - cam.position.y) / v.y) : reach / v.length();
       v.multiplyScalar(k).add(cam.position);
       const x = v.dot(SUN_X), y = v.dot(SUN_Y);
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);

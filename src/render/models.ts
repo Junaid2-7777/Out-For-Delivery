@@ -43,6 +43,8 @@ async function fetchKit(): Promise<ArrayBuffer> {
 
 /** Loads the GLB kit. Always resolves: whatever is missing falls back to the code-built shape. */
 export async function loadModels(): Promise<void> {
+  // Phones have no Impact, so the painted boards fall back to our own display face; it has to be here before they are painted.
+  const face = Promise.race([document.fonts.load('88px "Passion One"').catch(() => []), new Promise((ok) => setTimeout(ok, 1500))]);
   try {
     const gltf = await Promise.race([
       fetchKit().then((b) => new GLTFLoader().parseAsync(b, '')),
@@ -56,6 +58,7 @@ export async function loadModels(): Promise<void> {
       glb.set(m.name, g.applyMatrix4(m.matrixWorld));
     });
   } catch { /* the code-built kit is complete on its own */ }
+  await face;
   // Sculpt everything now, so nothing hitches when a new face turns up mid-chase.
   for (const k of KIT_KEYS) base(k);
   for (const k of PROP_KINDS) propGeometry(k);

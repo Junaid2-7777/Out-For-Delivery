@@ -97,7 +97,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
         }
         // Night: how much lamp ink reaches a point (rgb tint, a amount).
         vec4 nightLight(vec3 p) {
-          float amt = texture2D(uLamps, p.xz / 320.0 + 0.5).r * smoothstep(9.0, 2.0, p.y);
+          float amt = texture2D(uLamps, p.xz / 320.0 + 0.5).r * (1.0 - smoothstep(2.0, 9.0, p.y));
           vec3 tint = vec3(1.42, 1.06, 0.62);
           for (int i = 0; i < 8; i++) {
             vec4 l = uLights[i];
@@ -106,10 +106,10 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
             if (r > 24.0) continue;
             if (l.w < 1.5) {
               float c = dot(d / max(r, 0.001), vec2(sin(l.z), cos(l.z)));
-              float a = max(smoothstep(0.86, 0.97, c) * smoothstep(23.0, 7.0, r), smoothstep(3.6, 1.2, r)) * smoothstep(5.0, 1.5, p.y);
+              float a = max(smoothstep(0.86, 0.97, c) * (1.0 - smoothstep(7.0, 23.0, r)), 1.0 - smoothstep(1.2, 3.6, r)) * (1.0 - smoothstep(1.5, 5.0, p.y));
               amt = max(amt, a);
             } else {
-              float a = smoothstep(9.0, 1.0, r) * smoothstep(7.0, 2.0, p.y);
+              float a = (1.0 - smoothstep(1.0, 9.0, r)) * (1.0 - smoothstep(2.0, 7.0, p.y));
               if (a > amt) { tint = mix(tint, l.w < 2.5 ? vec3(0.42, 0.6, 1.5) : vec3(1.4, 0.42, 0.42), smoothstep(0.0, 0.3, a - amt)); amt = a; }
             }
           }
@@ -120,7 +120,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
           vec3 toP = uPlayer + vec3(0.0, 0.8, 0.0) - uCamPos; float L = length(toP); toP /= L;
           vec3 rel = vPw - uCamPos; float along = dot(rel, toP);
           float off = length(rel - toP * along);
-          float hole = smoothstep(7.5, 3.2, off) * step(along, L - 0.8);
+          float hole = (1.0 - smoothstep(3.2, 7.5, off)) * step(along, L - 0.8);
           if (hole > 0.02) {
             vec2 g = fract(mat2(0.866, -0.5, 0.5, 0.866) * gl_FragCoord.xy / 7.0) - 0.5;
             if (hole > 0.93 || length(g) * 1.4142 < hole * 1.08) discard;
@@ -145,6 +145,8 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
         ${dots ? `
         float d = dotField(uvw, uDot);
         float aa = max(fwidth(d), 0.02);
+        // Where a dot would shrink to a few pixels it dissolves into its own average instead of crawling.
+        vec2 step2 = fwidth(uvw); float blur = smoothstep(0.26, 0.46, max(step2.x, step2.y) / uDot);
         // Edges and glancing faces break into dots; solid shadow keeps a faint paper sparkle.
         // On a shadow's edge the dots stay just short of touching, so they read as dots and not as tiles.
         float grow = ink * 1.26 - 0.07;
@@ -152,7 +154,7 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
           grow = mix(grow, ink * 1.02, shadowEdge);
         #endif
         float cover = smoothstep(d - aa, d + aa, grow);
-        ink = mix(cover, 1.0, step(0.999, ink)) * (ink > 0.9 ? mix(0.80, 1.0, smoothstep(0.34 - aa, 0.34 + aa, d)) : 1.0);
+        ink = mix(mix(cover, 1.0, step(0.999, ink)) * (ink > 0.9 ? mix(0.80, 1.0, smoothstep(0.34 - aa, 0.34 + aa, d)) : 1.0), ink * 0.96, blur);
         ` : `ink = smoothstep(0.35, 0.65, ink);`}
         vec3 day = mix(uLit, uShade, ink);
         if (uNight > 0.001) {
@@ -162,8 +164,8 @@ export function applyPrint(m: THREE.MeshLambertMaterial, o: PrintOpts = {}): voi
           vec4 nl = nightLight(vPw);
           ${dots ? `
           // Darkness is one more ink pulled over the sheet; the lamps are where the screen was masked off.
-          float glow = smoothstep(d - aa, d + aa, nl.a * 1.24 - 0.05);
-          float fall = smoothstep(d - aa, d + aa, nite * 1.42 - 0.16);` : `
+          float glow = smoothstep(d - aa, d + aa, nl.a * 1.24 - 0.05); glow = mix(glow, nl.a, blur);
+          float fall = smoothstep(d - aa, d + aa, nite * 1.42 - 0.16); fall = mix(fall, nite, blur);` : `
           float glow = smoothstep(0.32, 0.55, nl.a); float fall = nite;`}
           vec3 dark = vec3(0.22, 0.2, 0.54) * mix(1.0, 0.72, ink);
           ${dots ? `// Overprint: the violet swallows part of the colour below it, and lamplight tints the ground gold.
@@ -216,7 +218,7 @@ export class PrintEffect extends Effect {
         float wob = 0.72 + 0.28 * noise(uv * resolution * 0.035);
         col = mix(col, uInkCol, e * wob * 0.86);
         // Speed: the screen edge streaks like a dragged squeegee.
-        vec2 p = uv - 0.5; float ang = atan(p.y, p.x); float rad = length(p * vec2(aspect, 1.0));
+        vec2 p = uv - 0.49999; float ang = atan(p.y, p.x); float rad = length(p * vec2(aspect, 1.0));
         float streak = step(0.83, noise(vec2(ang * 42.0, floor(uSeed * 18.0) * 7.3))) * smoothstep(0.62, 0.95, rad);
         col = mix(col, uPaperCol, streak * uSpeed * 0.75);
         // Paper tooth: ink sits unevenly, and the margins are a touch heavier.

@@ -5,6 +5,9 @@ import { clamp, damp } from '../game/math';
 
 const C = CFG.camera;
 
+/** How much farther back a narrow window has to stand to keep a useful width of street. */
+export const fit = (aspect: number): number => clamp(1.5 / aspect, 1, 2);
+
 /** Follow camera with look-ahead, speed zoom and trauma shake. */
 export class ChaseCamera {
   readonly cam = new THREE.PerspectiveCamera(C.fov, 1, 4, 260);
@@ -50,6 +53,8 @@ export class ChaseCamera {
     }
     // Look-ahead and lean together stop short of pushing the rider under the HUD.
     tz = clamp(tz, -13, 14);
+    // Nor, on a narrow screen, off the side: keep the rider within about half of the half width.
+    const side = this.cam.aspect * this.dist * fit(this.cam.aspect) * 0.17; tx = clamp(tx, -side, side);
     // After doubling back the old look-ahead points the wrong way, so drop it quickly.
     const k = damp(C.lookSmooth * (this.lookX * p.vx + (this.lookZ - C.southBias) * p.vz < 0 ? 2.2 : 1), dt);
     this.lookX += (tx - this.lookX) * k; this.lookZ += (tz - this.lookZ) * k;
@@ -60,7 +65,7 @@ export class ChaseCamera {
     const speedT = calm ? 0 : clamp((p.speed - 10) / 14, 0, 1);
     const want = C.distance + speedT * C.speedZoom + near * 3 + this.zoom;
     this.dist += (want - this.dist) * damp(2.2, dt);
-    const aspectFix = clamp(1.5 / this.cam.aspect, 1, 1.75);
+    const aspectFix = fit(this.cam.aspect);
     const d = this.dist * aspectFix;
 
     this.kickX *= Math.exp(-9 * dt); this.kickZ *= Math.exp(-9 * dt);
