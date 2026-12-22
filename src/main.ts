@@ -21,6 +21,7 @@ import { UI } from './ui/ui';
 import { COLOURS } from './game/config';
 import type { Debrief, ModeId } from './types';
 import { clamp, damp } from './game/math';
+import { across } from './game/view';
 
 /** Prints the riding HUD once behind the loader, all but clear: its first paint builds the browser's own shaders, which cost Start two long frames. Returns the undo. */
 function proofHud(): () => void {
@@ -140,7 +141,7 @@ async function boot(): Promise<void> {
     toys.toy = toyFor(game.store.data.pocket, game.store.data.lifetime); toys.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, vis);
     game.street.update(ctx, vis); city.setSignal(game.traffic.lights); city.update(ctx, vis);
     const st = game.street, td = Math.hypot(st.trainX - ppos.x, st.trainZ - ppos.z);
-    audio.setTrain(st.trainOn ? clamp(1 - td / 110, 0, 1) : 0, clamp((st.trainX - ppos.x) / 40, -1, 1));
+    audio.setTrain(st.trainOn ? clamp(1 - td / 110, 0, 1) : 0, clamp(across(st.trainX - ppos.x, st.trainZ - ppos.z) / 40, -1, 1));
     night.update(ctx, ppos.x, ppos.z, views.player.root.rotation.y, real, params.has('night') ? Number(params.get('night')) : undefined, stage.tier !== 'low', params.has('wet') ? Number(params.get('wet')) : undefined);
     district.update(ctx, ppos.x, ppos.z, real); stage.tint.copy(district.tint); stage.rain = calm() ? 0.4 : 1;
     audio.update(ctx, real, game.timeScale);

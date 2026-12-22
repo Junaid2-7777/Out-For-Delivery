@@ -2,6 +2,7 @@ import type { Chaser, GameCtx } from '../types';
 import { CFG } from '../game/config';
 import { BLOWS, type Blow } from '../game/game';
 import { clamp, damp } from '../game/math';
+import { across } from '../game/view';
 import { PRINT } from '../render/print';
 import { Kit, saturator, type Make } from './kit';
 import { MenuSound } from './menu';
@@ -153,10 +154,10 @@ export class GameAudio {
   private get t(): number { return this.ac!.currentTime + 0.004; }
   private get title(): boolean { return this.ctx.run.phase === 'title'; }
 
-  /** A placed output: panned by east-west offset, quieter with distance. */
+  /** A placed output: panned by where it is on the turned picture, quieter with distance. */
   private at(x: number, z: number, level = 1): GainNode {
     const p = this.ctx.player, dx = x - p.x, d = Math.hypot(dx, z - p.z), i = (this.panI = (this.panI + 1) % this.pans.length), t = this.ac!.currentTime;
-    this.pans[i].pan.setValueAtTime(clamp(dx / 26, -0.85, 0.85), t);
+    this.pans[i].pan.setValueAtTime(clamp(across(dx, z - p.z) / 26, -0.85, 0.85), t);
     this.panGain[i].gain.setValueAtTime((level * (this.title ? 0.25 : 1)) / (1 + (d / 13) * (d / 13)), t); return this.panGain[i];
   }
   /** The band and the street step back for a cue. A smaller cue never cuts short a bigger one's room. */
@@ -331,7 +332,7 @@ export class GameAudio {
       if (c.dead || c.state !== 'chase') continue; const d = Math.hypot(c.x - p.x, c.z - p.z);
       if (c.kind === 'cop' && d < cd) { cd = d; cop = c; } else if (c.kind === 'dogs' && d < dd) { dd = d; dog = c; } else if (c.kind === 'uncle' && d < ud) { ud = d; unc = c; }
     }
-    const pan = (l: Loop, c: Chaser | null, g: number) => { set(l.g.gain, c ? g : 0, 0.12); if (c) set(l.pan.pan, clamp((c.x - p.x) / 26, -0.8, 0.8), 0.08); };
+    const pan = (l: Loop, c: Chaser | null, g: number) => { set(l.g.gain, c ? g : 0, 0.12); if (c) set(l.pan.pan, clamp(across(c.x - p.x, c.z - p.z) / 26, -0.8, 0.8), 0.08); };
     // Somebody chasing you has something to say about it, now and then.
     this.chatT -= dt; if (this.chatT <= 0) { const c = unc && ud < 26 ? unc : cop && cd < 26 ? cop : null; if (c) { this.chatT = 7 + Math.random() * 5; this.say(c.kind as Who, 'go', { x: c.x, z: c.z, g: 0.85 }); } else this.chatT = 1; }
     this.street(dt, live, p.x, p.z, m.night);

@@ -167,7 +167,7 @@ export class Stage {
       wide = Math.max(wide, a1 - a0, b1 - b0);
     }
     const need = wide + 2 * BLUR;
-    if (need > this.box || need < this.box * 0.72) { // slack enough for the speed zoom to come and go
+    if (need > this.box || (need < this.box * 0.72 && !impact.on)) { // slack enough for the speed zoom to come and go
       this.box = Math.ceil(need / 8) * 8;
       const h = this.box / 2, c = s.camera; c.left = c.bottom = -h; c.right = c.top = h; c.updateProjectionMatrix();
       s.radius = (BLUR * s.mapSize.x) / this.box;
