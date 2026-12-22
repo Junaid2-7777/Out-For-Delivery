@@ -55,11 +55,14 @@ async function boot(): Promise<void> {
     const d = game.writer.debrief(ctx, s, (better) => { save(better); if (ctx.run.phase === 'summary') ui.updateDebrief(better); });
     save(d); ui.showSummary(s, d);
   };
+  let loud = 0.8;
   input.on((a) => {
     audio.unlock();
+    if (a === 'mute') { const { volume } = ctx.settings; if (volume > 0) loud = volume; game.setSettings({ ...ctx.settings, volume: volume > 0 ? 0 : loud }); }
     if (ui.atlas.isOpen) return;
     const ph = ctx.run.phase;
     if (a === 'restart' && ph !== 'title') start(ctx.run.mode);
+    if (ui.ate) return;
     if (a === 'pause' && (ph === 'playing' || ph === 'paused')) pause(ph === 'playing');
     if (a === 'map' && (ph === 'playing' || ph === 'paused')) ui.openMap();
   });

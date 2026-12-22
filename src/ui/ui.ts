@@ -98,7 +98,7 @@ export class UI {
     this.nav = new Nav((kind) => ctx.bus.emit('uiBlip', { kind }));
     setCalm(ctx.settings.reducedMotion); this.base.classList.toggle('calm', ctx.settings.reducedMotion);
     ctx.bus.on('settings', (s) => { setCalm(s.reducedMotion); this.base.classList.toggle('calm', s.reducedMotion); });
-    input.on((a) => this.action(a));
+    input.on((a) => { this.ate = proof.isOpen || !!this.sheet || !!this.form; this.action(a); });
     window.addEventListener('resize', () => this.resize());
     this.resize();
   }
@@ -111,6 +111,9 @@ export class UI {
     if (this.early || !this.booting) return;
     this.early = true; this.press.hurry('Got it. Starting your shift');
   }
+
+  /** The last key belonged to a sheet lying over the menu, so it must not also steer the run. */
+  ate = false;
 
   private get tall(): boolean { return innerHeight > innerWidth && innerWidth <= 700; }
 
@@ -312,14 +315,14 @@ export class UI {
       if (a === 'up' || a === 'down') box.scrollBy({ top: a === 'up' ? -160 : 160 });
       else if (a === 'left' || a === 'right') this.nav.move(a === 'left' ? -1 : 1, 0);
       else if (a === 'confirm') this.nav.confirm();
-      else if (a === 'back' || (a === 'pause' && this.screen === 'title')) this.sheet.querySelector<HTMLElement>('[data-k=back]')!.click();
+      else if (a === 'back' || a === 'pause') this.sheet.querySelector<HTMLElement>('[data-k=back]')!.click();
       return;
     }
     if (this.form) {
       if (a === 'up' || a === 'down') this.nav.move(0, a === 'up' ? -1 : 1);
       else if (a === 'left' || a === 'right') { this.form.change(this.nav.r, a === 'left' ? -1 : 1); this.ctx.bus.emit('uiBlip', { kind: 'move' }); }
       else if (a === 'confirm') this.nav.confirm();
-      else if (a === 'back' || (a === 'pause' && this.screen === 'title')) this.closeSettings();
+      else if (a === 'back' || a === 'pause') this.closeSettings();
       return;
     }
     if (this.screen === 'title' && !this.garage) { if (a === 'map') this.openMap(); else if (a !== 'confirm' || held > 150) this.press.action(a); return; }

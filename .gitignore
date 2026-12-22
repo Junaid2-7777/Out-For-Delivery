@@ -16,3 +16,6 @@ Thumbs.db
 
 # trailer footage, kept out of git
 media-out/
+
+# isolated checkouts
+.claude/worktrees/
