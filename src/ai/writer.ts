@@ -9,7 +9,7 @@ import type { Habits, LocalOrder } from './fallback';
 import { LIMITS, checkDaily, checkDebrief, checkOrders, checkReviews } from './schema';
 import type { DebriefOut, DebriefReq, ReviewKey, ReviewsOut } from './schema';
 
-const READY = 6, DEBRIEF_GAP = 6000, FINAL_WAIT = 2500;
+const READY = 6, DEBRIEF_GAP = 15_000, FINAL_WAIT = 2500;
 
 /** Everything known about the order in the bag right now. */
 interface ReviewSlot { order: ActiveOrder; ac: AbortController; early: ReviewsOut; late: ReviewsOut; horns: number; drift: number; met: Set<ChaserKind> }
@@ -157,7 +157,7 @@ export class ShiftWriter {
   /** Live orders go to the front of the queue and push the local ones out. */
   private refill(): void {
     const live = this.queue.filter((o) => o.source === 'live').length;
-    if (this.filling || live > READY - 2 || this.dailyRng) return;
+    if (this.filling || live >= 3 || this.dailyRng) return;
     this.filling = true;
     const maxTraits = this.served + live < 2 ? 1 : 2;
     const avoid = [...this.queue.filter((o) => o.source === 'live').map((o) => o.dish), ...this.recent].slice(0, LIMITS.avoid);
@@ -169,7 +169,6 @@ export class ShiftWriter {
       const liveNow = this.queue.filter((o) => o.source === 'live');
       liveNow.push(...got.map((o): OrderSpec => ({ id: `o${++this.ids}`, ...o, source: 'live' })));
       this.queue = [...liveNow, ...this.queue.filter((o) => o.source !== 'live')].slice(0, Math.max(READY, liveNow.length));
-      this.refill();
     });
   }
 
@@ -216,7 +215,7 @@ export class ShiftWriter {
     this.met.set(kind, name); this.warmUp();
   }
 
-  /** Keeps a recent debrief ready: one call at a time, never closer than six seconds apart. */
+  /** Keeps a recent debrief ready: one call at a time, never closer than fifteen seconds apart, because the provider's rate limit is shared. */
   private warmUp(): void {
     if (this.warmTimer || this.final || this.ctx.run.phase !== 'playing') return;
     const wait = this.warmAt + DEBRIEF_GAP - Date.now(), gen = this.gen;

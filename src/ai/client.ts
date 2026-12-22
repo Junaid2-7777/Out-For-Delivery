@@ -9,9 +9,11 @@ export class AiClient {
   private failures = 0;
   private quietUntil = 0;
   private answered = 0;
+  /** Scripted browsers would eat the shared rate limit. Add ?ai=1 to test the live path in one. */
+  private readonly off = typeof navigator !== 'undefined' && navigator.webdriver === true && !/[?&]ai=1\b/.test(location.search);
 
   async call(req: AiRequest, signal: AbortSignal, timeoutMs = 6500): Promise<unknown> {
-    if (Date.now() < this.quietUntil || signal.aborted) return null;
+    if (this.off || Date.now() < this.quietUntil || signal.aborted) return null;
     const ac = new AbortController(), stop = (): void => ac.abort(), timer = setTimeout(stop, timeoutMs), t = performance.now();
     signal.addEventListener('abort', stop);
     this.stats.calls++;

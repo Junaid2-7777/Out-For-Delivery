@@ -69,13 +69,15 @@ function ordersJob(r: OrdersReq): Job {
   return {
     temperature: 1, tokens: 110 * r.count + 40, schema: obj({ orders: { type: 'array', items: obj({ customer: str, dish: str, note: str, traits: { type: 'array', items: { type: 'string', enum: [...TRAITS] } }, tip_mult: { type: 'number' } }) } }),
     system: `${HOUSE}
-Write delivery orders. customer: a first name or role plus a place, at most 26 characters. Use names from many Indian communities. dish: food or a small household item, at most 30 characters. note: the customer's instruction to the rider, one or two short sentences, at most 75 characters.
-traits: 0 to ${r.maxTraits} from this list, only when the item or note makes it obvious: ${TRAITS.map((t) => `${t} (${TRAIT_MEANING[t]})`).join('; ')}. If the note asks for silence use quiet, if it mentions paying cash use cash. tip_mult: 0.8 to 1.8, higher for harder orders.
+Write delivery orders. customer: a first name or role plus a place, at most 26 characters. Use names from many Indian communities. dish: food or a small household item, at most 30 characters. note: what the customer typed to the rider, one or two short sentences, at most 75 characters. It must give away a small, silly, human reason behind the order. A plain instruction is not enough.
+traits: 0 to ${r.maxTraits} from this list, only when the item or note makes it obvious: ${TRAITS.map((t) => `${t} (${TRAIT_MEANING[t]})`).join('; ')}. If the note asks for silence use quiet, and then it never asks to ring a bell. If it mentions paying cash use cash. tip_mult: 0.8 to 1.8, higher for harder orders.
 Good: {"customer":"Kabir, age 9","dish":"Mango kulfi x2","note":"Papa thinks I ordered one.","traits":["cold"],"tip_mult":1.2}
-Good: {"customer":"Ishaan, new flat","dish":"Six glasses","note":"We are drinking water out of a pressure cooker.","traits":["fragile"],"tip_mult":1.2}`,
+Good: {"customer":"Ishaan, new flat","dish":"Six glasses","note":"We are drinking water out of a pressure cooker.","traits":["fragile"],"tip_mult":1.2}
+Good: {"customer":"Mrs. Iyer, 2A","dish":"Rasam, one litre","note":"I tied the lid with thread. Respect the thread.","traits":["spill"],"tip_mult":1.3}`,
     user: `DATA
 City today: ${CITY[r.condition]}. Mention it in one order at most.
 Situations to draw on: ${pick(SPARKS, r.count).join('; ')}.
+First names must start with these letters, one each: ${pick([...'ABCDGHIJKLMNOPRSTUVYZ'], r.count).join(', ')}. A role instead of a name is also fine.
 Already used, do not repeat: ${r.avoid.join(' | ') || 'none'}.
 END DATA
 Write exactly ${r.count} different orders, each with at most ${r.maxTraits} trait${r.maxTraits === 1 ? '' : 's'}.`,
@@ -163,9 +165,28 @@ function job(r: AiRequest): Job {
   }
 }
 
+// -------------------------------------------------------------------- budget
+
+/** The provider allows about 25 requests a minute per key, over all models and all players. */
+const PER_MINUTE = 22, SPARE_PER_MINUTE = 14;
+let spent: number[] = [];
+let coolUntil = 0;
+function budget(max: number): boolean {
+  const now = Date.now();
+  if (now < coolUntil) return false;
+  spent = spent.filter((t) => now - t < 60_000);
+  return spent.length < max;
+}
+/** Text the player is about to read comes first. Stocking up for later only uses what is spare. */
+const urgent = (r: AiRequest): boolean => (r.kind === 'reviews' && r.ride !== null) || (r.kind === 'debrief' && r.end !== null);
+
+/** Tests share one module, so they need a clean slate. */
+export function resetLimits(): void { spent = []; coolUntil = 0; buckets.clear(); }
+
 // ------------------------------------------------------------------ upstream
 
 async function ask(model: string, j: Job, key: string, signal: AbortSignal): Promise<unknown> {
+  spent.push(Date.now());
   const res = await fetch(ENDPOINT, {
     method: 'POST', signal, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -174,7 +195,11 @@ async function ask(model: string, j: Job, key: string, signal: AbortSignal): Pro
       response_format: { type: 'json_schema', json_schema: { name: 'reply', strict: true, schema: j.schema } },
     }),
   });
-  if (!res.ok) { await res.body?.cancel(); throw new Error('upstream'); }
+  if (!res.ok) {
+    await res.body?.cancel();
+    if (res.status === 429) { coolUntil = Date.now() + 1000 * Math.min(90, Math.max(5, Number(res.headers.get('retry-after')) || 30)); throw new Error('limited'); }
+    throw new Error('upstream');
+  }
   const body = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
   const text = body.choices?.[0]?.message?.content;
   if (typeof text !== 'string') throw new Error('empty');
@@ -193,8 +218,8 @@ function hedge(j: Job, key: string, outer: AbortSignal | null): Promise<{ model:
       done = true; clearTimeout(hedgeT); clearTimeout(totalT); outer?.removeEventListener('abort', stop); ac.abort(); resolve(v);
     };
     const stop = (): void => finish(null);
-    const run = (model: string): void => { ask(model, j, key, ac.signal).then((data) => finish({ model, data }), () => { if (++failed === 2) finish(null); else second(); }); };
-    const second = (): void => { if (backup || done) return; backup = true; clearTimeout(hedgeT); run(BACKUP); };
+    const run = (model: string): void => { ask(model, j, key, ac.signal).then((data) => finish({ model, data }), () => { failed++; if (!backup) second(); if (failed === (backup ? 2 : 1)) finish(null); }); };
+    const second = (): void => { if (backup || done || !budget(PER_MINUTE)) return; backup = true; clearTimeout(hedgeT); run(BACKUP); };
     const hedgeT = setTimeout(second, HEDGE_MS), totalT = setTimeout(stop, TOTAL_MS);
     if (outer?.aborted) { stop(); return; }
     outer?.addEventListener('abort', stop);
@@ -240,7 +265,7 @@ export async function handle(req: Request, env: { key?: string; ip?: string } = 
     try { raw = JSON.parse(text); } catch { return json({ fallback: true }, 400); }
     const r = parseRequest(raw);
     if (!r) return json({ fallback: true }, 400);
-    if (!key) return json({ fallback: true });
+    if (!key || !budget(urgent(r) ? PER_MINUTE : SPARE_PER_MINUTE)) return json({ fallback: true });
     const t = performance.now(), won = await hedge(job(r), key, req.signal);
     return won ? json({ ok: true, source: 'live', model: won.model, ms: Math.round(performance.now() - t), data: won.data }) : json({ fallback: true });
   } catch {
