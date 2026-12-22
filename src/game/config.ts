@@ -30,6 +30,10 @@ export const CFG = {
     sandGrip: 0.42,
     sandDrag: 0.82,
     gravity: 24,
+    floatGravity: 15, // off a kicker
+    softLanding: 0.5,
+    kickMin: 2.6, // least and most upward speed a kicker gives
+    kickMax: 7.4,
     hp: 3,
     boostAt: [0.3, 0.75], // seconds of slide that charge each tier
     boostAdd: [4, 6.5],
@@ -77,6 +81,7 @@ export const CFG = {
     nearMissCooldown: 2.5,
     driftPerSecond: 0.15,
     driftMin: 0.35,
+    airPerSecond: 0.4,
     wreck: 0.5,
     wreckByChaser: 1,
     wreckPay: 60,

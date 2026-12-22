@@ -1,11 +1,14 @@
 import { COLOURS as C } from '../game/config';
 import type { Rng } from '../game/rng';
 import { COLS, HALF_H, HALF_W, ROWS, TILE, type Box, type WorldMap } from '../world/map';
+import { reserved } from './city-districts';
 import { cityRng, ink, isPaper, type Geo, type Ink, type Layers, type SignAtlas, type V } from './city-geo';
 
-interface Lot { c: number; r: number; w: number; h: number; box: Box; open: { n: boolean; s: boolean; e: boolean; w: boolean }; low: boolean; zone: 'market' | 'colony' | 'main' | 'south' | 'beach' | 'edge' | 'east' }
+interface Lot { c: number; r: number; w: number; h: number; box: Box; open: { n: boolean; s: boolean; e: boolean; w: boolean }; low: boolean; zone: 'market' | 'colony' | 'main' | 'south' | 'beach' | 'edge' | 'east' | 'old' }
 
 const WALLS = [C.peach, C.mint, C.sky, C.mustard, C.lilac, 0xf3ddc3, 0xf0a58a, 0xb9d6c4];
+/** The old town was painted by one very large batch of indigo. */
+const OLD_WALLS = [0x7fa8e0, 0x9dbcf0, 0x6f97d6, C.cream, 0xb7ccf2], OLD_ROOFS = [ink(0x8fb0ea), ink(0xa9c3f2), ink(0x7b9fdf), ink(0xe9dfe2), ink(0x9ab6ea)];
 const TRIM = ink(0xfbead2), DARK = ink(C.ink, 1, C.asphaltDark, 0.25), LIT = ink(0xffcf6b), LIT2 = ink(0xffe9bd), LINE = ink(0x5a4a80);
 const TERRA = [ink(C.terracotta, 0.96, 0xf0a070, 0.18), ink(C.terracotta, 0.82, 0xf0a070, 0.12)], SHEET = [ink(0x9fb4c4), ink(0x879db2)];
 const CLOTH = [C.sky, C.mustard, C.mint, C.offwhite, C.terracotta, C.lilac, C.marigold, C.offwhite];
@@ -35,7 +38,7 @@ export class Buildings {
   // ---------------------------------------------------------------- lots
   private lots(): Lot[] {
     const { map, rng } = this, used = new Uint8Array(COLS * ROWS), out: Lot[] = [];
-    const free = (c: number, r: number) => c >= 0 && r >= 0 && c < COLS && r < ROWS && map.char(c, r) === '#' && !used[r * COLS + c] && c !== 23 && !isPaper(c, r);
+    const free = (c: number, r: number) => c >= 0 && r >= 0 && c < COLS && r < ROWS && map.char(c, r) === '#' && !used[r * COLS + c] && c !== 23 && !isPaper(c, r) && !reserved(c, r);
     for (const [c, r] of [[16, 23], [17, 23], [16, 24], [17, 24], [24, 20], [25, 20], [24, 21], [25, 21]]) used[r * COLS + c] = 1;
     const uniform = (c: number, r: number, w: number, h: number) => {
       const col = (cc: number) => { let n = 0; for (let i = 0; i < h; i++) n += map.solid(cc, r + i) ? 1 : 0; return n === 0 || n === h; };
@@ -54,7 +57,7 @@ export class Buildings {
         const open = { n: !map.solid(c, r - 1), s: !map.solid(c, r + h), w: !map.solid(c - 1, r), e: !map.solid(c + w, r) };
         const north = map.char(c, r - 1), g = 0.14;
         const box = { x0: a.x0 + (open.w ? 0 : g), z0: a.z0 + (open.n ? 0 : g), x1: b.x1 - (open.e ? 0 : g), z1: b.z1 - (open.s ? 0 : g) };
-        const zone = r === 0 || r > 27 || c > 27 ? 'edge' : c > 23 ? 'east' : c < 6 ? 'beach' : c === 13 || c === 12 || c === 16 ? 'main' : r < 13 ? (c < 14 ? 'market' : 'colony') : 'south';
+        const zone = r === 0 || r > ROWS - 3 || c > COLS - 3 ? 'edge' : c > 27 && r < 13 ? 'old' : r > 27 ? (c > 27 ? 'market' : c < 14 ? 'colony' : 'south') : c > 23 ? 'east' : c < 6 ? 'beach' : c === 13 || c === 12 || c === 16 ? 'main' : r < 13 ? (c < 14 ? 'market' : 'colony') : 'south';
         out.push({ c, r, w, h, box, open, low: open.n && north !== '=', zone }); break;
       }
     }
@@ -66,11 +69,11 @@ export class Buildings {
     const w = b.x1 - b.x0, d = b.z1 - b.z0;
     const set = (h: number) => { for (let i = 0; i < l.w; i++) for (let j = 0; j < l.h; j++) this.top[(l.r + j) * COLS + l.c + i] = h; };
     const hasDoor = [...this.map.pickups, ...this.map.drops].some((p) => p.doorX > b.x0 - 1.6 && p.doorX < b.x1 + 1.6 && p.doorZ > b.z0 - 1.6 && p.doorZ < b.z1 + 1.6);
-    if (l.w * l.h === 1 && !hasDoor && l.zone !== 'edge' && rng.chance(0.3) && this.yards < 11) { this.yards++; this.yard(l); set(1.4); return; }
+    if (l.w * l.h === 1 && !hasDoor && l.zone !== 'edge' && rng.chance(0.3) && this.yards < 20) { this.yards++; this.yard(l); set(1.4); return; }
     if ((l.zone === 'east' && this.map.char(l.c, l.r) === '#' && !this.tower && l.w * l.h >= 2)) { this.tower = true; this.waterTower(l); set(1.6); return; }
-    let wi = rng.int(0, WALLS.length - 1); if (wi === this.lastWall) wi = (wi + 3) % WALLS.length; this.lastWall = wi;
-    const hex = WALLS[wi], wall = ink(hex, 0.96), plinth = ink(hex, 0.72), floor = 3.1;
-    const pitched = rng.chance(l.zone === 'beach' ? 0.7 : l.zone === 'market' ? 0.32 : l.zone === 'colony' ? 0.4 : l.zone === 'south' ? 0.45 : 0.22) && Math.max(l.w, l.h) <= 2;
+    this.wash = l.zone === 'old'; let wi = rng.int(0, WALLS.length - 1); if (wi === this.lastWall) wi = (wi + 3) % WALLS.length; this.lastWall = wi;
+    const hex = this.wash ? OLD_WALLS[wi % OLD_WALLS.length] : WALLS[wi], wall = ink(hex, 0.96), plinth = ink(hex, 0.72), floor = 3.1;
+    const pitched = rng.chance(this.wash ? 0.1 : l.zone === 'beach' ? 0.7 : l.zone === 'market' ? 0.32 : l.zone === 'colony' ? 0.4 : l.zone === 'south' ? 0.45 : 0.22) && Math.max(l.w, l.h) <= 2;
     let h = l.low ? rng.range(3.7, 4.7) : l.open.n ? rng.range(4.8, 7) : l.r === 0 ? rng.range(6, 9.5) : rng.chance(0.45) ? rng.range(6.3, 7) : rng.range(3.9, 9.4);
     if (pitched) h = Math.min(h, l.low ? 3.2 : 6.2);
     // two deep lots step up toward the viewer: the front half hides only the back half's roof
@@ -90,7 +93,7 @@ export class Buildings {
     }
     this.facades(l, h, h, b.z1, floor, hex); set(h + (pitched ? 0.2 : 0.4));
   }
-  private tower = false;
+  private tower = false; private wash = false;
 
   private block(s: Geo, x0: number, z0: number, x1: number, z1: number, h: number, wall: Ink, plinth: Ink): void {
     s.box(x0, 0, z0, x1, h, z1, wall, wall, 't'); s.box(x0 - 0.06, 0, z0 - 0.06, x1 + 0.06, 0.55, z1 + 0.06, plinth);
@@ -126,8 +129,8 @@ export class Buildings {
 
   private flatRoof(x0: number, z0: number, x1: number, z1: number, h: number, hex: number, rich: boolean): void {
     const { rng } = this, s = this.L.s((x0 + x1) / 2, (z0 + z1) / 2), p = 0.24, ph = 0.42, rim = ink(hex, 1, 0xfdf0dc, 0.55), inner = ink(hex, 0.86);
-    const floor = rng.pick([ink(0xd7c4c4), ink(0xcdb6b0), ink(0xe0c9ae), ink(0xc2b6cc), ink(0xcf9a80)]);
-    const fl = this.L.d((x0 + x1) / 2, (z0 + z1) / 2); fl.flat(x0, z0, x1, z1, h, floor);
+    const floor = rng.pick([ink(0xd7c4c4), ink(0xcdb6b0), ink(0xe0c9ae), ink(0xc2b6cc), ink(0xcf9a80)]), washed = this.wash ? OLD_ROOFS[(this.shade = (this.shade * 5 + 3) % 7) % OLD_ROOFS.length] : floor;
+    const fl = this.L.d((x0 + x1) / 2, (z0 + z1) / 2); fl.flat(x0, z0, x1, z1, h, washed);
     s.box(x0, h, z0, x1, h + ph, z0 + p, inner, rim); s.box(x0, h - 0.3, z1 - p, x1 + 0.03, h + ph, z1 + 0.05, inner, rim); s.box(x0, h, z0 + p, x0 + p, h + ph, z1 - p, inner, rim); s.box(x1 - p, h, z0 + p, x1, h + ph, z1 - p, inner, rim);
     const w = x1 - x0 - 1, d = z1 - z0 - 1; if (w < 2 || d < 2) return;
     // rain stains and waterproofing patches
@@ -310,10 +313,10 @@ export class Buildings {
     for (const [c, r] of [[16, 23], [17, 23], [16, 24], [17, 24]]) this.top[r * COLS + c] = h + 0.6;
   }
 
-  private stepN = 0;
+  private shade = 1; private stepN = 0;
   /** Each address has its own awning colour, a mat, pots and a name board that tips toward the rider. */
   private doorstep(p: WorldMap['drops'][number]): void {
-    if (p.id === 'p_sijjy') return;
+    if (p.id === 'p_sijjy' || p.zone === 'fair') return;
     const { L, atlas, map } = this, corner = p.doorX !== p.x && p.doorZ !== p.z, dx = corner ? 0 : Math.sign(p.doorX - p.x), dz = Math.sign(p.doorZ - p.z), x = corner ? p.x + Math.sign(p.doorX - p.x) * 9.2 : p.x + dx * 6, z = p.z + dz * 6, s = L.s(x, z), g = L.g(x, z), i = this.stepN++, pick = p.id.startsWith('p_');
     const hues = [C.marigold, C.foliage, C.beacon, C.terracotta, C.sea, C.mustard, 0x6b4fa0], hue = hues[i % hues.length] === C.beacon ? 0x3f78a8 : hues[i % hues.length], col = ink(hue), cream = ink(C.cream), k: [number, number] = hue === C.mustard || hue === C.marigold ? [0x2a2050, 0xfff1d8] : [0xfff1d8, 0x2a2050];
     const uv = atlas.sign(p.name.toUpperCase(), hue, k[0], k[1]);

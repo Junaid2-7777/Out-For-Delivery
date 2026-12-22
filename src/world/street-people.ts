@@ -49,7 +49,7 @@ export class People {
       for (let l = 1; l < lines; l++) for (const side of [-1, 1]) {
         let start = -1, market = false;
         for (let a = 0; a <= along; a++) {
-          const c = a < along ? ch(l, a) : '#', open = '.cm='.includes(c), wall = open && ch(l + side, a) === '#';
+          const c = a < along ? ch(l, a) : '#', open = '.cm=oq'.includes(c), wall = open && ch(l + side, a) === '#';
           if (wall && start < 0) { start = a; market = c === 'm'; }
           if (!wall && start >= 0) {
             const at = axis === 'x' ? colX : rowZ, centre = (axis === 'x' ? rowZ : colX)(l);
@@ -59,6 +59,8 @@ export class People {
         }
       }
     }
+    // the fair and the quay are open ground, so their crowds get lines of their own
+    for (const [axis, line, from, to] of [['x', 206.6, 137, 162], ['x', 206.6, 166, 198], ['x', 206.6, 213, 262], ['x', 231.5, 138, 188], ['x', 232.5, 219, 238], ['z', 169.5, 208, 239], ['z', 228, 208, 243], ['z', 259.5, 208, 246], ['x', 253.5, -104, -52], ['x', 203, -82, -54], ['z', -28, 206, 230], ['x', 62, 226, 262], ['x', 38, 136, 192]] as const) this.runs.push({ axis, line, from, to, market: true });
     for (let i = 0; i < AMBIENT + CUSTOMERS; i++) {
       this.list.push({
         id: i, role: i < AMBIENT ? 'walk' : 'customer', state: 'walk', t: 0, x: 0, y: 0, z: 0, h: 0, tilt: 0, roll: 0, legs: 0, armL: 0, armR: 0, headYaw: 0,
@@ -89,10 +91,11 @@ export class People {
   private stroll(ctx: GameCtx, p: Person, first: boolean): void {
     const pl = ctx.player, r = this.rng, sp = pl.speed || 1;
     let best = -1e9;
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0, n = 0; i < 60 && n < 16; i++) {
       const run = r.pick(this.runs), a = r.range(run.from, run.to), line = run.line + (run.market ? r.range(-1.6, 0.6) : 0);
       const x = run.axis === 'x' ? a : line, z = run.axis === 'x' ? line : a, dx = x - pl.x, dz = z - pl.z;
-      if (Math.abs(dx) > 78 || Math.abs(dz) > 64 || (!first && !this.hidden(ctx, x, z)) || (first && Math.hypot(dx, dz) < 8)) continue;
+      if (Math.abs(dx) > 78 || Math.abs(dz) > 64 || (!first && !this.hidden(ctx, x, z)) || (first && Math.hypot(dx, dz) < 8)) { if (Math.abs(dx) < 78 && Math.abs(dz) < 64) n++; continue; }
+      n++;
       // The market is where the crowd is, and a crowd is no use behind you.
       const score = r.next() + (run.market ? 0.7 : 0) + (first ? 0 : clamp((dx * pl.vx + dz * pl.vz) / sp / 40, -1.2, 1.2));
       if (score <= best) continue;

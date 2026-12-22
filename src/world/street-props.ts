@@ -69,6 +69,8 @@ export class Furniture {
 
   private clear(x: number, z: number, r: number): boolean {
     const m = this.map;
+    for (const k of m.ramps) if (Math.hypot(k.x - x, k.z - z) < 9 + r) return false;
+    for (const b of m.extras) if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return false;
     for (const s of [...m.pickups, ...m.drops]) if (Math.hypot(s.x - x, s.z - z) < 4.5 + r || Math.hypot(s.doorX - x, s.doorZ - z) < 3.2 + r) return false;
     for (const b of m.breakers) if (Math.abs(b.x - x) < 5.6 && Math.abs(b.z - z) < 5.6 && Math.abs(b.axis === 'x' ? b.x - x : b.z - z) < 2 + r) return false;
     return Math.hypot(m.spawn.x - x, m.spawn.z - z) > 9;
@@ -103,13 +105,14 @@ export class Furniture {
     const menu: Record<string, string[]> = {
       '.': ['pots', 'chairs', 'drums', 'bench', 'crates', 'cones', 'pots', 'fruit'], c: ['pots', 'pots', 'chairs', 'bench', 'drums'],
       m: ['fruit', 'shade', 'crates', 'fruit', 'shade', 'pots', 'drums'], '=': ['bench', 'cones', 'drums', 'pots', 'crates'],
+      o: ['pots', 'pots', 'chairs', 'crates', 'fruit', 'bench'], q: ['crates', 'drums', 'crates', 'drums', 'bench'],
     };
-    const odds: Record<string, number> = { '.': 0.46, c: 0.6, m: 0.85, '=': 0.4 };
+    const odds: Record<string, number> = { '.': 0.46, c: 0.6, m: 0.85, '=': 0.4, o: 0.6, q: 0.7 };
     for (let row = 1; row < ROWS - 1; row++) for (let col = 3; col < COLS; col++) {
       const ch = m.char(col, row);
       if (!(ch in menu)) continue;
       for (const [dx, dz] of dirs) {
-        if (!m.solid(col + dx, row + dz) || m.char(col + dx, row + dz) === 'v' || !r.chance(odds[ch])) continue;
+        if (!m.solid(col + dx, row + dz) || 'v~wka'.includes(m.char(col + dx, row + dz)) || !r.chance(odds[ch])) continue;
         const ax = dz ? 1 : 0, az = dx ? 1 : 0, along = r.range(-2.6, 2.6), out = ch === 'm' ? 4.75 : 5.25;
         const x = colX(col) + dx * out + ax * along, z = rowZ(row) + dz * out + az * along;
         if (!this.clear(x, z, 1)) continue;
@@ -117,7 +120,7 @@ export class Furniture {
       }
     }
     // Stacks set where a rider has to choose to hit them.
-    for (const [c, w, h, n] of [[12.6, 16.6, 0, 3], [5, 17.6, 1.2, 3], [10.5, 21.4, 0.5, 3], [4.5, 20.6, 0, 3], [13, 9.2, Math.PI / 2, 3], [17.5, 19.6, 0, 3], [19, 4.6, 0.8, 3], [2, 11.4, 0, 3], [2, 20.4, 0, 3], [26.6, 13.1, Math.PI / 2, 2], [4.6, 13.05, 0, 2]] as const) {
+    for (const [c, w, h, n] of [[12.6, 16.6, 0, 3], [5, 17.6, 1.2, 3], [10.5, 21.4, 0.5, 3], [4.5, 20.6, 0, 3], [13, 9.2, Math.PI / 2, 3], [17.5, 19.6, 0, 3], [19, 4.6, 0.8, 3], [2, 11.4, 0, 3], [2, 20.4, 0, 3], [26.6, 13.1, Math.PI / 2, 2], [4.6, 13.05, 0, 2], [11, 37.4, 0.4, 3], [8.5, 35.6, 0, 3], [36.6, 37.4, 1, 3], [29.4, 25.6, 0.3, 3], [41, 9.9, 1.57, 3], [33.4, 4.2, 0, 3], [30, 37.9, 0.5, 3]] as const) {
       const x = colX(c), z = rowZ(w); if (this.clear(x, z, 1.5)) this.pyramid(x, z, h, n);
     }
     // Road works on the northbound kerb lane of the avenue.

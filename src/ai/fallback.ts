@@ -198,6 +198,7 @@ export function localReview(o: Pick<ActiveOrder, 'spec' | 'drop'>, r: Pick<Order
 
 export const ZONE_NAMES: Record<ZoneId, string> = {
   main: 'the main road', market: 'the market', colony: 'the colony', underpass: 'the underpass', maidan: 'the maidan', beach: 'the beach road', hub: 'the depot', street: 'the back streets',
+  harbour: 'the harbour', oldtown: 'the old town', techpark: 'the tech park', fair: 'the fairground',
 };
 export const NEMESIS_NAMES: Record<ChaserKind, string> = { cop: 'SI Verghese', dogs: 'The Colony Gang', uncle: 'Uncle Mathur', rival: 'Bunty from QuikQuik' };
 

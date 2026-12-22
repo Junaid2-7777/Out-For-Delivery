@@ -5,7 +5,7 @@ import { Rng } from '../game/rng';
 import { makeRig, REST_POSE, type Rig } from '../render/models';
 import { inkMaterial } from '../render/print';
 import { collideBodies } from './collide';
-import { colX, rowZ } from './map';
+import { HALF_H, SOUTH, colX, rowZ } from './map';
 import { Crowd } from './street-crowd';
 import { AMBIENT, CUSTOMERS, People } from './street-people';
 import { Furniture } from './street-props';
@@ -16,8 +16,9 @@ import type { RailVehicle } from './traffic';
 const COW_SPOTS: readonly (readonly [number, number, number])[] = [
   [colX(6), rowZ(7) + 3.5, 1.3], [colX(18), rowZ(7) - 3.5, -1.5], [colX(18.5), rowZ(18) + 3.5, 1.8], [colX(3) + 3.5, rowZ(9), 0.3], [colX(3) - 3.5, rowZ(20.5), 3], [colX(19) - 3.5, rowZ(20.4), 0.2],
   [colX(18), rowZ(22) - 3.5, 1.4], [colX(8), rowZ(25) + 3.5, -1.2], [colX(27) - 3.5, rowZ(5), 2.8], [colX(10.5), rowZ(1) + 3.5, 1.2], [colX(20), rowZ(27) - 3.5, -1.7],
+  [colX(38), rowZ(22) - 3.5, 1.4], [colX(42) - 3.5, rowZ(7), 0.2], [colX(33), rowZ(1) + 3.5, 1.3], [colX(27) + 3.5, rowZ(36), 3], [colX(24.5), rowZ(37) - 3.5, -1.5], [colX(31), rowZ(40) + 3.5, 1.2],
 ];
-const TRAIN = { x: colX(23), y: 7, speed: 24, coaches: 4, pitch: 18.7, reach: 150 };
+const TRAIN = { x: colX(23), y: 7, speed: 24, coaches: 4, pitch: 18.7, reach: 215, mid: (SOUTH - HALF_H) / 2 };
 /** where the lamps sit on each kind of vehicle: rear, front, half width, height */
 const LAMPS: Record<string, readonly [number, number, number, number]> = {
   car: [-1.92, 1.88, 0.66, 0.78], auto: [-1.32, 1.1, 0.48, 0.72], bus: [-4.08, 4.05, 1.0, 1.0], tempo: [-2.35, 2.2, 0.75, 0.85], bike: [-1.0, 0.85, 0.12, 0.85], cyclist: [-0.95, 0.8, 0.05, 0.7],
@@ -99,10 +100,10 @@ export class StreetLife implements System {
     const len = TRAIN.coaches * TRAIN.pitch;
     if (!this.trainOn) {
       if ((this.trainIn -= dt) > 0) return;
-      this.trainOn = true; this.trainDir = this.rng.chance(0.5) ? 1 : -1; this.trainZ = -this.trainDir * (TRAIN.reach + len / 2);
+      this.trainOn = true; this.trainDir = this.rng.chance(0.5) ? 1 : -1; this.trainZ = TRAIN.mid - this.trainDir * (TRAIN.reach + len / 2);
     }
     this.trainZ += this.trainDir * TRAIN.speed * dt;
-    if (this.trainZ * this.trainDir > TRAIN.reach + len / 2) { this.trainOn = false; this.trainIn = this.rng.range(35, 50) - (TRAIN.reach * 2 + len) / TRAIN.speed; }
+    if ((this.trainZ - TRAIN.mid) * this.trainDir > TRAIN.reach + len / 2) { this.trainOn = false; this.trainIn = this.rng.range(35, 50) - (TRAIN.reach * 2 + len) / TRAIN.speed; }
   }
 
   /** Once per rendered frame. */
@@ -118,7 +119,7 @@ export class StreetLife implements System {
     if (c.visible) this.cowRig!.update(this.cowPose, dt);
     for (let i = 0; i < this.coaches.length; i++) {
       const r = this.coaches[i], z = this.trainZ + (i - (TRAIN.coaches - 1) / 2) * TRAIN.pitch * -this.trainDir;
-      r.root.visible = this.trainOn && Math.abs(z) < TRAIN.reach - 9 && Math.abs(z - cz) < 75 && Math.abs(TRAIN.x - cx) < 75;
+      r.root.visible = this.trainOn && Math.abs(z - TRAIN.mid) < TRAIN.reach - 9 && Math.abs(z - cz) < 75 && Math.abs(TRAIN.x - cx) < 75;
       if (!r.root.visible) continue;
       r.root.position.set(TRAIN.x, TRAIN.y, z); r.root.rotation.y = this.trainDir > 0 ? 0 : Math.PI; r.update(this.trainPose, dt);
     }

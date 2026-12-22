@@ -7,8 +7,10 @@ export type NavStyle = 'open' | 'road' | 'lanes' | 'dust';
 function tileCost(ch: string, style: NavStyle): number {
   if (style === 'open') return 2;
   if (ch === 'm') return style === 'lanes' ? 1 : 7;
+  if (ch === 'n') return style === 'lanes' ? 2 : 7; // bollards: a car only tries it when desperate
+  if (ch === 'f' || ch === 'x' || ch === 'l' || ch === 'j') return style === 'dust' ? 1 : 4;
   if (ch === 'g') return style === 'dust' ? 1 : 6;
-  return ch === 'p' || ch === 'c' ? 3 : 2;
+  return ch === 'p' || ch === 'c' || ch === 'o' || ch === 'q' ? 3 : 2;
 }
 
 const MAX_COST = 8;

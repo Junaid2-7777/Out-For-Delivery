@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { COLOURS as C } from '../game/config';
-import { HALF_H } from '../world/map';
+import { EAST, HALF_H, HALF_W, SOUTH } from '../world/map';
 import { PRINT, applyPrint } from './print';
 
 const NOISE = /* glsl */ `
@@ -10,14 +10,15 @@ const NOISE = /* glsl */ `
 const glCol = (h: number) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
 
 /** Flat ink sea: hand-cut wave strokes, a lapping edge of foam and paper-coloured glitter. */
-export function makeSea(): THREE.Mesh {
+export function makeSea(still?: THREE.BufferGeometry): THREE.Mesh {
+  // still: harbour basins and pools, where the edge is a wall drawn elsewhere, so no lapping and no foam
   const m = new THREE.MeshLambertMaterial({ color: C.sea });
   applyPrint(m, { dots: 'world' });
   const base = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     base.call(m, s, r);
     s.fragmentShader = s.fragmentShader.replace('void main() {', `${NOISE}
-      float shoreAt(float z) { return -134.2 + 0.8 * sin(z * 0.13) + 0.45 * sin(z * 0.41 + 1.3); }
+      float shoreAt(float z) { return -134.2 + 0.8 * sin(z * 0.13) + 0.45 * sin(z * 0.41 + 1.3) + smoothstep(196.0, 203.0, z) * 19.0; }
       float cut(vec2 p, float gap, float len, float thick, float seed) { // one family of tapered strokes
         float row = floor(p.x / gap), a = ch1(vec2(row, seed));
         float q = p.y / len + a * 17.0, k = fract(q), on = step(0.42, ch1(vec2(floor(q), row + seed)));
@@ -28,10 +29,10 @@ export function makeSea(): THREE.Mesh {
       void main() {`).replace('#include <color_fragment>', `
         vec2 sp = vPw.xz; float t = uTime;
         float edge = shoreAt(sp.y) + 0.75 * sin(t * 0.7 + sp.y * 0.05) + 0.3 * sin(sp.y * 1.1 + t * 0.4);
-        float off = edge - sp.x; // metres out from the lapping edge
+        float off = ${still ? '16.0; //' : ''} edge - sp.x; // metres out from the lapping edge
         float torn = -176.0 + 1.4 * sin(sp.y * 0.27) + 1.6 * cn(sp * 0.9);
-        float far = ${(HALF_H + 3.5).toFixed(1)} + 1.4 * sin(sp.x * 0.31) + 1.2 * cn(sp * 0.8 + 9.0);
-        if (off < 0.0 || sp.x < torn || abs(sp.y) > far) discard;
+        float far = (sp.y > 0.0 ? ${(SOUTH + 3.5).toFixed(1)} : ${(HALF_H + 3.5).toFixed(1)}) + 1.4 * sin(sp.x * 0.31) + 1.2 * cn(sp * 0.8 + 9.0);
+        if (${still ? "" : "(sp.y > 199.6 && sp.x > (sp.y < 260.9 ? -120.9 : -119.9)) || "}off < 0.0 || sp.x < torn || abs(sp.y) > far) discard;
         vec3 sea = ${glCol(C.sea)}, lite = ${glCol(C.seaLight)}, paper = ${glCol(C.cream)};
         float bank = off + 1.3 * sin(sp.y * 0.19 + 1.0) + 0.6 * sin(sp.y * 0.53 - t * 0.25);
         vec3 col = mix(sea, mix(sea, lite, 0.62), 1.0 - step(4.2, bank));
@@ -62,8 +63,8 @@ export function makeSea(): THREE.Mesh {
           outgoingLight = mix(outgoingLight, mix(vec3(0.40, 0.62, 0.86), vec3(1.0, 0.93, 0.78), path), dash * smoothstep(0.35, 1.0, uNight) * step(vPw.x, -137.5));
         }
         #include <opaque_fragment>`); };
-  m.customProgramCacheKey = () => 'city-sea';
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(56, HALF_H * 2 + 14).rotateX(-Math.PI / 2).translate(-153, 0.024, 0), m);
+  m.customProgramCacheKey = () => (still ? 'city-still' : 'city-sea');
+  const long = HALF_H + SOUTH + 14, mesh = new THREE.Mesh(still ?? new THREE.PlaneGeometry(64, long).rotateX(-Math.PI / 2).translate(-151, 0.024, (SOUTH - HALF_H) / 2), m);
   mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
   return mesh;
 }
@@ -75,7 +76,7 @@ export function makeClouds(): THREE.Mesh {
     vertexShader: 'varying vec2 vP; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `varying vec2 vP; uniform float uTime; ${NOISE}
       void main() {
-        if (abs(vP.x) > 153.0 || abs(vP.y) > 153.0) discard;
+        if (vP.x < -153.0 || vP.x > ${EAST + 3}.0 || vP.y < -153.0 || vP.y > ${SOUTH + 3}.0) discard;
         vec2 q = vP - vec2(uTime * 2.1, uTime * 0.9);
         float n = cn(q / 46.0) * 0.72 + cn(q / 17.0 + 7.0) * 0.28;
         float k = smoothstep(0.60, 0.80, n); if (k <= 0.0) discard;
@@ -84,7 +85,7 @@ export function makeClouds(): THREE.Mesh {
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(420, 380).rotateX(-Math.PI / 2).translate(0, 11, 0), m);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(EAST + HALF_W + 20, SOUTH + HALF_H + 20).rotateX(-Math.PI / 2).translate((EAST - HALF_W) / 2, 11, (SOUTH - HALF_H) / 2), m);
   mesh.renderOrder = 4; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false;
   return mesh;
 }

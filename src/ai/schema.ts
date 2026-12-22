@@ -10,7 +10,7 @@ export const OUTCOMES = ['perfect', 'good', 'late', 'damaged', 'ruined', 'stolen
 /** 'honked' is a delivered quiet order where the rider used the horn at the door. */
 export const REVIEW_KEYS = [...OUTCOMES, 'honked'] as const;
 export type ReviewKey = (typeof REVIEW_KEYS)[number];
-const ZONES: readonly ZoneId[] = ['main', 'market', 'colony', 'underpass', 'maidan', 'beach', 'hub', 'street'];
+const ZONES: readonly ZoneId[] = ['main', 'market', 'colony', 'underpass', 'maidan', 'beach', 'hub', 'street', 'harbour', 'oldtown', 'techpark', 'fair'];
 const CAUSES: readonly EndCause[] = ['busted', 'wrecked', 'deactivated', 'quit'];
 
 export const LIMITS = {

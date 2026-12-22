@@ -25,6 +25,7 @@ export class Scoring implements System {
     });
     bus.on('chaserLost', (e) => { const l = ctx.run.style.lostChasersAt; l[e.zone] = (l[e.zone] ?? 0) + 1; });
     bus.on('propBreak', () => { ctx.run.stats.propsBroken++; });
+    bus.on('bigAir', (e) => this.add(ctx, S.airPerSecond * e.seconds, `Big air ${e.seconds.toFixed(1)}s`));
     bus.on('redLight', () => { ctx.run.stats.redLights++; if (ctx.run.upgrades.includes('tatkal')) this.add(ctx, S.tatkal, 'Tatkal'); });
     bus.on('orderRecovered', () => this.add(ctx, S.recover, 'Got it back'));
   }

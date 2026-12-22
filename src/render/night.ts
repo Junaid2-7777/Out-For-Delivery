@@ -20,7 +20,9 @@ export function lampPositions(map: WorldMap): Lamp[] {
   }
   // Warm pools where people are: every shop door, the market and the colony park.
   for (const s of [...map.pickups, ...map.drops]) out.push({ x: s.doorX, z: s.doorZ, lx: s.x, lz: s.z });
-  for (const [c, r] of [[9, 4], [6, 10], [12, 10], [19.5, 4.5], [18, 10], [9, 19], [6, 21]]) out.push({ x: colX(c), z: rowZ(r), lx: colX(c), lz: rowZ(r) });
+  for (const [c, r] of [[9, 4], [6, 10], [12, 10], [19.5, 4.5], [18, 10], [9, 19], [6, 21],
+    // the harbour front, the tank, the lawns, the bazaar and the fair
+    [7, 35], [11.5, 36.5], [3, 38], [7, 38], [5, 40], [9, 40], [8, 30], [29, 7], [40, 7], [34, 4.5], [34, 9.5], [38, 10], [30, 4], [37, 5.5], [31, 18], [38, 18], [38, 20.5], [30, 25.7], [30, 30], [37, 30], [28.5, 35.5], [32.5, 35.4], [36, 35.4], [40.5, 37], [32.6, 37.5], [29, 38.7], [34.5, 39.3], [38, 38.6]]) out.push({ x: colX(c), z: rowZ(r), lx: colX(c), lz: rowZ(r) });
   return out;
 }
 

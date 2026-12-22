@@ -77,7 +77,7 @@ export class LaneGraph {
     for (const a of xr) for (const b of zr) {
       const reach = 5.01;
       if (b.at + b.width / 2 < a.from - reach || b.at - b.width / 2 > a.to + reach || a.at + a.width / 2 < b.from - reach || a.at - a.width / 2 > b.to + reach) continue;
-      const j: Junction = { x: b.at, z: a.at, hx: b.width / 2, hz: a.width / 2, signal: Math.abs(b.at - map.signal.x) < 1 && Math.abs(a.at - map.signal.z) < 1 };
+      const j: Junction = { x: b.at, z: a.at, hx: b.width / 2, hz: a.width / 2, signal: map.signals.some((s) => Math.abs(b.at - s.x) < 1 && Math.abs(a.at - s.z) < 1) };
       const id = this.nodes.push(j) - 1;
       onRoad.get(a)!.push({ node: id, at: j.x });
       onRoad.get(b)!.push({ node: id, at: j.z });

@@ -77,6 +77,7 @@ async function boot(): Promise<void> {
   });
   bus.on('bite', () => { rig.addTrauma(0.28); stage.mis = Math.max(stage.mis, 5); });
   bus.on('chaserWreck', () => { rig.addTrauma(0.35); stage.mis = Math.max(stage.mis, 6); });
+  bus.on('splash', () => { rig.addTrauma(0.4); stage.mis = Math.max(stage.mis, 9); });
   bus.on('land', (e) => rig.addTrauma(clamp(e.strength / 30, 0, 0.3)));
   bus.on('driftBoost', (e) => { rig.kick(-Math.sin(ctx.player.h) * 0.5 * e.tier, -Math.cos(ctx.player.h) * 0.5 * e.tier); stage.mis = Math.max(stage.mis, 1.5 * e.tier); });
   bus.on('runEnd', () => { stage.mis = 16; });

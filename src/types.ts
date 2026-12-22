@@ -34,7 +34,7 @@ export type Condition = (typeof CONDITIONS)[number];
 export const UPGRADES = ['nitro', 'biscuits', 'oil', 'airhorn', 'decoy', 'handbrake', 'longarm', 'thermal', 'bone', 'helmet', 'tatkal'] as const;
 export type UpgradeId = (typeof UPGRADES)[number];
 
-export type ZoneId = 'main' | 'market' | 'colony' | 'underpass' | 'maidan' | 'beach' | 'hub' | 'street';
+export type ZoneId = 'main' | 'market' | 'colony' | 'underpass' | 'maidan' | 'beach' | 'hub' | 'street' | 'harbour' | 'oldtown' | 'techpark' | 'fair';
 export type ModeId = 'shift' | 'daily' | 'rush' | 'free';
 export type Surface = 'road' | 'dust' | 'paving' | 'sand';
 export type EndCause = 'busted' | 'wrecked' | 'deactivated' | 'quit';
@@ -283,6 +283,10 @@ export interface GameEvents {
   /** a held drift released into a kick of speed; tier 1 or 2 */
   driftBoost: { tier: 1 | 2; x: number; z: number };
   land: { x: number; z: number; strength: number };
+  /** a jump off a ramp that came down safely */
+  bigAir: { seconds: number; x: number; z: number };
+  /** fell short of the far bank and was fished out */
+  splash: { x: number; z: number };
   propBreak: { x: number; z: number; vx: number; vz: number; kind: string };
   horn: { x: number; z: number; radius: number };
   redLight: { x: number; z: number };
