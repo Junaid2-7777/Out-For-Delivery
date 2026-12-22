@@ -1,0 +1,213 @@
+# 06. Technical plan
+
+## Stack
+
+| Area | Choice | Why |
+|---|---|---|
+| Build | Vite + TypeScript | Instant reloads, zero configuration, deploys anywhere |
+| Rendering | three.js | Full control of the loop; no framework between us and the frame |
+| Post-processing | pmndrs `postprocessing` | Merges effects into one pass, which matters on integrated graphics |
+| Physics | Custom, about 150 lines | A physics engine would fight the drift model and adds an async load |
+| UI | DOM and CSS over the canvas | Fast to style; crisp text |
+| Audio | WebAudio, synthesised | Nothing to download |
+| Saves | `localStorage` | No backend needed |
+| AI | Adaption Labs through `/api/ai` | The key stays on the server |
+| Hosting | Vercel, at the end | Static build plus one function |
+
+## Module map
+
+```
+src/
+  main.ts              boot, loading screen, quality tier
+  game/
+    loop.ts            fixed-step accumulator, render interpolation
+    state.ts           run state, heat, score, mode
+    input.ts           keyboard (later gamepad, touch), steering ramp
+    rng.ts             seedable random (mulberry32)
+    config.ts          every tunable number, in one place
+  world/
+    map.ts             tile grid, zones, pickup and drop points
+    collide.ts         circle vs tile boxes, circle vs circle
+    flow.ts            flow field toward the player (BFS over road tiles)
+    traffic.ts         ambient vehicles on lane rails
+    props.ts           breakable street furniture
+  actors/
+    scooter.ts         player handling
+    chaser.ts          shared chaser behaviour: delay, turn limit, search, wreck
+    dogs.ts            pack flocking + flow field
+    cop.ts             pursue + bust ring
+    uncle.ts           charge
+    rival.ts           intercept + order theft
+    director.ts        heat, spawn rules, build-up / peak / relax
+  play/
+    orders.ts          order queue, traits, timers, condition
+    upgrades.ts        pick 1 of 3, active and passive effects
+    scoring.ts         multiplier, near-miss detection, banking
+  render/
+    scene.ts           renderer, lights, fog, composer
+    camera.ts          follow, look-ahead, zoom, trauma shake
+    city.ts            builds instanced meshes from the tile grid
+    models.ts          vehicles and characters from primitives or GLB
+    fx.ts              skid marks, particles, hit-stop, slow motion
+  ui/
+    hud.ts             order card, heat, earnings, bars, arrows
+    summary.ts         shift summary, reviews, grudges
+    menu.ts            title, mode select, settings
+  audio/
+    engine.ts          engine, skid, impacts, horn, siren
+  ai/
+    client.ts          queue, timeout, validation, fallback
+    schema.ts          request and response shapes, fixed lists
+    fallback.ts        local orders, reviews and grudges
+  save/
+    store.ts           versioned localStorage blob
+api/
+  ai.ts                the proxy (added in the AI milestone)
+```
+
+`config.ts` holds every number a designer would touch. Nothing tunable is
+buried in logic.
+
+## The loop
+
+- Fixed simulation step at **120 Hz**, with an accumulator.
+- Frame time is clamped to 0.25 s so a stalled tab cannot explode the
+  simulation.
+- Rendering interpolates between the previous and current state.
+- Hit-stop and slow motion scale the simulation's time, not the renderer's.
+
+## Physics
+
+**Bodies are circles.** The car is two circles. Static world geometry is
+axis-aligned boxes from the tile grid.
+
+| Body | Radius |
+|---|---|
+| Scooter, rival | 0.6 m |
+| Dog | 0.4 m |
+| Cop bike | 0.7 m |
+| Car | 1.1 m, twice |
+
+**Against walls:** find the closest point on the box, push out along the
+normal, reflect the normal velocity with restitution 0.3 and keep 85% of the
+tangential velocity. Glancing hits scrape; head-on hits punish.
+
+**Against each other:** separate along the centre line by inverse mass, apply
+an impulse, and give chasers extra knockback and a 0.4 s stun.
+
+**Never zero a velocity and always push fully out.** Those two rules prevent
+getting stuck. At 120 Hz and these speeds, nothing can tunnel.
+
+**Impact strength** (the closing speed) drives everything downstream: scooter
+damage, order damage, wreck checks, hit-stop, shake and sound.
+
+## Chaser AI
+
+- **Flow field.** One breadth-first search from the player's tile over
+  drivable tiles, rebuilt only when the player changes tile. Its cost depends
+  on map size, not on how many chasers read it.
+- **Dogs** blend the flow direction with flocking: separation 1.5, cohesion
+  1.0, alignment 0.8, neighbours within three tiles.
+- **Cop** aims at the player's position 0.6 s ahead, capped.
+- **Uncle** seeks the current position with a low turn rate and a high top
+  speed.
+- **Rival** runs a search to the drop point's tile, then holds the approach.
+- All chasers share a 0.15 to 0.3 s reaction delay, a turn-rate limit, a
+  1.5 to 2 tile look-ahead for obstacles, and a last-seen search of 3 to 5 s.
+
+## Rendering
+
+```
+renderer:    antialias off, stencil off, depth off (the composer handles it),
+             powerPreference "high-performance"
+pixel ratio: min(devicePixelRatio, 1.5); 1.0 on the low tier
+colour:      sRGB output; ACES tone mapping in the composer
+camera:      perspective, fov 35, pitch ~55 deg, ~40 m from the player
+sun:         #FFF1D6, intensity 2.5, soft shadows, 2048 map (1024 low),
+             orthographic box of +/-35 m that follows the player,
+             snapped to shadow texels to stop shimmer
+fill:        hemisphere light, sky #BCD7FF, ground #C9A27A, intensity 0.9
+fog:         linear, sky-coloured, near 60, far 160
+post:        one EffectPass: bloom (mipmap blur, intensity 0.6, threshold 0.9),
+             vignette, small saturation and contrast lift, ACES, SMAA
+```
+
+### Budgets
+
+| Budget | Target |
+|---|---|
+| Frame rate | 60 fps on integrated graphics |
+| Draw calls | at most 150 (check `renderer.info.render.calls`) |
+| Triangles | at most 300,000 |
+| Materials | at most 10; ideally one vertex-colour material for the city |
+| Particles | at most 500, instanced |
+| First load | under 10 MB; aim for under 5 |
+
+### How we stay inside them
+
+- The city is built once from the tile grid into **merged static geometry**
+  and a few **instanced meshes** (buildings, palms, props, traffic).
+- Skid marks, particles and decals are **pooled** instanced quads.
+- `await renderer.compileAsync(scene, camera)` runs behind the loading screen,
+  so no shader compiles during the first chase.
+- **Automatic quality:** if the average frame time stays above 20 ms for two
+  seconds, step down one tier, and lock after three changes. Drop order: pixel
+  ratio, bloom resolution, shadow map size, anti-aliasing, particle count,
+  then real shadows (blob shadows remain).
+
+## Assets
+
+- Version one is built entirely **from primitives in code**. It must already
+  look intentional through palette, light and fog.
+- Blender-made or CC0 models replace primitives one at a time, as GLB with
+  meshopt compression.
+- Blender export checklist: 1 unit = 1 m; transforms applied; +Y up; origin at
+  the base centre; one shared material with vertex colours; no unapplied
+  modifiers; hidden faces removed.
+- Kenney's City Kits are listed as CC0 and are the first place to look.
+  Confirm the licence in the download before adding anything, and record it in
+  `CREDITS.md`.
+
+## Saves
+
+One key, one JSON blob, with a version number and a migration function. Reads
+are wrapped so a corrupt or missing save starts fresh instead of crashing.
+
+## The AI client
+
+- A small queue: one request in flight per kind.
+- `AbortController` timeout of 12 s on the client; the proxy has its own.
+- Responses are validated against the fixed lists in `ai/schema.ts`. Invalid
+  parts are replaced from `ai/fallback.ts`, piece by piece.
+- Results carry a `source` of `live` or `offline`, which the UI shows.
+
+## Hosting (final stage only)
+
+- Vercel detects Vite and serves `dist/`.
+- `api/ai.ts` is the single function. The key is a non-`VITE_` environment
+  variable, so it cannot reach the bundle.
+- Set the function's maximum duration explicitly and keep the upstream timeout
+  below it.
+- Add the custom domain last, then test the live URL end to end in a private
+  window.
+
+## Testing
+
+There is no time for a full suite. Two things are worth the minutes:
+
+1. Unit tests for pure logic that is easy to get subtly wrong: the scooter
+   step, collision push-out, multiplier banking and AI response validation.
+2. A manual smoke list before every merge: start, steer, drift, crash, get
+   chased, deliver, pick an upgrade, end a run, restart, and check the console
+   is clean.
+
+## Risks
+
+| Risk | Mitigation |
+|---|---|
+| Handling does not feel good | It is the first thing built and the only thing tuned for the first 40 minutes |
+| Chasers get stuck on corners | Flow field plus look-ahead; a stuck timer that re-routes or wrecks them |
+| The AI is slow or down on judging day | Fallbacks everywhere, labelled; the game never waits |
+| Frame rate on a judge's laptop | Automatic quality tiers; test on integrated graphics before recording |
+| Running out of time for looks | Primitives must look good by themselves under the palette and light |
+| The key leaks | Server-side only; `.env.local` is ignored by git; check the built bundle for the key before deploying |

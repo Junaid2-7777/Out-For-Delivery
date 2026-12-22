@@ -1,0 +1,346 @@
+# 03. Game design
+
+All numbers here are starting values. Tune them by playing.
+
+## Pitch
+
+You ride a scooter for **Sijjy**, a quick-delivery app that promises
+everything in ten minutes. The scooter never stops. You steer, you drift, you
+drop orders, and the city chases you for it: street dogs, a traffic cop, an
+angry uncle in a car and a rider from a rival app. Chasers crash into traffic
+and into each other. Last as long as you can and earn as much as you can.
+
+## Pillars
+
+1. **Hands first.** The scooter is fun to throw around an empty map. Every
+   other system sits on top of that.
+2. **Readable chaos.** Each chaser follows one clear rule, so the player can
+   plan, and deliberately fails in entertaining ways.
+3. **Risk pays.** Near-misses, drifts and wrecks build a multiplier. Playing
+   safe scores badly.
+4. **Short runs, instant restart.** One to three minutes. `R` restarts in
+   under a second, with no menu.
+5. **The city remembers.** Grudges and ratings persist in the browser and
+   change the next run.
+
+## The fiction, kept small
+
+- **Sijjy** is the app you ride for. Its slogan is "Sijjy it." Its colour is
+  hot pink.
+- **Fatafat** is the rival app. Its riders wear yellow.
+- You have no name and no backstory. The only writing in the game is on order
+  cards, reviews and chaser taunts, and the AI writes most of it.
+
+See "Name origin" at the end of this document.
+
+## Core loop
+
+```
+spawn at the Sijjy store with an order
+  -> ride to the customer (arrow + ring on the ground)
+     -> chasers accumulate as heat rises
+        -> reach the drop zone: bank the multiplier, earn cash
+           -> five seconds of calm: pick 1 of 3 upgrades
+              -> next order appears (pickup, then drop)
+                 -> repeat until busted or wrecked
+                    -> shift summary: earnings, reviews, new grudges
+                       -> R to ride again
+```
+
+A run should produce a first chase within 15 seconds and a first delivery
+within 40.
+
+## Controls
+
+| Action | Keyboard | Notes |
+|---|---|---|
+| Steer | `A` / `D` or arrow keys | Input ramps over 80 ms to stop twitchy weaving |
+| Drift | `Space` (hold) | Handbrake: grip drops, the back slides out, turn rate rises |
+| Brake | `S` or down arrow | Optional. Needed only for cash orders and tight lanes |
+| Horn | `H` or `Shift` | Scatters dogs and pedestrians for a moment, and raises heat |
+| Use pickup | `E` | Fires the held active upgrade, if any |
+| Restart | `R` | Instant |
+| Pause | `Esc` or `P` | |
+
+The scooter **accelerates on its own**. This is the Pako model. It makes the
+game playable with one hand on the first keypress, and it suits digital keys
+better than a throttle. Gamepad and touch controls are stretch goals.
+
+## Handling
+
+The scooter is a point with a heading and a velocity.
+
+1. Split velocity into a forward part and a sideways part along the heading.
+2. Each step, shrink the sideways part by a grip factor. High grip feels
+   planted; low grip slides.
+3. Holding drift lowers grip and raises turn rate. Releasing it restores grip
+   over a quarter of a second, which is what makes a drift "catch".
+4. Steering is scaled by speed so the scooter cannot spin on the spot.
+5. Sliding bleeds speed, so a drift is a trade: tighter line, slower exit.
+
+| Value | Start at |
+|---|---|
+| Top speed | about 16 m/s (58 km/h); 21 m/s with nitro |
+| Engine acceleration | 22 m/s² |
+| Turn rate, normal / drifting | 3.2 / 4.2 rad/s |
+| Grip, normal / drifting | 8 / 2 (sideways velocity multiplied by `exp(-grip * dt)`) |
+| Grip recovery after a drift | 0.25 s |
+| Sideways speed that counts as a skid | 3 m/s (marks, smoke, sound) |
+| Body lean | up to 20 degrees into the turn |
+
+The research defaults assumed 22 m/s. We start lower because the map is small;
+raise it if the city feels slow.
+
+## The city
+
+One compact district, about 240 m square, on a grid of 10 m tiles. Crossing it
+at top speed takes about 15 seconds.
+
+| Zone | What it is | How it plays |
+|---|---|---|
+| **Main road** | A wide cross-junction with a signal and steady traffic | Fast. Near-miss heaven. Jumping the red light raises heat |
+| **Market lane** | A narrow lane with stalls, crates and pedestrians | Slow and tight. Great for shaking the car. Dangerous with dogs |
+| **Colony** | Residential back lanes with speed breakers and a gate | Dog territory. Speed breakers give small jumps |
+| **Underpass** | A short tunnel under the flyover | A line-of-sight break: chasers lose you here |
+| **Maidan** | An open dusty ground with a cricket game | Off-road cut-through. Low grip, wide drifts |
+| **Sijjy store** | Your hub, in pink | Spawn point and one of the pickup points |
+
+Fixed pickup points: the Sijjy store, a biryani place and a bakery. Drop
+points are chosen from about twelve doorsteps around the map.
+
+**Ambient traffic** follows the road lanes on rails: cars, auto-rickshaws, a
+bus and the odd cyclist. Traffic is an obstacle for you and a weapon against
+chasers.
+
+**Street furniture** is mostly breakable: crates, cones, plastic chairs and
+water drums fly on contact and cost a little speed. Buildings, the bus and a
+cow in the road are solid.
+
+## Heat
+
+Heat is the chase level, shown as five flame pips at the top of the screen.
+
+- It rises slowly with time, and in steps when you jump a signal, ride the
+  wrong way, hit a vehicle, use the horn near a chaser or complete a delivery.
+- It never falls during a run, except through one upgrade.
+- Each level adds chasers:
+
+| Heat | What joins |
+|---|---|
+| 1 | A dog pack in whichever dog territory you enter |
+| 2 | The traffic cop |
+| 3 | The angry uncle. A second dog territory wakes |
+| 4 | The rival rider. A second cop |
+| 5 | Everything respawns faster, and roadblocks appear on the main road |
+
+### The director
+
+Pacing follows the Build Up, Peak, Relax cycle from Left 4 Dead's director.
+
+- **Build up:** chasers spawn off-screen, always with a warning sound and an
+  edge arrow. Nothing ever appears on screen or kills you from off screen.
+- **Peak:** no new spawns while three or more chasers are within 15 m.
+- **Relax:** a delivery stuns nearby chasers for a moment and blocks spawns
+  for five seconds. This is when you choose an upgrade.
+
+Rubber-banding is limited to spawn distance and a small top-speed change. It
+is never a hidden burst of speed next to the player.
+
+## The chasers
+
+Each chaser has **one targeting rule**, taken from the way Pac-Man's ghosts
+differ, and each has a built-in weakness.
+
+### Street dogs
+
+- **Rule:** swarm. They flock (separation, cohesion, alignment) and follow a
+  flow field toward you.
+- **Trigger:** entering their territory at speed, or using the horn nearby. A
+  slow, quiet pass does not wake them.
+- **Effect:** a bite slows you, shakes the order and breaks your multiplier.
+  Dogs do not damage the scooter.
+- **Weakness:** they give up at the edge of their territory, they lose you
+  round tight corners, and biscuits stop them.
+- **Count:** four to six per pack.
+
+### The traffic cop
+
+- **Rule:** pursue. He aims at where you will be in about 0.6 seconds, and
+  tries to pull alongside.
+- **Effect:** if he stays within 2 m of you for 1.5 seconds while you are
+  slow or stuck, you are **busted** and the run ends. A ring fills around you
+  as a warning.
+- **Weakness:** he reacts a fraction late and turns no tighter than you, so a
+  sharp drift through traffic puts a car between you.
+
+### The angry uncle
+
+- **Rule:** charge. He drives straight at your current position, fast.
+- **Trigger:** heat 3, or scraping any car.
+- **Effect:** a ram is a heavy hit to the scooter and usually ruins the
+  order.
+- **Weakness:** a wide turning circle and long braking. He cannot follow you
+  into the market lane without wrecking himself.
+
+### The rival rider
+
+- **Rule:** intercept. He rides to your **drop zone**, not to you, and waits
+  in your path.
+- **Effect:** side contact steals the order. You have ten seconds to ram him
+  and take it back, or the order is lost.
+- **Weakness:** he handles exactly like you, so he can be out-drifted, and a
+  stolen order makes him the one being chased.
+
+### Shared behaviour
+
+- A reaction delay of 0.15 to 0.3 seconds and a limited turn rate. This is
+  what makes chasers overshoot and collide.
+- Chasers that lose sight of you ride to the last place they saw you and
+  search for three to five seconds.
+- A chaser hit hard enough is **wrecked**: it spins out, smokes, and is out
+  for the rest of the heat level. Wrecks pay cash and feed the multiplier.
+
+## Orders
+
+An order has a customer, a dish, a note, a time limit, a tip and up to two
+**traits**. Traits come from a fixed list, and each changes how you ride.
+
+| Trait | Example | Rule change |
+|---|---|---|
+| Fragile | Birthday cake | Order condition drops twice as fast |
+| Hot | Biryani | The tip decays faster with time |
+| Cold | Ice cream | Shorter time limit; no tip if late |
+| Spill-prone | Soup, chai | Long drifts damage the order |
+| Heavy | 20-litre water can | Slower turning, but you ram harder |
+| Smelly | Fish fry | Dogs wake from further away |
+| Quiet please | "Baby sleeping, don't honk" | Horn near the drop costs the tip |
+| VIP | Office party order | Triple tip; heat rises a step on pickup |
+| Cash | Cash on delivery | You must come to a full stop in the drop zone for 1.5 s |
+
+Most drops are ride-through: cross the ring and it is delivered. Cash orders
+are the exception, and they are the tensest moments in the game.
+
+**Order condition** is a bar from 100 to 0. Hard impacts, bites and big
+landings reduce it. It scales the tip, and at zero the food is ruined: no pay,
+and a bad review.
+
+The first order of every run is hand-written and simple, so a run starts with
+no waiting.
+
+## Upgrades
+
+After each delivery, time slows and you pick **one of three**. Each adds a
+verb or changes a rule; none is a bare stat increase.
+
+| Upgrade | Type | What it does |
+|---|---|---|
+| Nitro | Active | A short boost. Refills from near-misses |
+| Biscuit packet | Active | Scatters biscuits; dogs stop to eat |
+| Air horn | Passive | The horn stuns dogs and makes traffic swerve |
+| Oil bottle | Passive | Drifting leaves a slick that spins chasers out |
+| Decoy bag | Active | Drop a fake order; the rival and dogs go for it |
+| Handbrake turn | Passive | Tap drift at speed for an instant 180 |
+| Wheelie | Active | Slip through gaps one tile narrower for two seconds |
+| Long arm | Passive | Deliver from further away without entering the ring |
+| Thermal bag | Passive | The multiplier does not decay; turning is slightly slower |
+| Bone | Active | Throw it at a chaser; the dog pack chases them |
+| Helmet | Passive | Survive one extra heavy hit |
+| Tatkal pass | Passive | One free red light per order |
+
+Build three for the first playable version: **Nitro, Biscuit packet, Oil
+bottle**. Add the rest in table order.
+
+## Scoring
+
+The score is **earnings in rupees**.
+
+- **Delivery pay** = base fare + tip. The tip scales with time left and order
+  condition, and trait bonuses apply.
+- **Multiplier**, shown as one number beside the scooter with a decay ring:
+  - near-miss with a moving vehicle: +0.1
+  - a drift held for over a second: +0.1 per second
+  - a chaser wrecked: +0.5
+  - a chaser wrecked by another chaser: +1.0
+- A hit **halves** the multiplier. A delivery **banks** it: the pay is
+  multiplied and the multiplier resets to 1.
+- Wrecks also pay a flat bonus.
+- Survival time is shown but is not the score. Hiding earns nothing.
+
+Only the newest event gets pop-up text. The screen stays clean.
+
+## How a run ends
+
+| Ending | Cause | Shown as |
+|---|---|---|
+| **Busted** | The cop holds alongside you for 1.5 s | A challan slip with the fine |
+| **Wrecked** | The scooter takes three heavy hits | The scooter on its side, wheel spinning |
+| **Deactivated** | Three orders failed (late, ruined or stolen) | "Your Sijjy account has been deactivated" |
+
+Every ending names its cause and the chaser responsible. The first playable
+version has only Busted and Wrecked.
+
+## The shift summary
+
+Styled as the rider app's end-of-shift screen.
+
+1. Earnings, deliveries, best multiplier, wrecks caused, time survived.
+2. **Three customer reviews**, written by the AI from what actually happened
+   on those orders.
+3. **Grudges:** each chaser that met you gets one line and one changed tactic
+   for next time.
+4. Your rider rating, out of five, carried between runs.
+5. `R` to ride again. The screen never blocks the restart while the AI is
+   still writing.
+
+## Modes
+
+| Mode | What it is | When |
+|---|---|---|
+| **Shift** | The standard run | First playable |
+| **Daily Shift** | One seed per calendar day, the same for everyone, with the day's city conditions. One scored attempt, then free retries. Shares as text | After the core is solid |
+| **Rush Hour** | Starts at heat 3 with double traffic and double pay | Stretch |
+| **Free Ride** | No chasers. Explore and practise | Cheap; add with the menu |
+
+## Persistence
+
+One versioned JSON blob in `localStorage`:
+
+- best earnings, per mode and per day,
+- rider rating and total deliveries,
+- up to five **nemeses**: a name, how the last meeting ended, one learned
+  tactic, a grudge line,
+- a small picture of how you ride: most-visited tiles, left or right turn
+  bias, where you usually lose chasers,
+- unlocked scooters and paint jobs,
+- settings.
+
+Nothing leaves the browser except the anonymous riding summary sent to the AI.
+
+## Onboarding
+
+No tutorial screen. The first fifteen seconds teach by layout:
+
+1. You spawn already moving, facing a wide empty road. Steering is the only
+   thing to do.
+2. The first corner has a painted drift line and a faint `Space` prompt.
+3. The first drop ring is in a straight line beyond it.
+4. The first dog territory sits just past that drop, so the first chase begins
+   right after the first success.
+
+## Accessibility and comfort
+
+- Screen shake and slow motion each have an off switch.
+- Chasers are distinguished by shape and sound, not colour alone.
+- A reduced-motion setting removes camera roll and speed zoom.
+- Text never falls below 14 px, and timers use tabular figures.
+
+## Name origin
+
+Sijjy is a made-up company. The name is a play on how one well-known food
+delivery brand's name was, by Junaid's account, mispronounced at a press meet
+by a Kerala politician. A Manorama News clip of a press statement about online
+food delivery exists; we could not confirm the pronunciation from text.
+
+Keep the joke in the name and nowhere else. The game, the site and the video
+do not name, show or imitate the politician, do not reference what that press
+statement was about, and do not use the real brand's name, logo or orange.

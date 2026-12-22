@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.vercel/
+
+# secrets: never commit
+.env
+.env.*
+!.env.example
+
+# editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
