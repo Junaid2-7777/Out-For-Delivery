@@ -61,7 +61,7 @@ export class Buildings {
     const set = (h: number) => { for (let i = 0; i < l.w; i++) for (let j = 0; j < l.h; j++) this.top[(l.r + j) * COLS + l.c + i] = h; };
     const hasDoor = [...this.map.pickups, ...this.map.drops].some((p) => p.doorX > b.x0 - 1.6 && p.doorX < b.x1 + 1.6 && p.doorZ > b.z0 - 1.6 && p.doorZ < b.z1 + 1.6);
     if (l.w * l.h === 1 && !hasDoor && l.zone !== 'edge' && rng.chance(0.3) && this.yards < 11) { this.yards++; this.yard(l); set(1.4); return; }
-    if (l.c === 25 && l.r === 8 || (l.zone === 'east' && this.map.char(l.c, l.r) === '#' && !this.tower && l.w * l.h >= 2)) { this.tower = true; this.waterTower(l); set(1.6); return; }
+    if ((l.zone === 'east' && this.map.char(l.c, l.r) === '#' && !this.tower && l.w * l.h >= 2)) { this.tower = true; this.waterTower(l); set(1.6); return; }
     let wi = rng.int(0, WALLS.length - 1); if (wi === this.lastWall) wi = (wi + 3) % WALLS.length; this.lastWall = wi;
     const hex = WALLS[wi], wall = ink(hex, 0.96), plinth = ink(hex, 0.72), floor = 3.1;
     const pitched = rng.chance(l.zone === 'beach' ? 0.7 : l.zone === 'market' ? 0.32 : l.zone === 'colony' ? 0.4 : l.zone === 'south' ? 0.45 : 0.22) && Math.max(l.w, l.h) <= 2;
@@ -272,7 +272,7 @@ export class Buildings {
     s.box(-1.05, 0, 0, 1.05, 2.65, 0.16, cream); g.wall(-0.8, 0.1, 0.8, 2.4, 0.2, LIT); s.box(-1.3, 0, 0, 1.3, 0.2, 0.8, cream);
     this.awning(s, 0, 3.3, hw, out, col, cream); for (const a of [-1.75, 1.75]) { s.cyl(a, 0.1, 0.5, 0.2, 0.3, 0.45, 6, ink(C.terracotta), null); s.lump(a, 0.85, 0.5, 0.42, 0.45, 0.42, ink(C.foliage), ink(C.foliageDark), this.rng, 0); }
     s.at(0, 0, 0); g.at(0, 0, 0);
-    const G = L.ground.at(x, 0, z, yaw); G.flat(-hw, 1.35, hw, 1.6, 0.05, cream); G.flat(-hw, 1.75, hw, 2.05, 0.05, col); G.at(0, 0, 0);
+    const G = L.ground.at(x, 0, z, yaw); G.flat(-1.25, 0.85, 1.25, 2.15, 0.125, cream); G.flat(-1.1, 1, 1.1, 2, 0.14, col); G.at(0, 0, 0);
     // roof board, always square to the camera
     const cell = map.row(z + dz * 3) * COLS + map.col(x + dx * 3), up = this.ridge[cell], h = Math.max(3.4, this.top[cell]) + up, bx = x + dx * 0.6, bz = z + dz * (dz < 0 ? 0.35 : 1.4), w = 2.9, y = h + 0.35;
     const X = dx > 0 ? bx + w - 0.6 : dx < 0 ? bx - w + 0.6 : bx;

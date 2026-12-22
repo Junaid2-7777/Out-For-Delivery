@@ -223,7 +223,7 @@ export function glowMaterial(map: THREE.Texture): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map });
   applyPrint(m, { cutout: true });
   const base = m.onBeforeCompile;
-  m.onBeforeCompile = (s, r) => { base.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('mix(uLit, uShade, ink)', 'mix(uLit, mix(vec3(1.0), uShade, 0.22), ink)'); };
+  m.onBeforeCompile = (s, r) => { base.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('mix(uLit, uShade, ink)', 'mix(uLit, mix(vec3(1.0), uShade, 0.22), ink)').replace('diffuseColor.rgb * day', 'diffuseColor.rgb * mix(day, vec3(1.1, 1.0, 0.86), uNight * 0.88)'); };
   m.customProgramCacheKey = () => 'city-glow';
   return m;
 }

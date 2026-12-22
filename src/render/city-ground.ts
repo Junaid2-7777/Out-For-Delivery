@@ -99,8 +99,8 @@ function junctions(map: WorldMap, L: Layers, words: WordAtlas): void {
     zebra(g, zx, zz, ax, 20);
     // stop line and arrows on the incoming (left-hand) half
     const sx = s.x + dx * (s.half + 5.6), sz = s.z + dz * (s.half + 5.6);
-    const lx = dz, lz = -dx; // left of traffic arriving from this arm
-    g.flat(Math.min(sx - Math.abs(dx) * 0.25, sx + lx * 9.4), Math.min(sz - Math.abs(dz) * 0.25, sz + lz * 9.4), Math.max(sx + Math.abs(dx) * 0.25, sx + lx * 9.4), Math.max(sz + Math.abs(dz) * 0.25, sz + lz * 9.4), Y.paint, PAINT);
+    const lx = -dz, lz = dx; // left of traffic arriving from this arm
+    const hx = Math.abs(dx) * 0.25, hz = Math.abs(dz) * 0.25; g.flat(Math.min(sx, sx + lx * 9.4) - hx, Math.min(sz, sz + lz * 9.4) - hz, Math.max(sx, sx + lx * 9.4) + hx, Math.max(sz, sz + lz * 9.4) + hz, Y.paint, PAINT);
     for (const o of [2.6, 7.3]) arrow(g, sx + dx * 6 + lx * o, sz + dz * 6 + lz * o, Math.atan2(-dx, -dz), o > 5);
   }
   // yellow box of the junction, drawn as a worn cream lattice
@@ -205,7 +205,7 @@ function sheet(L: Layers, words: WordAtlas): void {
   };
   run((t, o) => [t, -H - o], -W + 28, W + 3, false); run((t, o) => [t, H + o], -W + 28, W + 3, true); run((t, o) => [W + o, t], -H - 3, H + 3, true);
   const reg = (x: number, z: number) => { g.ring(x, z, 1.5, 1.68, y, I, 28); g.ring(x, z, 0.62, 0.8, y, I, 18); g.flat(x - 2.8, z - 0.07, x + 2.8, z + 0.07, y + 0.004, I); g.flat(x - 0.07, z - 2.8, x + 0.07, z + 2.8, y + 0.004, I); };
-  for (const x of [-100, -28, 60, 128]) { reg(x, -H - 9.5); reg(x + 14, H + 9.5); }
+  for (const x of [-100, -56, 128]) { reg(x, -H - 9.5); reg(x + 14, H + 9.5); }
   for (const z of [-120, -45, 40, 112]) reg(W + 10, z);
   const inksUsed = [C.pink, C.cream, C.ink, C.asphalt, C.peach, C.mint, C.sky, C.mustard, C.lilac, C.terracotta, C.foliage, C.sea, C.marigold, C.beacon];
   const bar = (x: number, z: number, dx: number, dz: number) => inksUsed.forEach((k, i) => { const X = x + dx * i * 2.5, Z = z + dz * i * 2.5; g.flat(X - 0.12, Z - 0.12, X + 2.52, Z + 2.52, y, I); g.flat(X, Z, X + 2.4, Z + 2.4, y + 0.005, ink(k)); });

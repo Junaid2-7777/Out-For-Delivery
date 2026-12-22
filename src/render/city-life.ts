@@ -63,6 +63,7 @@ export function makeClouds(): THREE.Mesh {
     vertexShader: 'varying vec2 vP; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `varying vec2 vP; uniform float uTime; ${NOISE}
       void main() {
+        if (abs(vP.x) > 153.0 || abs(vP.y) > 153.0) discard;
         vec2 q = vP - vec2(uTime * 2.1, uTime * 0.9);
         float n = cn(q / 46.0) * 0.72 + cn(q / 17.0 + 7.0) * 0.28;
         float k = smoothstep(0.60, 0.80, n); if (k <= 0.0) discard;

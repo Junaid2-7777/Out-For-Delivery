@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { COLOURS as C } from '../game/config';
 import { COLS, HALF_H, HALF_W, colX, rowZ, type WorldMap } from '../world/map';
 import type { Buildings } from './city-buildings';
@@ -5,6 +6,7 @@ import { tree } from './city-buildings';
 import { PITCH, shoreX } from './city-ground';
 import { Geo, cityRng, ink, type Layers, type V } from './city-geo';
 import type { Rng } from '../game/rng';
+import { lampPositions } from './night';
 
 const CREAM = ink(C.cream), INK = ink(0x4a3c74), STONE = ink(0xd9bfae), STONE2 = ink(0xb898a0), WOOD = ink(0xa8683e);
 
@@ -85,9 +87,13 @@ function streets(map: WorldMap, L: Layers, b: Buildings): void {
   let i = 0;
   for (let z = -146; z < 130; z += 6.6) for (const e of [-1, 1]) {
     const x = e * 10.55; i++; if (open(e * 12, z) || open(e * 12, z - 1.2) || open(e * 12, z + 1.2) || nearDoor(x, z, 5.5) || (e > 0 && z > 78 && z < 104)) continue;
-    if (i % 3 !== 0) { if (b.heightAt(e * 13, z) < 7.2) palm(L.s(x, z), L.l(x, z), x, z, rng.range(7.6, 9.2), rng.range(0.7, 1.3), -e * Math.PI / 2 + rng.range(-0.5, 0.5), rng); } else lamp(L, x, z, -e, 0);
+    if (i % 3 !== 0) { if (b.heightAt(e * 13, z) < 7.2) palm(L.s(x, z), L.l(x, z), x, z, rng.range(7.6, 9.2), rng.range(0.7, 1.3), -e * Math.PI / 2 + rng.range(-0.5, 0.5), rng); }
   }
-  for (let x = -96; x < 130; x += 14) for (const e of [-1, 1]) { const z = -10 + e * 10.6; if (open(x, -10 + e * 12) || Math.abs(x) < 16 || Math.abs(x - 85) < 8) continue; i++ % 2 ? lamp(L, x, z, 0, -e) : tree(L.s(x, z), L.l(x, z), x, z, 0.62, rng, i % 3 ? 'neem' : 'flame'); }
+  for (let x = -96; x < 130; x += 14) for (const e of [-1, 1]) { const z = -10 + e * 10.6; if (open(x, -10 + e * 12) || Math.abs(x) < 16 || Math.abs(x - 85) < 8) continue; if (i++ % 2) continue; tree(L.s(x, z), L.l(x, z), x, z, 0.62, rng, i % 3 ? 'neem' : 'flame'); }
+  for (const p of lampPositions(map)) { // poles stand exactly where the night pools expect them
+    const dx = Math.sign(Math.round(p.lx - p.x)), dz = Math.sign(Math.round(p.lz - p.z)), reach = Math.abs(p.lx - p.x) + Math.abs(p.lz - p.z), ch = map.charAt(p.x, p.z);
+    if (Math.abs(reach - 3) > 0.05 || (p.x > 10 && p.x < 12 && p.z > 78 && p.z < 104) || (ch !== '#' && ch !== 's' && ch !== 'g')) continue; lamp(L, p.x, p.z, dx, dz);
+  }
   for (const rd of map.roads) {
     if (rd.main) continue; const X = rd.axis === 'x', side = rd.id === 'beach' ? 1 : rd.id === 'east' ? 1 : -1; let prev: V[] | null = null, pt = 0;
     for (let t = rd.from + 3; t < rd.to; t += 1.5) {
@@ -111,6 +117,30 @@ function lamp(L: Layers, x: number, z: number, dx: number, dz: number): void {
   const s = L.s(x, z), a = 2.3; s.cyl(x, 0, z, 0.2, 0.2, 0.7, 6, INK); s.cyl(x, 0.7, z, 0.1, 0.08, 6.6, 6, ink(0x6b5a94), null);
   s.box(Math.min(x, x + dx * a) - 0.06, 7.2, Math.min(z, z + dz * a) - 0.06, Math.max(x, x + dx * a) + 0.06, 7.34, Math.max(z, z + dz * a) + 0.06, ink(0x6b5a94));
   L.g(x, z).cbox(x + dx * a, 7.06, z + dz * a, dx ? 0.95 : 0.4, 0.2, dz ? 0.95 : 0.4, ink(0xffe2a0));
+}
+
+/** Four signal heads tipped up toward the camera. Lamps are repainted only when the light changes. */
+export class Signals {
+  readonly mesh: THREE.Mesh; private last = ''; private blink = 0; private driven = false;
+  constructor(map: WorldMap, L: Layers) {
+    const g = new Geo(), s0 = map.signal;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = s0.x + dx * (s0.half + 5.6) - dz * 10.55, z = s0.z + dz * (s0.half + 5.6) + dx * 10.55, s = L.s(x, z), ix = dz * 1.9, iz = -dx * 1.9;
+      s.cyl(x, 0, z, 0.24, 0.24, 0.5, 8, INK); s.cyl(x, 0.5, z, 0.11, 0.1, 5.2, 6, INK, null); s.box(Math.min(x, x + ix) - 0.07, 5.5, Math.min(z, z + iz) - 0.07, Math.max(x, x + ix) + 0.07, 5.68, Math.max(z, z + iz) + 0.07, INK);
+      const hx = x + ix, hz = z + iz; s.quad([hx - 1.45, 5.3, hz + 0.45], [hx + 1.45, 5.3, hz + 0.45], [hx + 1.45, 6.1, hz - 0.45], [hx - 1.45, 6.1, hz - 0.45], INK); s.quad([hx + 1.45, 5.3, hz + 0.45], [hx - 1.45, 5.3, hz + 0.45], [hx - 1.45, 6.1, hz - 0.45], [hx + 1.45, 6.1, hz - 0.45], INK);
+      for (let i = 0; i < 3; i++) for (let k = 0; k < 10; k++) { const a = (k / 10) * 6.2832, b = ((k + 1) / 10) * 6.2832, cx = hx + (i - 1) * 0.9, P = (t: number): V => [cx + Math.sin(t) * 0.36, 5.74 + Math.cos(t) * -0.24, hz + 0.05 + Math.cos(t) * 0.27]; g.tri([cx, 5.74, hz + 0.05], P(a), P(b), INK); }
+    }
+    this.mesh = new THREE.Mesh(g.build(), new THREE.MeshBasicMaterial({ vertexColors: true })); this.mesh.matrixAutoUpdate = false; this.paint('off', 'off');
+  }
+  set(l: { x: string; z: string }): void { this.driven = true; this.paint(l.x, l.z); }
+  /** Nobody driving the lights: flash amber, as a tired Indian signal does after ten. */
+  idle(dt: number): void { if (this.driven) return; this.blink = (this.blink + dt) % 1.4; const s = this.blink < 0.7 ? 'amber' : 'off'; this.paint(s, s); }
+  private paint(x: string, z: string): void {
+    const k = x + z; if (k === this.last) return; this.last = k;
+    const a = this.mesh.geometry.attributes.color as THREE.BufferAttribute, on = [ink(C.danger), ink(C.marigold), ink(0x4be08a)], names = ['red', 'amber', 'green'], off = ink(0x51447c);
+    for (let arm = 0; arm < 4; arm++) for (let i = 0; i < 3; i++) { const c = names[i] === (arm < 2 ? x : z) ? on[i] : off; for (let v = 0; v < 30; v++) a.setXYZ((arm * 3 + i) * 30 + v, c.r, c.g, c.b); }
+    a.needsUpdate = true;
+  }
 }
 
 function maidanProps(map: WorldMap, L: Layers): void {
