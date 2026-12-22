@@ -10,6 +10,7 @@ import './callout.css';
 import './hud.css';
 import { type Refs, bump, cssVar, digits, el, flag, isCalm, num, play, refs, text } from './dom';
 import { goalsCard } from './cards';
+import { proof } from './proof';
 import type { Progress } from '../play/progress-run';
 import { BUMP_WORDS, HIT_WORDS, KIND_SHORT, STAMP_WORDS, TRAIT_WORDS, esc, money } from './words';
 
@@ -90,6 +91,7 @@ export class Hud {
       if (!on()) return;
       const s = e.order.spec; this.wakeRide();
       this.note(`<p>${s.source === 'live' ? '<i class="src live">live</i> ' : ''}${esc(s.dish)} for ${esc(s.customer)}</p>${s.note ? `<q>${esc(s.note)}</q>` : ''}${this.traits(e.order)}`, 3, e.order);
+      const q = s.note && k.note.querySelector<HTMLElement>('q'); if (q) proof.typeNote(q, s.note); // a live note types itself on
       play(k.cell, [{ transform: 'scale(1.5) rotate(-8deg)' }, { transform: 'none' }], 260, SLAM);
       play(k.dest, [{ transform: 'translateX(-1rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
     });
