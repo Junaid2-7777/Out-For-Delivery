@@ -4,6 +4,7 @@ import type { Chaser, ChaserKind, GameCtx, Spot } from '../types';
 import type { FlowField } from '../world/flow';
 import { HALF_H, HALF_W, TILE, type WorldMap } from '../world/map';
 import type { Action } from '../game/input';
+import { VIEW, across, downward, turnTo } from '../game/view';
 import { C, FOLDS, MINI_PAD, layoutSheet, lettered, mark, paintMini, paintSheet, roadName, type G2, type Sheet } from './atlas-art';
 import { KIND_COLOUR } from './art';
 import { el, flag, isCalm } from './dom';
@@ -24,7 +25,7 @@ export class Atlas {
   /** true from the first frame of the unfold to the last frame of the fold */
   isOpen = false;
 
-  private mc = this.mini.firstElementChild as HTMLCanvasElement; private mg = this.mc.getContext('2d')!; private mw = 0; private mt = 0; private near = 0; private rode = -1e9;
+  private mc = this.mini.firstElementChild as HTMLCanvasElement; private mg = this.mc.getContext('2d')!; private mw = 0; private mt = 0; private near = 0; private rode = -1e9; private faced = 0;
   private plate: HTMLCanvasElement | null = null; private plateK = 2; private rim: HTMLCanvasElement | null = null;
   private cv = this.root.firstElementChild as HTMLCanvasElement; private g = this.cv.getContext('2d')!;
   private map: WorldMap | null = null; private sheet: Sheet | null = null; private print: HTMLCanvasElement | null = null; private k = 5; private job: Generator<void> | null = null; private jobId = 0; private names: Name[] = []; private printed: number[][] = [];
@@ -98,23 +99,28 @@ export class Atlas {
   update(ctx: GameCtx, route: FlowField, dt: number): void {
     if (this.map !== ctx.map) this.warm(ctx.map);
     this.mt += dt; if (ctx.run.phase === 'playing') this.rode = performance.now();
-    if (this.mt < 1 / MINI_HZ || this.isOpen || !this.plate) return;
-    this.mt = Math.min(this.mt - 1 / MINI_HZ, 1 / MINI_HZ);
+    // While the picture turns the scrap turns with it on every frame, or its edge would visibly step.
+    if ((this.mt < 1 / MINI_HZ && Math.abs(turnTo(this.faced, VIEW.yaw)) < 0.012) || this.isOpen || !this.plate) return;
+    const gone = Math.max(this.mt, 0); this.mt = clamp(this.mt - 1 / MINI_HZ, 0, 1 / MINI_HZ); this.faced = VIEW.yaw;
     if (!this.mw) this.cutScrap();
     if (!this.mw) return;
     const g = this.mg, W = this.mw, k = W / MINI_VIEW, p = ctx.player, half = W / 2, q = this.plateK, v = MINI_VIEW, busy = this.drawMini(ctx, route, g, W, k, half, p.x, p.z, q, v);
-    this.near = busy ? 2.2 : Math.max(0, this.near - 1 / MINI_HZ); flag(this.mini, 'quiet', this.near <= 0);
+    this.near = busy ? 2.2 : Math.max(0, this.near - (gone - this.mt)); flag(this.mini, 'quiet', this.near <= 0);
   }
 
+  /** Way ahead up, like the street: the printed plate and the route are turned, the marks on top stay upright. */
   private drawMini(ctx: GameCtx, route: FlowField, g: G2, W: number, k: number, half: number, px: number, pz: number, q: number, v: number): boolean {
     const p = ctx.player, plate = this.plate!, X = (x: number) => half + (x - px) * k, Y = (z: number) => half + (z - pz) * k; let busy = false;
     g.globalCompositeOperation = 'source-over';
-    g.drawImage(plate, (px + HALF_W + MINI_PAD - v / 2) * q, (pz + HALF_H + MINI_PAD - v / 2) * q, v * q, v * q, 0, 0, W, W);
+    const turned = () => { g.save(); g.translate(half, half); g.rotate(VIEW.yaw); g.translate(-half, -half); };
+    // Turned, the square needs its diagonal's worth of city to fill the corners.
+    const r = (v / 2) * (Math.abs(VIEW.sin) + Math.abs(VIEW.cos)) + 1;
+    turned(); g.drawImage(plate, (px + HALF_W + MINI_PAD - r) * q, (pz + HALF_H + MINI_PAD - r) * q, r * 2 * q, r * 2 * q, half - r * k, half - r * k, r * 2 * k, r * 2 * k); g.restore();
     g.lineJoin = g.lineCap = 'round';
     const goal = target(ctx);
     if (goal) {
-      if (!goal.thief) { trace(ctx.map, route, px, pz, goal.x, goal.z, this.path, 40); this.stroke(g, this.path, X, Y, W * 0.066, C.cream, 0); this.stroke(g, this.path, X, Y, W * 0.036, C.pink, 0); }
-      const dx = X(goal.x) - half, dy = Y(goal.z) - half, lim = half - W * 0.15, f = Math.max(Math.abs(dx), Math.abs(dy)) / lim, far = f > 1, gx = half + dx / Math.max(1, f), gy = half + dy / Math.max(1, f);
+      if (!goal.thief) { trace(ctx.map, route, px, pz, goal.x, goal.z, this.path, 40); turned(); this.stroke(g, this.path, X, Y, W * 0.066, C.cream, 0); this.stroke(g, this.path, X, Y, W * 0.036, C.pink, 0); g.restore(); }
+      const dx = across(goal.x - px, goal.z - pz) * k, dy = downward(goal.x - px, goal.z - pz) * k, lim = half - W * 0.15, f = Math.max(Math.abs(dx), Math.abs(dy)) / lim, far = f > 1, gx = half + dx / Math.max(1, f), gy = half + dy / Math.max(1, f);
       if (Math.hypot(goal.x - px, goal.z - pz) < 95) busy = true;
       pin(g, gx, gy + (far ? W * 0.05 : 0), W * 0.072, goal.up ? 'up' : 'drop');
       if (far) { g.save(); g.translate(gx, gy - W * 0.055); g.rotate(Math.atan2(dy, dx)); g.fillStyle = C.pink; g.strokeStyle = C.cream; g.lineWidth = W * 0.012; g.beginPath(); g.moveTo(W * 0.125, 0); g.lineTo(W * 0.075, -W * 0.04); g.lineTo(W * 0.075, W * 0.04); g.closePath(); g.fill(); g.stroke(); g.restore(); }
@@ -124,11 +130,11 @@ export class Atlas {
       if (!hunting(c)) continue;
       const d = Math.hypot(c.x - px, c.z - pz); if (d > 130) continue;
       if (d < 80) busy = true;
-      const lim = half - W * 0.1, x = clamp(X(c.x), half - lim, half + lim), y = clamp(Y(c.z), half - lim, half + lim);
+      const lim = half - W * 0.1, x = half + clamp(across(c.x - px, c.z - pz) * k, -lim, lim), y = half + clamp(downward(c.x - px, c.z - pz) * k, -lim, lim);
       if (c.kind === 'dogs') { if (d > 60 && c.packId === pack) continue; pack = c.packId; }
       foe(g, c.kind, x, y, W * 0.052);
     }
-    g.save(); g.translate(half, half); g.rotate(Math.PI - p.h); mark(g, 'you', W * 0.07); g.restore();
+    g.save(); g.translate(half, half); g.rotate(Math.PI - p.h + VIEW.yaw); mark(g, 'you', W * 0.07); g.restore();
     g.globalCompositeOperation = 'destination-in'; g.drawImage(this.rim!, 0, 0); g.globalCompositeOperation = 'destination-over'; g.drawImage(this.rim!, W, 0, W, W, 0, 0, W, W);
     return busy;
   }

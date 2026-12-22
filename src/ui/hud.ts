@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { ActiveOrder, Chaser, ChaserKind, GameCtx, OrderResult, Review, UpgradeId } from '../types';
 import type { Store } from '../save/store';
 import type { FlowField } from '../world/flow';
+import { across, downward } from '../game/view';
 import { UPGRADE_INFO } from '../play/upgrades';
 import { KIND_COLOUR, KIND_ICON, UPGRADE_ART, bagIcon, scooterIcon, stars } from './art';
 import { Callouts, SLAM, worth } from './callout';
@@ -171,7 +172,7 @@ export class Hud {
 
   /** The sum prints beside the scooter, then flies into the money box and pays. */
   private sum(r: OrderResult): void {
-    const f = this.k.fly, up = Math.cos(this.ctx.player.h) < 0, m = r.multiplier > 1.04, u = this.p * 16;
+    const f = this.k.fly, h = this.ctx.player.h, up = downward(Math.sin(h), Math.cos(h)) < 0, m = r.multiplier > 1.04, u = this.p * 16;
     f.innerHTML = m ? `Rs ${money(r.pay / r.multiplier)} <em>x${r.multiplier.toFixed(1)}</em> = <b>Rs ${money(r.pay)}</b>` : `<b>Rs ${money(r.pay)}</b>`;
     const x = Math.max(u * 10, Math.min(this.w - u * 10, this.sx)), y = this.sy + u * (up || this.sy < u * 14 ? 5.5 : -7.5), b = this.cashBox ?? this.k.cash.getBoundingClientRect();
     const from = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translateX(-50%)`, to = `translate(${(b.left + b.width / 2).toFixed(0)}px,${(b.top + b.height * 0.2).toFixed(0)}px) translateX(-50%)`;
@@ -320,7 +321,7 @@ export class Hud {
     }
     const t = this.tabs[0], at = thief ?? (o ? (o.phase === 'toPickup' ? o.pickup : o.drop) : null);
     if (playing && at && this.place(t, camera, at.x, at.z, sx, sy, dt, thief ? 0 : 7.5)) {
-      css(t.icon, 'transform', `rotate(${Math.atan2(at.x - p.x, -(at.z - p.z) * 0.84).toFixed(2)}rad)`);
+      css(t.icon, 'transform', `rotate(${Math.atan2(across(at.x - p.x, at.z - p.z), -downward(at.x - p.x, at.z - p.z) * 0.84).toFixed(2)}rad)`);
       const m = thief ? 1e9 : route.metres(p.x, p.z);
       digits(t.root.children[2], Math.round((m > 1e6 ? Math.hypot(at.x - p.x, at.z - p.z) : m) / 10) * 10, (n) => `${n} m`);
     } else this.off(t);
@@ -339,12 +340,12 @@ export class Hud {
     // The target's pin stands tall, so its head can be in view while its foot is not.
     if (!inView && tall) { v3.set(x, tall, z).project(camera); inView = v3.z < 1 && Math.abs(v3.x) < 0.95 && Math.abs(v3.y) < 0.95; }
     if (inView) return false;
-    const p = this.ctx.player, dx = x - p.x, dz = (z - p.z) * 0.84, L = Math.hypot(dx, dz) || 1, ux = dx / L, uy = dz / L, { w, h } = this, port = this.kind === 'port', pad = this.p * 23;
+    const p = this.ctx.player, dx = across(x - p.x, z - p.z), dy = downward(x - p.x, z - p.z) * 0.84, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, { w, h } = this, port = this.kind === 'port', pad = this.p * 23;
     const lx = ux > 0 ? (w - sx) / ux : ux < 0 ? -sx / ux : 1e9, ly = uy > 0 ? (h - sy) / uy : uy < 0 ? -sy / uy : 1e9, s = Math.max(0, Math.min(lx, ly));
     const ex = sx + ux * s, ey = sy + uy * s;
     let e: Edge = lx <= ly ? (ux > 0 ? 'r' : 'l') : uy > 0 ? 'b' : 't';
     // A tall phone has the strip above and the thumbs below, so everything goes to the sides.
-    if (port && (e === 't' || e === 'b')) e = a.edge === 'l' || a.edge === 'r' ? a.edge : ux >= 0 ? 'r' : 'l';
+    if (port && (e === 't' || e === 'b')) e = Math.abs(ux) < 0.12 && (a.edge === 'l' || a.edge === 'r') ? a.edge : ux >= 0 ? 'r' : 'l';
     const flat = e === 't' || e === 'b', lo = flat ? pad * 2 : port ? 160 * this.p : pad * 3, hi = flat ? w - pad * 2 : port ? h - 232 * this.p : h - pad * 2;
     let v = this.free(e, flat ? ex : ey, lo, hi, this.tabs, a);
     if (v < 0) return false;
